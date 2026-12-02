@@ -12,7 +12,7 @@ export const uint32Handler = new Hono().get(
       value: v.pipe(
         v.string(),
         v.regex(/^-?(?:0|[1-9]\d*)$/),
-        v.metadata({ type: 'integer', minimum: 0, maximum: 4294967295 }),
+        v.metadata({ type: 'integer', format: 'uint32', minimum: 0, maximum: 4294967295 }),
         v.transform((input) => Number(input)),
         v.number(),
         v.safeInteger(),

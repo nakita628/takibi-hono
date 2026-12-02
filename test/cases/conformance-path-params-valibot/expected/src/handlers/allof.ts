@@ -11,12 +11,16 @@ export const allofHandler = new Hono().get(
     v.object({
       value: v.pipe(
         v.string(),
-        v.regex(/^-?(?:0|[1-9]\d*)$/),
-        v.metadata({ type: 'integer', minimum: 5 }),
-        v.transform((input) => Number(input)),
-        v.number(),
-        v.safeInteger(),
-        v.minValue(5),
+        v.metadata({ allOf: [{ type: 'integer' }, { minimum: 5 }] }),
+        v.pipe(
+          v.string(),
+          v.regex(/^-?(?:0|[1-9]\d*)$/),
+          v.metadata({ type: 'integer', minimum: 5 }),
+          v.transform((input) => Number(input)),
+          v.number(),
+          v.safeInteger(),
+          v.minValue(5),
+        ),
       ),
     }),
   ),

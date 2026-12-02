@@ -57,5 +57,5 @@ export type Range = typeof RangeSchema.infer
 export const FieldsResponse = {
   description:
     'Every validated parameter, by name, as the runtime typeof and the text of its value.',
-  content: { 'application/json': { schema: resolver(type('unknown')) } },
+  content: { 'application/json': { schema: resolver(type({})) } },
 }

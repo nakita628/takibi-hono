@@ -22,5 +22,9 @@ export type Item = Schema.Schema.Type<typeof ItemSchema>
 
 export const FieldsResponse = {
   description: 'Every validated field, by name, as the runtime typeof and the text of its value.',
-  content: { 'application/json': { schema: resolver(Schema.toStandardSchemaV1(Schema.Unknown)) } },
+  content: {
+    'application/json': {
+      schema: resolver(Schema.toStandardSchemaV1(Schema.Record(Schema.String, Schema.Unknown))),
+    },
+  },
 }

@@ -23,13 +23,18 @@ export const multipartHandler = new Hono().post(
       active: v.optional(
         v.pipe(
           v.string(),
-          v.regex(/^(?:true|1|yes|on|y|enabled|false|0|no|off|n|disabled)$/i),
-          v.transform((input) => /^(?:true|1|yes|on|y|enabled)$/i.test(input)),
+          v.metadata({ type: 'boolean' }),
+          v.pipe(
+            v.string(),
+            v.regex(/^(?:true|1|yes|on|y|enabled|false|0|no|off|n|disabled)$/i),
+            v.transform((input) => /^(?:true|1|yes|on|y|enabled)$/i.test(input)),
+          ),
         ),
       ),
       ids: v.optional(
         v.pipe(
           v.unknown(),
+          v.metadata({ type: 'array', items: { type: 'integer' } }),
           v.transform((input) => (input === undefined || Array.isArray(input) ? input : [input])),
           v.array(
             v.pipe(

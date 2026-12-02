@@ -10,6 +10,25 @@ export const optionalHandler = new Hono().get(
     'query',
     v.pipe(
       v.unknown(),
+      v.metadata({
+        type: 'object',
+        properties: {
+          int_opt: { type: 'integer' },
+          int64_opt: { type: 'integer', format: 'int64' },
+          num_opt: { type: 'number' },
+          bool_opt: { type: 'boolean' },
+          str_opt: { type: 'string' },
+          uuid_opt: { type: 'string', format: 'uuid' },
+          arr_opt: { type: 'array', items: { type: 'integer' } },
+          'page-size': { type: 'integer' },
+          'filter[name]': { type: 'string' },
+          $top: { type: 'integer' },
+          'user.id': { type: 'integer' },
+          'ids[]': { type: 'array', items: { type: 'integer' } },
+          Int_Opt: { type: 'string' },
+          constructor: { type: 'integer' },
+        },
+      }),
       v.transform((input) =>
         typeof input === 'object' && input !== null && !Array.isArray(input)
           ? Object.assign(Object.create(null), input)
@@ -27,10 +46,14 @@ export const optionalHandler = new Hono().get(
           ),
           int64_opt: v.pipe(
             v.string(),
-            v.regex(/^-?\d+$/),
-            v.transform((input) => BigInt(input)),
-            v.minValue(-9223372036854775808n),
-            v.maxValue(9223372036854775807n),
+            v.metadata({ type: 'integer', format: 'int64' }),
+            v.pipe(
+              v.string(),
+              v.regex(/^-?\d+$/),
+              v.transform((input) => BigInt(input)),
+              v.minValue(-9223372036854775808n),
+              v.maxValue(9223372036854775807n),
+            ),
           ),
           num_opt: v.pipe(
             v.string(),
@@ -42,8 +65,12 @@ export const optionalHandler = new Hono().get(
           ),
           bool_opt: v.pipe(
             v.string(),
-            v.regex(/^(?:true|1|yes|on|y|enabled|false|0|no|off|n|disabled)$/i),
-            v.transform((input) => /^(?:true|1|yes|on|y|enabled)$/i.test(input)),
+            v.metadata({ type: 'boolean' }),
+            v.pipe(
+              v.string(),
+              v.regex(/^(?:true|1|yes|on|y|enabled|false|0|no|off|n|disabled)$/i),
+              v.transform((input) => /^(?:true|1|yes|on|y|enabled)$/i.test(input)),
+            ),
           ),
           str_opt: v.string(),
           uuid_opt: v.pipe(
@@ -54,6 +81,7 @@ export const optionalHandler = new Hono().get(
           ),
           arr_opt: v.pipe(
             v.unknown(),
+            v.metadata({ type: 'array', items: { type: 'integer' } }),
             v.transform((input) => (input === undefined || Array.isArray(input) ? input : [input])),
             v.array(
               v.pipe(
@@ -93,6 +121,7 @@ export const optionalHandler = new Hono().get(
           ),
           'ids[]': v.pipe(
             v.unknown(),
+            v.metadata({ type: 'array', items: { type: 'integer' } }),
             v.transform((input) => (input === undefined || Array.isArray(input) ? input : [input])),
             v.array(
               v.pipe(

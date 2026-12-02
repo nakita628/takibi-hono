@@ -11,10 +11,14 @@ export const uint64Handler = new Hono().get(
     v.object({
       value: v.pipe(
         v.string(),
-        v.regex(/^-?\d+$/),
-        v.transform((input) => BigInt(input)),
-        v.minValue(0n),
-        v.maxValue(18446744073709551615n),
+        v.metadata({ type: 'integer', format: 'uint64' }),
+        v.pipe(
+          v.string(),
+          v.regex(/^-?\d+$/),
+          v.transform((input) => BigInt(input)),
+          v.minValue(0n),
+          v.maxValue(18446744073709551615n),
+        ),
       ),
     }),
   ),

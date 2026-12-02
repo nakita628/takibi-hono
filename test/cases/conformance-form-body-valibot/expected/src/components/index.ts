@@ -25,5 +25,5 @@ export type Item = v.InferOutput<typeof ItemSchema>
 
 export const FieldsResponse = {
   description: 'Every validated field, by name, as the runtime typeof and the text of its value.',
-  content: { 'application/json': { schema: resolver(v.any()) } },
+  content: { 'application/json': { schema: resolver(v.looseObject({})) } },
 }

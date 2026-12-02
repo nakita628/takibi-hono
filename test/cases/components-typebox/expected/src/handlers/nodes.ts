@@ -49,7 +49,11 @@ export const nodesHandler = new Hono().get(
         page: Type.Optional(
           Codec(
             Type.Refine(
-              Type.String({ pattern: '^-?(?:0|[1-9]\\d*)$', default: '1' }),
+              Type.Refine(
+                Type.String({ pattern: '^-?(?:0|[1-9]\\d*)$', default: '1' }),
+                (value) => Number.isSafeInteger(Number(value)),
+                () => 'must be a safe integer',
+              ),
               (value) => Number(value) >= 1,
               () => 'must be >= 1',
             ),

@@ -10,6 +10,17 @@ export const inheritedHandler = new Hono().get(
     'query',
     v.pipe(
       v.unknown(),
+      v.metadata({
+        type: 'object',
+        properties: {
+          toString: { type: 'string' },
+          valueOf: { type: 'integer', default: 3 },
+          hasOwnProperty: { type: 'boolean' },
+          isPrototypeOf: { type: 'array', items: { type: 'integer' } },
+          toLocaleString: { type: 'integer' },
+        },
+        required: ['toString'],
+      }),
       v.transform((input) =>
         typeof input === 'object' && input !== null && !Array.isArray(input)
           ? Object.assign(Object.create(null), input)
@@ -34,13 +45,18 @@ export const inheritedHandler = new Hono().get(
         hasOwnProperty: v.optional(
           v.pipe(
             v.string(),
-            v.regex(/^(?:true|1|yes|on|y|enabled|false|0|no|off|n|disabled)$/i),
-            v.transform((input) => /^(?:true|1|yes|on|y|enabled)$/i.test(input)),
+            v.metadata({ type: 'boolean' }),
+            v.pipe(
+              v.string(),
+              v.regex(/^(?:true|1|yes|on|y|enabled|false|0|no|off|n|disabled)$/i),
+              v.transform((input) => /^(?:true|1|yes|on|y|enabled)$/i.test(input)),
+            ),
           ),
         ),
         isPrototypeOf: v.optional(
           v.pipe(
             v.unknown(),
+            v.metadata({ type: 'array', items: { type: 'integer' } }),
             v.transform((input) => (input === undefined || Array.isArray(input) ? input : [input])),
             v.array(
               v.pipe(

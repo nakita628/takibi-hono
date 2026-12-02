@@ -11,5 +11,5 @@ export type Id = z.infer<typeof IdSchema>
 
 export const FieldsResponse = {
   description: 'Every validated field, by name, as the runtime typeof and the text of its value.',
-  content: { 'application/json': { schema: resolver(z.any()) } },
+  content: { 'application/json': { schema: resolver(z.looseObject({})) } },
 }

@@ -11,6 +11,7 @@ export const labelexplodeHandler = new Hono().get(
     v.object({
       value: v.pipe(
         v.unknown(),
+        v.metadata({ type: 'array', items: { type: 'integer' } }),
         v.transform((input) => (input === undefined || Array.isArray(input) ? input : [input])),
         v.array(
           v.pipe(

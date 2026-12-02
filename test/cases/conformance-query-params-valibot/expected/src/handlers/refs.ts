@@ -21,10 +21,14 @@ export const refsHandler = new Hono().get(
         ),
         ref_big: v.pipe(
           v.string(),
-          v.regex(/^-?\d+$/),
-          v.transform((input) => BigInt(input)),
-          v.minValue(-9223372036854775808n),
-          v.maxValue(9223372036854775807n),
+          v.metadata({ type: 'integer', format: 'int64' }),
+          v.pipe(
+            v.string(),
+            v.regex(/^-?\d+$/),
+            v.transform((input) => BigInt(input)),
+            v.minValue(-9223372036854775808n),
+            v.maxValue(9223372036854775807n),
+          ),
         ),
         ref_num: v.pipe(
           v.string(),
@@ -36,8 +40,12 @@ export const refsHandler = new Hono().get(
         ),
         ref_bool: v.pipe(
           v.string(),
-          v.regex(/^(?:true|1|yes|on|y|enabled|false|0|no|off|n|disabled)$/i),
-          v.transform((input) => /^(?:true|1|yes|on|y|enabled)$/i.test(input)),
+          v.metadata({ type: 'boolean' }),
+          v.pipe(
+            v.string(),
+            v.regex(/^(?:true|1|yes|on|y|enabled|false|0|no|off|n|disabled)$/i),
+            v.transform((input) => /^(?:true|1|yes|on|y|enabled)$/i.test(input)),
+          ),
         ),
         ref_enum: v.pipe(
           v.string(),
@@ -49,6 +57,7 @@ export const refsHandler = new Hono().get(
         ref_str: NameSchema,
         ref_arr: v.pipe(
           v.unknown(),
+          v.metadata({ type: 'array', items: { type: 'integer' } }),
           v.transform((input) => (input === undefined || Array.isArray(input) ? input : [input])),
           v.array(
             v.pipe(
@@ -63,6 +72,7 @@ export const refsHandler = new Hono().get(
         ),
         arr_ref: v.pipe(
           v.unknown(),
+          v.metadata({ type: 'array', items: { type: 'integer', minimum: 0 } }),
           v.transform((input) => (input === undefined || Array.isArray(input) ? input : [input])),
           v.array(
             v.pipe(
@@ -79,12 +89,16 @@ export const refsHandler = new Hono().get(
         allof_ref: v.pipe(
           v.pipe(
             v.string(),
-            v.regex(/^-?(?:0|[1-9]\d*)$/),
-            v.metadata({ type: 'integer', minimum: 0 }),
-            v.transform((input) => Number(input)),
-            v.number(),
-            v.safeInteger(),
-            v.minValue(0),
+            v.metadata({ allOf: [{ type: 'integer', minimum: 0 }], description: 'A count.' }),
+            v.pipe(
+              v.string(),
+              v.regex(/^-?(?:0|[1-9]\d*)$/),
+              v.metadata({ type: 'integer', minimum: 0 }),
+              v.transform((input) => Number(input)),
+              v.number(),
+              v.safeInteger(),
+              v.minValue(0),
+            ),
           ),
           v.description('A count.'),
         ),
