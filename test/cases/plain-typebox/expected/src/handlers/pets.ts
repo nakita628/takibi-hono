@@ -13,7 +13,11 @@ export const petsHandler = new Hono()
           Codec(
             Type.Refine(
               Type.Refine(
-                Type.String({ pattern: '^-?(?:0|[1-9]\\d*)$' }),
+                Type.Refine(
+                  Type.String({ pattern: '^-?(?:0|[1-9]\\d*)$' }),
+                  (value) => Number.isSafeInteger(Number(value)),
+                  () => 'must be a safe integer',
+                ),
                 (value) => Number(value) >= 1,
                 () => 'must be >= 1',
               ),
@@ -50,7 +54,11 @@ export const petsHandler = new Hono()
       Type.Object({
         petId: Codec(
           Type.Refine(
-            Type.String({ pattern: '^-?(?:0|[1-9]\\d*)$' }),
+            Type.Refine(
+              Type.String({ pattern: '^-?(?:0|[1-9]\\d*)$' }),
+              (value) => Number.isSafeInteger(Number(value)),
+              () => 'must be a safe integer',
+            ),
             (value) => Number(value) >= 1,
             () => 'must be >= 1',
           ),
@@ -66,7 +74,13 @@ export const petsHandler = new Hono()
     tbValidator(
       'param',
       Type.Object({
-        petId: Codec(Type.String({ pattern: '^-?(?:0|[1-9]\\d*)$' }))
+        petId: Codec(
+          Type.Refine(
+            Type.String({ pattern: '^-?(?:0|[1-9]\\d*)$' }),
+            (value) => Number.isSafeInteger(Number(value)),
+            () => 'must be a safe integer',
+          ),
+        )
           .Decode((value) => Number(value))
           .Encode((value) => String(value)),
       }),
@@ -78,7 +92,13 @@ export const petsHandler = new Hono()
     tbValidator(
       'param',
       Type.Object({
-        petId: Codec(Type.String({ pattern: '^-?(?:0|[1-9]\\d*)$' }))
+        petId: Codec(
+          Type.Refine(
+            Type.String({ pattern: '^-?(?:0|[1-9]\\d*)$' }),
+            (value) => Number.isSafeInteger(Number(value)),
+            () => 'must be a safe integer',
+          ),
+        )
           .Decode((value) => Number(value))
           .Encode((value) => String(value)),
       }),
@@ -89,7 +109,10 @@ export const petsHandler = new Hono()
         caption: Type.String({ minLength: 1 }),
         featured: Type.Optional(
           Codec(
-            Type.String({ pattern: /^(?:true|1|yes|on|y|enabled|false|0|no|off|n|disabled)$/i }),
+            Type.String({
+              pattern:
+                '^(?:[Tt][Rr][Uu][Ee]|1|[Yy][Ee][Ss]|[Oo][Nn]|[Yy]|[Ee][Nn][Aa][Bb][Ll][Ee][Dd]|[Ff][Aa][Ll][Ss][Ee]|0|[Nn][Oo]|[Oo][Ff][Ff]|[Nn]|[Dd][Ii][Ss][Aa][Bb][Ll][Ee][Dd])$',
+            }),
           )
             .Decode((value) => /^(?:true|1|yes|on|y|enabled)$/i.test(value))
             .Encode((value) => (value ? 'true' : 'false')),

@@ -9,17 +9,21 @@ export const oneofHandler = new Hono().get(
   validator(
     'param',
     v.object({
-      value: v.union([
-        v.pipe(
-          v.string(),
-          v.regex(/^-?(?:0|[1-9]\d*)$/),
-          v.metadata({ type: 'integer' }),
-          v.transform((input) => Number(input)),
-          v.number(),
-          v.safeInteger(),
-        ),
-        v.literal('all'),
-      ]),
+      value: v.pipe(
+        v.unknown(),
+        v.metadata({ oneOf: [{ type: 'integer' }, { type: 'string', enum: ['all'] }] }),
+        v.union([
+          v.pipe(
+            v.string(),
+            v.regex(/^-?(?:0|[1-9]\d*)$/),
+            v.metadata({ type: 'integer' }),
+            v.transform((input) => Number(input)),
+            v.number(),
+            v.safeInteger(),
+          ),
+          v.literal('all'),
+        ]),
+      ),
     }),
   ),
   (c) => {},

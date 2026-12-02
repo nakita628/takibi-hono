@@ -10,6 +10,28 @@ export const urlencodedHandler = new Hono().post(
     'form',
     v.pipe(
       v.unknown(),
+      v.metadata({
+        type: 'object',
+        properties: {
+          name: { type: 'string' },
+          age: { type: 'integer', minimum: 0 },
+          ratio: { type: 'number' },
+          big: { type: 'integer', format: 'int64' },
+          active: { type: 'boolean' },
+          level: { type: 'integer', enum: [1, 2] },
+          agreed: { type: 'boolean', const: true },
+          limit: { type: 'integer', default: 20 },
+          count: { type: 'integer', minimum: 0 },
+          flag: { type: 'boolean' },
+          tags: { type: 'array', items: { type: 'string' } },
+          ids: { type: 'array', items: { type: 'integer' } },
+          moment: { type: 'string', format: 'date-time' },
+          clock: { type: 'string', format: 'time' },
+          maybe: { type: ['integer', 'null'] },
+          label: { type: ['string', 'null'] },
+          constructor: { type: 'integer' },
+        },
+      }),
       v.transform((input) =>
         typeof input === 'object' && input !== null && !Array.isArray(input)
           ? Object.assign(Object.create(null), input)
@@ -41,17 +63,25 @@ export const urlencodedHandler = new Hono().post(
         big: v.optional(
           v.pipe(
             v.string(),
-            v.regex(/^-?\d+$/),
-            v.transform((input) => BigInt(input)),
-            v.minValue(-9223372036854775808n),
-            v.maxValue(9223372036854775807n),
+            v.metadata({ type: 'integer', format: 'int64' }),
+            v.pipe(
+              v.string(),
+              v.regex(/^-?\d+$/),
+              v.transform((input) => BigInt(input)),
+              v.minValue(-9223372036854775808n),
+              v.maxValue(9223372036854775807n),
+            ),
           ),
         ),
         active: v.optional(
           v.pipe(
             v.string(),
-            v.regex(/^(?:true|1|yes|on|y|enabled|false|0|no|off|n|disabled)$/i),
-            v.transform((input) => /^(?:true|1|yes|on|y|enabled)$/i.test(input)),
+            v.metadata({ type: 'boolean' }),
+            v.pipe(
+              v.string(),
+              v.regex(/^(?:true|1|yes|on|y|enabled|false|0|no|off|n|disabled)$/i),
+              v.transform((input) => /^(?:true|1|yes|on|y|enabled)$/i.test(input)),
+            ),
           ),
         ),
         level: v.optional(
@@ -66,9 +96,13 @@ export const urlencodedHandler = new Hono().post(
         agreed: v.optional(
           v.pipe(
             v.string(),
-            v.regex(/^(?:true|1|yes|on|y|enabled|false|0|no|off|n|disabled)$/i),
-            v.transform((input) => /^(?:true|1|yes|on|y|enabled)$/i.test(input)),
-            v.literal(true),
+            v.metadata({ type: 'boolean', const: true }),
+            v.pipe(
+              v.string(),
+              v.regex(/^(?:true|1|yes|on|y|enabled|false|0|no|off|n|disabled)$/i),
+              v.transform((input) => /^(?:true|1|yes|on|y|enabled)$/i.test(input)),
+              v.literal(true),
+            ),
           ),
         ),
         limit: v.pipe(
@@ -99,13 +133,18 @@ export const urlencodedHandler = new Hono().post(
         flag: v.optional(
           v.pipe(
             v.string(),
-            v.regex(/^(?:true|1|yes|on|y|enabled|false|0|no|off|n|disabled)$/i),
-            v.transform((input) => /^(?:true|1|yes|on|y|enabled)$/i.test(input)),
+            v.metadata({ type: 'boolean' }),
+            v.pipe(
+              v.string(),
+              v.regex(/^(?:true|1|yes|on|y|enabled|false|0|no|off|n|disabled)$/i),
+              v.transform((input) => /^(?:true|1|yes|on|y|enabled)$/i.test(input)),
+            ),
           ),
         ),
         tags: v.optional(
           v.pipe(
             v.unknown(),
+            v.metadata({ type: 'array', items: { type: 'string' } }),
             v.transform((input) => (input === undefined || Array.isArray(input) ? input : [input])),
             v.array(v.string()),
           ),
@@ -113,6 +152,7 @@ export const urlencodedHandler = new Hono().post(
         ids: v.optional(
           v.pipe(
             v.unknown(),
+            v.metadata({ type: 'array', items: { type: 'integer' } }),
             v.transform((input) => (input === undefined || Array.isArray(input) ? input : [input])),
             v.array(
               v.pipe(
@@ -145,6 +185,7 @@ export const urlencodedHandler = new Hono().post(
         maybe: v.optional(
           v.pipe(
             v.unknown(),
+            v.metadata({ type: ['integer', 'null'] }),
             v.transform((input) => (input === 'null' ? null : input)),
             v.nullable(
               v.pipe(

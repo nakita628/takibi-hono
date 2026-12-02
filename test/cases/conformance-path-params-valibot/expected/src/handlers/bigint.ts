@@ -11,9 +11,13 @@ export const bigintHandler = new Hono().get(
     v.object({
       value: v.pipe(
         v.string(),
-        v.regex(/^-?\d+$/),
-        v.transform((input) => BigInt(input)),
-        v.bigint(),
+        v.metadata({ type: 'integer', format: 'bigint' }),
+        v.pipe(
+          v.string(),
+          v.regex(/^-?\d+$/),
+          v.transform((input) => BigInt(input)),
+          v.bigint(),
+        ),
       ),
     }),
   ),

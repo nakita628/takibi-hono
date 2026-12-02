@@ -18,5 +18,3 @@ allowBuilds:
   esbuild: false
 minimumReleaseAgeExclude:
   - hono-takibi@0.32.5
-  - oas-truth@0.8.1
-  - schema-truth@0.8.16

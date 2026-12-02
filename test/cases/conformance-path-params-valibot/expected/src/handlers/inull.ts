@@ -11,6 +11,7 @@ export const inullHandler = new Hono().get(
     v.object({
       value: v.pipe(
         v.unknown(),
+        v.metadata({ type: ['integer', 'null'] }),
         v.transform((input) => (input === 'null' ? null : input)),
         v.nullable(
           v.pipe(

@@ -125,9 +125,10 @@ export const literalsHandler = new Hono().get(
             .to('1 | 2 | 3'),
         ).array(),
       ),
-      'senum_arr?': type('unknown')
-        .pipe((data) => (data === undefined || Array.isArray(data) ? data : [data]))
-        .to("'asc' | 'desc'[]"),
+      'senum_arr?': type('unknown').pipe(
+        (data) => (data === undefined || Array.isArray(data) ? data : [data]),
+        type("'asc' | 'desc'").array(),
+      ),
     }),
   ),
   (c) => {},

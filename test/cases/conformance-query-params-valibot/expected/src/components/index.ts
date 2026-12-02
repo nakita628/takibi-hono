@@ -66,5 +66,5 @@ export type Range = v.InferOutput<typeof RangeSchema>
 export const FieldsResponse = {
   description:
     'Every validated parameter, by name, as the runtime typeof and the text of its value.',
-  content: { 'application/json': { schema: resolver(v.any()) } },
+  content: { 'application/json': { schema: resolver(v.looseObject({})) } },
 }

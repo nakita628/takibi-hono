@@ -10,6 +10,41 @@ export const optionalHandler = new Hono().get(
     'header',
     v.pipe(
       v.unknown(),
+      v.metadata({
+        type: 'object',
+        properties: {
+          'x-int-opt': { type: 'integer' },
+          'x-int64-opt': { type: 'integer', format: 'int64' },
+          'x-bool-opt': { type: 'boolean' },
+          'x-str-opt': { type: 'string' },
+          'x-ienum': { type: 'integer', enum: [1, 2, 3] },
+          'x-benum': { type: 'boolean', enum: [true] },
+          'x-iconst': { type: 'integer', const: 7 },
+          'x-senum': { type: 'string', enum: ['asc', 'desc'] },
+          'x-ioneof': { oneOf: [{ type: 'integer' }, { type: 'string', enum: ['all'] }] },
+          'x-range': { type: 'integer', minimum: 1, maximum: 100 },
+          'x-length': { type: 'string', minLength: 2, maxLength: 4 },
+          'x-pattern': { type: 'string', pattern: '^[a-z]+-\\d{1,3}$' },
+          'x-tx-lower': { type: 'string' },
+          'x-tx-email': { type: 'string', format: 'email' },
+          'x-ref-int': { type: 'integer', minimum: 0 },
+          'x-str-arr': { type: 'array', items: { type: 'string' } },
+          'x-obj': {
+            type: 'object',
+            properties: { a: { type: 'integer' }, b: { type: 'string' } },
+          },
+          'x-objx': {
+            type: 'object',
+            properties: { a: { type: 'integer' }, b: { type: 'string' } },
+          },
+          'x-request-id': { type: 'string', format: 'uuid' },
+          'x-rate-limit': { type: 'integer' },
+          'accept-version': { type: 'integer' },
+          x_underscore: { type: 'integer' },
+          'x-inull': { type: ['integer', 'null'] },
+          constructor: { type: 'integer' },
+        },
+      }),
       v.transform((input) =>
         typeof input === 'object' && input !== null && !Array.isArray(input)
           ? Object.assign(Object.create(null), input)
@@ -27,15 +62,23 @@ export const optionalHandler = new Hono().get(
           ),
           'x-int64-opt': v.pipe(
             v.string(),
-            v.regex(/^-?\d+$/),
-            v.transform((input) => BigInt(input)),
-            v.minValue(-9223372036854775808n),
-            v.maxValue(9223372036854775807n),
+            v.metadata({ type: 'integer', format: 'int64' }),
+            v.pipe(
+              v.string(),
+              v.regex(/^-?\d+$/),
+              v.transform((input) => BigInt(input)),
+              v.minValue(-9223372036854775808n),
+              v.maxValue(9223372036854775807n),
+            ),
           ),
           'x-bool-opt': v.pipe(
             v.string(),
-            v.regex(/^(?:true|1|yes|on|y|enabled|false|0|no|off|n|disabled)$/i),
-            v.transform((input) => /^(?:true|1|yes|on|y|enabled)$/i.test(input)),
+            v.metadata({ type: 'boolean' }),
+            v.pipe(
+              v.string(),
+              v.regex(/^(?:true|1|yes|on|y|enabled|false|0|no|off|n|disabled)$/i),
+              v.transform((input) => /^(?:true|1|yes|on|y|enabled)$/i.test(input)),
+            ),
           ),
           'x-str-opt': v.string(),
           'x-ienum': v.pipe(
@@ -47,9 +90,13 @@ export const optionalHandler = new Hono().get(
           ),
           'x-benum': v.pipe(
             v.string(),
-            v.regex(/^(?:true|1|yes|on|y|enabled|false|0|no|off|n|disabled)$/i),
-            v.transform((input) => /^(?:true|1|yes|on|y|enabled)$/i.test(input)),
-            v.literal(true),
+            v.metadata({ type: 'boolean', enum: [true] }),
+            v.pipe(
+              v.string(),
+              v.regex(/^(?:true|1|yes|on|y|enabled|false|0|no|off|n|disabled)$/i),
+              v.transform((input) => /^(?:true|1|yes|on|y|enabled)$/i.test(input)),
+              v.literal(true),
+            ),
           ),
           'x-iconst': v.pipe(
             v.string(),
@@ -59,17 +106,21 @@ export const optionalHandler = new Hono().get(
             v.literal(7),
           ),
           'x-senum': v.picklist(['asc', 'desc']),
-          'x-ioneof': v.union([
-            v.pipe(
-              v.string(),
-              v.regex(/^-?(?:0|[1-9]\d*)$/),
-              v.metadata({ type: 'integer' }),
-              v.transform((input) => Number(input)),
-              v.number(),
-              v.safeInteger(),
-            ),
-            v.literal('all'),
-          ]),
+          'x-ioneof': v.pipe(
+            v.unknown(),
+            v.metadata({ oneOf: [{ type: 'integer' }, { type: 'string', enum: ['all'] }] }),
+            v.union([
+              v.pipe(
+                v.string(),
+                v.regex(/^-?(?:0|[1-9]\d*)$/),
+                v.metadata({ type: 'integer' }),
+                v.transform((input) => Number(input)),
+                v.number(),
+                v.safeInteger(),
+              ),
+              v.literal('all'),
+            ]),
+          ),
           'x-range': v.pipe(
             v.string(),
             v.regex(/^-?(?:0|[1-9]\d*)$/),
@@ -95,6 +146,7 @@ export const optionalHandler = new Hono().get(
           ),
           'x-str-arr': v.pipe(
             v.unknown(),
+            v.metadata({ type: 'array', items: { type: 'string' } }),
             v.transform((input) => (input === undefined || Array.isArray(input) ? input : [input])),
             v.array(v.string()),
           ),
@@ -156,6 +208,7 @@ export const optionalHandler = new Hono().get(
           ),
           'x-inull': v.pipe(
             v.unknown(),
+            v.metadata({ type: ['integer', 'null'] }),
             v.transform((input) => (input === 'null' ? null : input)),
             v.nullable(
               v.pipe(

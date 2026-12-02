@@ -26,9 +26,13 @@ export const literalsHandler = new Hono().get(
         ),
         benum: v.pipe(
           v.string(),
-          v.regex(/^(?:true|1|yes|on|y|enabled|false|0|no|off|n|disabled)$/i),
-          v.transform((input) => /^(?:true|1|yes|on|y|enabled)$/i.test(input)),
-          v.literal(true),
+          v.metadata({ type: 'boolean', enum: [true] }),
+          v.pipe(
+            v.string(),
+            v.regex(/^(?:true|1|yes|on|y|enabled|false|0|no|off|n|disabled)$/i),
+            v.transform((input) => /^(?:true|1|yes|on|y|enabled)$/i.test(input)),
+            v.literal(true),
+          ),
         ),
         iconst: v.pipe(
           v.string(),
@@ -42,6 +46,7 @@ export const literalsHandler = new Hono().get(
         numericsenum: v.picklist(['1', '02', 'true']),
         inull: v.pipe(
           v.unknown(),
+          v.metadata({ type: ['integer', 'null'] }),
           v.transform((input) => (input === 'null' ? null : input)),
           v.nullable(
             v.pipe(
@@ -56,6 +61,7 @@ export const literalsHandler = new Hono().get(
         ),
         bnull: v.pipe(
           v.unknown(),
+          v.metadata({ type: ['boolean', 'null'] }),
           v.transform((input) => (input === 'null' ? null : input)),
           v.nullable(
             v.pipe(
@@ -67,6 +73,7 @@ export const literalsHandler = new Hono().get(
         ),
         nullof: v.pipe(
           v.unknown(),
+          v.metadata({ oneOf: [{ type: 'integer' }, { type: 'null' }] }),
           v.transform((input) => (input === 'null' ? null : input)),
           v.nullable(
             v.union([
@@ -80,6 +87,7 @@ export const literalsHandler = new Hono().get(
               ),
               v.pipe(
                 v.unknown(),
+                v.metadata({ type: 'null' }),
                 v.transform((input) => (input === 'null' ? null : input)),
                 v.null(),
               ),
@@ -88,10 +96,12 @@ export const literalsHandler = new Hono().get(
         ),
         inull_arr: v.pipe(
           v.unknown(),
+          v.metadata({ type: 'array', items: { type: ['integer', 'null'] } }),
           v.transform((input) => (input === undefined || Array.isArray(input) ? input : [input])),
           v.array(
             v.pipe(
               v.unknown(),
+              v.metadata({ type: ['integer', 'null'] }),
               v.transform((input) => (input === 'null' ? null : input)),
               v.nullable(
                 v.pipe(
@@ -108,6 +118,7 @@ export const literalsHandler = new Hono().get(
         ),
         inull_list: v.pipe(
           v.unknown(),
+          v.metadata({ type: ['array', 'null'], items: { type: 'integer' } }),
           v.transform((input) => (input === 'null' ? null : input)),
           v.nullable(
             v.pipe(
@@ -129,19 +140,24 @@ export const literalsHandler = new Hono().get(
           ),
         ),
         snull: v.nullable(v.string()),
-        ioneof: v.union([
-          v.pipe(
-            v.string(),
-            v.regex(/^-?(?:0|[1-9]\d*)$/),
-            v.metadata({ type: 'integer' }),
-            v.transform((input) => Number(input)),
-            v.number(),
-            v.safeInteger(),
-          ),
-          v.literal('all'),
-        ]),
+        ioneof: v.pipe(
+          v.unknown(),
+          v.metadata({ oneOf: [{ type: 'integer' }, { type: 'string', enum: ['all'] }] }),
+          v.union([
+            v.pipe(
+              v.string(),
+              v.regex(/^-?(?:0|[1-9]\d*)$/),
+              v.metadata({ type: 'integer' }),
+              v.transform((input) => Number(input)),
+              v.number(),
+              v.safeInteger(),
+            ),
+            v.literal('all'),
+          ]),
+        ),
         ienum_arr: v.pipe(
           v.unknown(),
+          v.metadata({ type: 'array', items: { type: 'integer', enum: [1, 2, 3] } }),
           v.transform((input) => (input === undefined || Array.isArray(input) ? input : [input])),
           v.array(
             v.pipe(
@@ -155,6 +171,7 @@ export const literalsHandler = new Hono().get(
         ),
         senum_arr: v.pipe(
           v.unknown(),
+          v.metadata({ type: 'array', items: { type: 'string', enum: ['asc', 'desc'] } }),
           v.transform((input) => (input === undefined || Array.isArray(input) ? input : [input])),
           v.array(v.picklist(['asc', 'desc'])),
         ),

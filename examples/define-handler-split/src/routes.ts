@@ -8,10 +8,10 @@ export const getHealthHandler = defineHandler({ response: z.object({ status: z.l
 export const getUsersHandler = defineHandler({
   query: z.object({
     limit: z
-      .string()
-      .regex(/^-?(?:0|[1-9]\d*)$/)
-      .transform((val) => Number(val))
-      .pipe(z.number().int().min(1).max(100))
+      .preprocess(
+        (val) => (typeof val === 'string' && /^-?(?:0|[1-9]\d*)$/.test(val) ? Number(val) : val),
+        z.number().int().min(1).max(100),
+      )
       .default(20)
       .exactOptional(),
   }),
@@ -22,11 +22,10 @@ export const postUsersHandler = defineHandler({ json: NewUserSchema, response: U
 
 export const getUsersUserIdHandler = defineHandler({
   param: z.object({
-    userId: z
-      .string()
-      .regex(/^-?(?:0|[1-9]\d*)$/)
-      .transform((val) => Number(val))
-      .pipe(z.number().int().min(1)),
+    userId: z.preprocess(
+      (val) => (typeof val === 'string' && /^-?(?:0|[1-9]\d*)$/.test(val) ? Number(val) : val),
+      z.number().int().min(1),
+    ),
   }),
   response: UserSchema,
 })
@@ -34,10 +33,10 @@ export const getUsersUserIdHandler = defineHandler({
 export const getPostsHandler = defineHandler({
   query: z.object({
     authorId: z
-      .string()
-      .regex(/^-?(?:0|[1-9]\d*)$/)
-      .transform((val) => Number(val))
-      .pipe(z.number().int().min(1))
+      .preprocess(
+        (val) => (typeof val === 'string' && /^-?(?:0|[1-9]\d*)$/.test(val) ? Number(val) : val),
+        z.number().int().min(1),
+      )
       .exactOptional(),
   }),
   response: z.array(PostSchema),

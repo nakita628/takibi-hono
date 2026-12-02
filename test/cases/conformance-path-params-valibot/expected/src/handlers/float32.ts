@@ -14,6 +14,7 @@ export const float32Handler = new Hono().get(
         v.regex(/^-?(?:0|[1-9]\d*)(?:\.\d+)?(?:[eE][+-]?\d+)?$/),
         v.metadata({
           type: 'number',
+          format: 'float32',
           minimum: -3.4028234663852886e38,
           maximum: 3.4028234663852886e38,
         }),

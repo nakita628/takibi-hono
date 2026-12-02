@@ -21,7 +21,12 @@ export const headersHandler = new Hono().get(
         'x-int32': v.pipe(
           v.string(),
           v.regex(/^-?(?:0|[1-9]\d*)$/),
-          v.metadata({ type: 'integer', minimum: -2147483648, maximum: 2147483647 }),
+          v.metadata({
+            type: 'integer',
+            format: 'int32',
+            minimum: -2147483648,
+            maximum: 2147483647,
+          }),
           v.transform((input) => Number(input)),
           v.number(),
           v.safeInteger(),
@@ -30,21 +35,29 @@ export const headersHandler = new Hono().get(
         ),
         'x-int64': v.pipe(
           v.string(),
-          v.regex(/^-?\d+$/),
-          v.transform((input) => BigInt(input)),
-          v.minValue(-9223372036854775808n),
-          v.maxValue(9223372036854775807n),
+          v.metadata({ type: 'integer', format: 'int64' }),
+          v.pipe(
+            v.string(),
+            v.regex(/^-?\d+$/),
+            v.transform((input) => BigInt(input)),
+            v.minValue(-9223372036854775808n),
+            v.maxValue(9223372036854775807n),
+          ),
         ),
         'x-bigint': v.pipe(
           v.string(),
-          v.regex(/^-?\d+$/),
-          v.transform((input) => BigInt(input)),
-          v.bigint(),
+          v.metadata({ type: 'integer', format: 'bigint' }),
+          v.pipe(
+            v.string(),
+            v.regex(/^-?\d+$/),
+            v.transform((input) => BigInt(input)),
+            v.bigint(),
+          ),
         ),
         'x-uint32': v.pipe(
           v.string(),
           v.regex(/^-?(?:0|[1-9]\d*)$/),
-          v.metadata({ type: 'integer', minimum: 0, maximum: 4294967295 }),
+          v.metadata({ type: 'integer', format: 'uint32', minimum: 0, maximum: 4294967295 }),
           v.transform((input) => Number(input)),
           v.number(),
           v.safeInteger(),
@@ -53,10 +66,14 @@ export const headersHandler = new Hono().get(
         ),
         'x-uint64': v.pipe(
           v.string(),
-          v.regex(/^-?\d+$/),
-          v.transform((input) => BigInt(input)),
-          v.minValue(0n),
-          v.maxValue(18446744073709551615n),
+          v.metadata({ type: 'integer', format: 'uint64' }),
+          v.pipe(
+            v.string(),
+            v.regex(/^-?\d+$/),
+            v.transform((input) => BigInt(input)),
+            v.minValue(0n),
+            v.maxValue(18446744073709551615n),
+          ),
         ),
         'x-number': v.pipe(
           v.string(),
@@ -71,6 +88,7 @@ export const headersHandler = new Hono().get(
           v.regex(/^-?(?:0|[1-9]\d*)(?:\.\d+)?(?:[eE][+-]?\d+)?$/),
           v.metadata({
             type: 'number',
+            format: 'float',
             minimum: -3.4028234663852886e38,
             maximum: 3.4028234663852886e38,
           }),
@@ -85,6 +103,7 @@ export const headersHandler = new Hono().get(
           v.regex(/^-?(?:0|[1-9]\d*)(?:\.\d+)?(?:[eE][+-]?\d+)?$/),
           v.metadata({
             type: 'number',
+            format: 'float32',
             minimum: -3.4028234663852886e38,
             maximum: 3.4028234663852886e38,
           }),
@@ -97,7 +116,7 @@ export const headersHandler = new Hono().get(
         'x-float64': v.pipe(
           v.string(),
           v.regex(/^-?(?:0|[1-9]\d*)(?:\.\d+)?(?:[eE][+-]?\d+)?$/),
-          v.metadata({ type: 'number' }),
+          v.metadata({ type: 'number', format: 'float64' }),
           v.transform((input) => Number(input)),
           v.number(),
           v.finite(),
@@ -105,7 +124,7 @@ export const headersHandler = new Hono().get(
         'x-double': v.pipe(
           v.string(),
           v.regex(/^-?(?:0|[1-9]\d*)(?:\.\d+)?(?:[eE][+-]?\d+)?$/),
-          v.metadata({ type: 'number' }),
+          v.metadata({ type: 'number', format: 'double' }),
           v.transform((input) => Number(input)),
           v.number(),
           v.finite(),
@@ -113,15 +132,19 @@ export const headersHandler = new Hono().get(
         'x-numpassword': v.pipe(
           v.string(),
           v.regex(/^-?(?:0|[1-9]\d*)(?:\.\d+)?(?:[eE][+-]?\d+)?$/),
-          v.metadata({ type: 'number' }),
+          v.metadata({ type: 'number', format: 'password' }),
           v.transform((input) => Number(input)),
           v.number(),
           v.finite(),
         ),
         'x-boolean': v.pipe(
           v.string(),
-          v.regex(/^(?:true|1|yes|on|y|enabled|false|0|no|off|n|disabled)$/i),
-          v.transform((input) => /^(?:true|1|yes|on|y|enabled)$/i.test(input)),
+          v.metadata({ type: 'boolean' }),
+          v.pipe(
+            v.string(),
+            v.regex(/^(?:true|1|yes|on|y|enabled|false|0|no|off|n|disabled)$/i),
+            v.transform((input) => /^(?:true|1|yes|on|y|enabled)$/i.test(input)),
+          ),
         ),
         'x-string': v.string(),
         'x-email': v.pipe(v.string(), v.email()),
@@ -213,6 +236,7 @@ export const headersHandler = new Hono().get(
         ),
         'x-ids': v.pipe(
           v.unknown(),
+          v.metadata({ type: 'array', items: { type: 'integer' } }),
           v.transform((input) => (input === undefined || Array.isArray(input) ? input : [input])),
           v.array(
             v.pipe(

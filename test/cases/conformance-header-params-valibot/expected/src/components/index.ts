@@ -11,5 +11,5 @@ export type Count = v.InferOutput<typeof CountSchema>
 export const FieldsResponse = {
   description:
     'Every validated parameter, by name, as the runtime typeof and the text of its value.',
-  content: { 'application/json': { schema: resolver(v.any()) } },
+  content: { 'application/json': { schema: resolver(v.looseObject({})) } },
 }

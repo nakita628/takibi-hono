@@ -20,6 +20,7 @@ export const paramsHandler = new Hono().get(
         ),
         integer_arr: v.pipe(
           v.unknown(),
+          v.metadata({ type: 'array', items: { type: 'integer' } }),
           v.transform((input) => (input === undefined || Array.isArray(input) ? input : [input])),
           v.array(
             v.pipe(
@@ -35,7 +36,12 @@ export const paramsHandler = new Hono().get(
         int32: v.pipe(
           v.string(),
           v.regex(/^-?(?:0|[1-9]\d*)$/),
-          v.metadata({ type: 'integer', minimum: -2147483648, maximum: 2147483647 }),
+          v.metadata({
+            type: 'integer',
+            format: 'int32',
+            minimum: -2147483648,
+            maximum: 2147483647,
+          }),
           v.transform((input) => Number(input)),
           v.number(),
           v.safeInteger(),
@@ -44,12 +50,18 @@ export const paramsHandler = new Hono().get(
         ),
         int32_arr: v.pipe(
           v.unknown(),
+          v.metadata({ type: 'array', items: { type: 'integer', format: 'int32' } }),
           v.transform((input) => (input === undefined || Array.isArray(input) ? input : [input])),
           v.array(
             v.pipe(
               v.string(),
               v.regex(/^-?(?:0|[1-9]\d*)$/),
-              v.metadata({ type: 'integer', minimum: -2147483648, maximum: 2147483647 }),
+              v.metadata({
+                type: 'integer',
+                format: 'int32',
+                minimum: -2147483648,
+                maximum: 2147483647,
+              }),
               v.transform((input) => Number(input)),
               v.number(),
               v.safeInteger(),
@@ -60,46 +72,64 @@ export const paramsHandler = new Hono().get(
         ),
         int64: v.pipe(
           v.string(),
-          v.regex(/^-?\d+$/),
-          v.transform((input) => BigInt(input)),
-          v.minValue(-9223372036854775808n),
-          v.maxValue(9223372036854775807n),
+          v.metadata({ type: 'integer', format: 'int64' }),
+          v.pipe(
+            v.string(),
+            v.regex(/^-?\d+$/),
+            v.transform((input) => BigInt(input)),
+            v.minValue(-9223372036854775808n),
+            v.maxValue(9223372036854775807n),
+          ),
         ),
         int64_arr: v.pipe(
           v.unknown(),
+          v.metadata({ type: 'array', items: { type: 'integer', format: 'int64' } }),
           v.transform((input) => (input === undefined || Array.isArray(input) ? input : [input])),
           v.array(
             v.pipe(
               v.string(),
-              v.regex(/^-?\d+$/),
-              v.transform((input) => BigInt(input)),
-              v.minValue(-9223372036854775808n),
-              v.maxValue(9223372036854775807n),
+              v.metadata({ type: 'integer', format: 'int64' }),
+              v.pipe(
+                v.string(),
+                v.regex(/^-?\d+$/),
+                v.transform((input) => BigInt(input)),
+                v.minValue(-9223372036854775808n),
+                v.maxValue(9223372036854775807n),
+              ),
             ),
           ),
         ),
         bigint: v.pipe(
           v.string(),
-          v.regex(/^-?\d+$/),
-          v.transform((input) => BigInt(input)),
-          v.bigint(),
+          v.metadata({ type: 'integer', format: 'bigint' }),
+          v.pipe(
+            v.string(),
+            v.regex(/^-?\d+$/),
+            v.transform((input) => BigInt(input)),
+            v.bigint(),
+          ),
         ),
         bigint_arr: v.pipe(
           v.unknown(),
+          v.metadata({ type: 'array', items: { type: 'integer', format: 'bigint' } }),
           v.transform((input) => (input === undefined || Array.isArray(input) ? input : [input])),
           v.array(
             v.pipe(
               v.string(),
-              v.regex(/^-?\d+$/),
-              v.transform((input) => BigInt(input)),
-              v.bigint(),
+              v.metadata({ type: 'integer', format: 'bigint' }),
+              v.pipe(
+                v.string(),
+                v.regex(/^-?\d+$/),
+                v.transform((input) => BigInt(input)),
+                v.bigint(),
+              ),
             ),
           ),
         ),
         uint32: v.pipe(
           v.string(),
           v.regex(/^-?(?:0|[1-9]\d*)$/),
-          v.metadata({ type: 'integer', minimum: 0, maximum: 4294967295 }),
+          v.metadata({ type: 'integer', format: 'uint32', minimum: 0, maximum: 4294967295 }),
           v.transform((input) => Number(input)),
           v.number(),
           v.safeInteger(),
@@ -108,12 +138,13 @@ export const paramsHandler = new Hono().get(
         ),
         uint32_arr: v.pipe(
           v.unknown(),
+          v.metadata({ type: 'array', items: { type: 'integer', format: 'uint32' } }),
           v.transform((input) => (input === undefined || Array.isArray(input) ? input : [input])),
           v.array(
             v.pipe(
               v.string(),
               v.regex(/^-?(?:0|[1-9]\d*)$/),
-              v.metadata({ type: 'integer', minimum: 0, maximum: 4294967295 }),
+              v.metadata({ type: 'integer', format: 'uint32', minimum: 0, maximum: 4294967295 }),
               v.transform((input) => Number(input)),
               v.number(),
               v.safeInteger(),
@@ -124,21 +155,30 @@ export const paramsHandler = new Hono().get(
         ),
         uint64: v.pipe(
           v.string(),
-          v.regex(/^-?\d+$/),
-          v.transform((input) => BigInt(input)),
-          v.minValue(0n),
-          v.maxValue(18446744073709551615n),
+          v.metadata({ type: 'integer', format: 'uint64' }),
+          v.pipe(
+            v.string(),
+            v.regex(/^-?\d+$/),
+            v.transform((input) => BigInt(input)),
+            v.minValue(0n),
+            v.maxValue(18446744073709551615n),
+          ),
         ),
         uint64_arr: v.pipe(
           v.unknown(),
+          v.metadata({ type: 'array', items: { type: 'integer', format: 'uint64' } }),
           v.transform((input) => (input === undefined || Array.isArray(input) ? input : [input])),
           v.array(
             v.pipe(
               v.string(),
-              v.regex(/^-?\d+$/),
-              v.transform((input) => BigInt(input)),
-              v.minValue(0n),
-              v.maxValue(18446744073709551615n),
+              v.metadata({ type: 'integer', format: 'uint64' }),
+              v.pipe(
+                v.string(),
+                v.regex(/^-?\d+$/),
+                v.transform((input) => BigInt(input)),
+                v.minValue(0n),
+                v.maxValue(18446744073709551615n),
+              ),
             ),
           ),
         ),
@@ -152,6 +192,7 @@ export const paramsHandler = new Hono().get(
         ),
         number_arr: v.pipe(
           v.unknown(),
+          v.metadata({ type: 'array', items: { type: 'number' } }),
           v.transform((input) => (input === undefined || Array.isArray(input) ? input : [input])),
           v.array(
             v.pipe(
@@ -169,6 +210,7 @@ export const paramsHandler = new Hono().get(
           v.regex(/^-?(?:0|[1-9]\d*)(?:\.\d+)?(?:[eE][+-]?\d+)?$/),
           v.metadata({
             type: 'number',
+            format: 'float',
             minimum: -3.4028234663852886e38,
             maximum: 3.4028234663852886e38,
           }),
@@ -180,6 +222,7 @@ export const paramsHandler = new Hono().get(
         ),
         float_arr: v.pipe(
           v.unknown(),
+          v.metadata({ type: 'array', items: { type: 'number', format: 'float' } }),
           v.transform((input) => (input === undefined || Array.isArray(input) ? input : [input])),
           v.array(
             v.pipe(
@@ -187,6 +230,7 @@ export const paramsHandler = new Hono().get(
               v.regex(/^-?(?:0|[1-9]\d*)(?:\.\d+)?(?:[eE][+-]?\d+)?$/),
               v.metadata({
                 type: 'number',
+                format: 'float',
                 minimum: -3.4028234663852886e38,
                 maximum: 3.4028234663852886e38,
               }),
@@ -203,6 +247,7 @@ export const paramsHandler = new Hono().get(
           v.regex(/^-?(?:0|[1-9]\d*)(?:\.\d+)?(?:[eE][+-]?\d+)?$/),
           v.metadata({
             type: 'number',
+            format: 'float32',
             minimum: -3.4028234663852886e38,
             maximum: 3.4028234663852886e38,
           }),
@@ -214,6 +259,7 @@ export const paramsHandler = new Hono().get(
         ),
         float32_arr: v.pipe(
           v.unknown(),
+          v.metadata({ type: 'array', items: { type: 'number', format: 'float32' } }),
           v.transform((input) => (input === undefined || Array.isArray(input) ? input : [input])),
           v.array(
             v.pipe(
@@ -221,6 +267,7 @@ export const paramsHandler = new Hono().get(
               v.regex(/^-?(?:0|[1-9]\d*)(?:\.\d+)?(?:[eE][+-]?\d+)?$/),
               v.metadata({
                 type: 'number',
+                format: 'float32',
                 minimum: -3.4028234663852886e38,
                 maximum: 3.4028234663852886e38,
               }),
@@ -235,19 +282,20 @@ export const paramsHandler = new Hono().get(
         float64: v.pipe(
           v.string(),
           v.regex(/^-?(?:0|[1-9]\d*)(?:\.\d+)?(?:[eE][+-]?\d+)?$/),
-          v.metadata({ type: 'number' }),
+          v.metadata({ type: 'number', format: 'float64' }),
           v.transform((input) => Number(input)),
           v.number(),
           v.finite(),
         ),
         float64_arr: v.pipe(
           v.unknown(),
+          v.metadata({ type: 'array', items: { type: 'number', format: 'float64' } }),
           v.transform((input) => (input === undefined || Array.isArray(input) ? input : [input])),
           v.array(
             v.pipe(
               v.string(),
               v.regex(/^-?(?:0|[1-9]\d*)(?:\.\d+)?(?:[eE][+-]?\d+)?$/),
-              v.metadata({ type: 'number' }),
+              v.metadata({ type: 'number', format: 'float64' }),
               v.transform((input) => Number(input)),
               v.number(),
               v.finite(),
@@ -257,19 +305,20 @@ export const paramsHandler = new Hono().get(
         double: v.pipe(
           v.string(),
           v.regex(/^-?(?:0|[1-9]\d*)(?:\.\d+)?(?:[eE][+-]?\d+)?$/),
-          v.metadata({ type: 'number' }),
+          v.metadata({ type: 'number', format: 'double' }),
           v.transform((input) => Number(input)),
           v.number(),
           v.finite(),
         ),
         double_arr: v.pipe(
           v.unknown(),
+          v.metadata({ type: 'array', items: { type: 'number', format: 'double' } }),
           v.transform((input) => (input === undefined || Array.isArray(input) ? input : [input])),
           v.array(
             v.pipe(
               v.string(),
               v.regex(/^-?(?:0|[1-9]\d*)(?:\.\d+)?(?:[eE][+-]?\d+)?$/),
-              v.metadata({ type: 'number' }),
+              v.metadata({ type: 'number', format: 'double' }),
               v.transform((input) => Number(input)),
               v.number(),
               v.finite(),
@@ -279,19 +328,20 @@ export const paramsHandler = new Hono().get(
         numpassword: v.pipe(
           v.string(),
           v.regex(/^-?(?:0|[1-9]\d*)(?:\.\d+)?(?:[eE][+-]?\d+)?$/),
-          v.metadata({ type: 'number' }),
+          v.metadata({ type: 'number', format: 'password' }),
           v.transform((input) => Number(input)),
           v.number(),
           v.finite(),
         ),
         numpassword_arr: v.pipe(
           v.unknown(),
+          v.metadata({ type: 'array', items: { type: 'number', format: 'password' } }),
           v.transform((input) => (input === undefined || Array.isArray(input) ? input : [input])),
           v.array(
             v.pipe(
               v.string(),
               v.regex(/^-?(?:0|[1-9]\d*)(?:\.\d+)?(?:[eE][+-]?\d+)?$/),
-              v.metadata({ type: 'number' }),
+              v.metadata({ type: 'number', format: 'password' }),
               v.transform((input) => Number(input)),
               v.number(),
               v.finite(),
@@ -300,29 +350,40 @@ export const paramsHandler = new Hono().get(
         ),
         boolean: v.pipe(
           v.string(),
-          v.regex(/^(?:true|1|yes|on|y|enabled|false|0|no|off|n|disabled)$/i),
-          v.transform((input) => /^(?:true|1|yes|on|y|enabled)$/i.test(input)),
+          v.metadata({ type: 'boolean' }),
+          v.pipe(
+            v.string(),
+            v.regex(/^(?:true|1|yes|on|y|enabled|false|0|no|off|n|disabled)$/i),
+            v.transform((input) => /^(?:true|1|yes|on|y|enabled)$/i.test(input)),
+          ),
         ),
         boolean_arr: v.pipe(
           v.unknown(),
+          v.metadata({ type: 'array', items: { type: 'boolean' } }),
           v.transform((input) => (input === undefined || Array.isArray(input) ? input : [input])),
           v.array(
             v.pipe(
               v.string(),
-              v.regex(/^(?:true|1|yes|on|y|enabled|false|0|no|off|n|disabled)$/i),
-              v.transform((input) => /^(?:true|1|yes|on|y|enabled)$/i.test(input)),
+              v.metadata({ type: 'boolean' }),
+              v.pipe(
+                v.string(),
+                v.regex(/^(?:true|1|yes|on|y|enabled|false|0|no|off|n|disabled)$/i),
+                v.transform((input) => /^(?:true|1|yes|on|y|enabled)$/i.test(input)),
+              ),
             ),
           ),
         ),
         string: v.string(),
         string_arr: v.pipe(
           v.unknown(),
+          v.metadata({ type: 'array', items: { type: 'string' } }),
           v.transform((input) => (input === undefined || Array.isArray(input) ? input : [input])),
           v.array(v.string()),
         ),
         email: v.pipe(v.string(), v.email()),
         email_arr: v.pipe(
           v.unknown(),
+          v.metadata({ type: 'array', items: { type: 'string', format: 'email' } }),
           v.transform((input) => (input === undefined || Array.isArray(input) ? input : [input])),
           v.array(v.pipe(v.string(), v.email())),
         ),
@@ -334,6 +395,7 @@ export const paramsHandler = new Hono().get(
         ),
         uuid_arr: v.pipe(
           v.unknown(),
+          v.metadata({ type: 'array', items: { type: 'string', format: 'uuid' } }),
           v.transform((input) => (input === undefined || Array.isArray(input) ? input : [input])),
           v.array(
             v.pipe(
@@ -352,6 +414,7 @@ export const paramsHandler = new Hono().get(
         ),
         uuidv4_arr: v.pipe(
           v.unknown(),
+          v.metadata({ type: 'array', items: { type: 'string', format: 'uuidv4' } }),
           v.transform((input) => (input === undefined || Array.isArray(input) ? input : [input])),
           v.array(
             v.pipe(
@@ -370,6 +433,7 @@ export const paramsHandler = new Hono().get(
         ),
         uuidv7_arr: v.pipe(
           v.unknown(),
+          v.metadata({ type: 'array', items: { type: 'string', format: 'uuidv7' } }),
           v.transform((input) => (input === undefined || Array.isArray(input) ? input : [input])),
           v.array(
             v.pipe(
@@ -383,18 +447,21 @@ export const paramsHandler = new Hono().get(
         url: v.pipe(v.string(), v.url()),
         url_arr: v.pipe(
           v.unknown(),
+          v.metadata({ type: 'array', items: { type: 'string', format: 'url' } }),
           v.transform((input) => (input === undefined || Array.isArray(input) ? input : [input])),
           v.array(v.pipe(v.string(), v.url())),
         ),
         uri: v.pipe(v.string(), v.url()),
         uri_arr: v.pipe(
           v.unknown(),
+          v.metadata({ type: 'array', items: { type: 'string', format: 'uri' } }),
           v.transform((input) => (input === undefined || Array.isArray(input) ? input : [input])),
           v.array(v.pipe(v.string(), v.url())),
         ),
         httpurl: v.pipe(v.string(), v.url(), v.regex(/^https?:\/\//)),
         httpurl_arr: v.pipe(
           v.unknown(),
+          v.metadata({ type: 'array', items: { type: 'string', format: 'httpUrl' } }),
           v.transform((input) => (input === undefined || Array.isArray(input) ? input : [input])),
           v.array(v.pipe(v.string(), v.url(), v.regex(/^https?:\/\//))),
         ),
@@ -406,6 +473,7 @@ export const paramsHandler = new Hono().get(
         ),
         hostname_arr: v.pipe(
           v.unknown(),
+          v.metadata({ type: 'array', items: { type: 'string', format: 'hostname' } }),
           v.transform((input) => (input === undefined || Array.isArray(input) ? input : [input])),
           v.array(
             v.pipe(
@@ -419,54 +487,63 @@ export const paramsHandler = new Hono().get(
         hex: v.pipe(v.string(), v.hexadecimal()),
         hex_arr: v.pipe(
           v.unknown(),
+          v.metadata({ type: 'array', items: { type: 'string', format: 'hex' } }),
           v.transform((input) => (input === undefined || Array.isArray(input) ? input : [input])),
           v.array(v.pipe(v.string(), v.hexadecimal())),
         ),
         emoji: v.pipe(v.string(), v.emoji()),
         emoji_arr: v.pipe(
           v.unknown(),
+          v.metadata({ type: 'array', items: { type: 'string', format: 'emoji' } }),
           v.transform((input) => (input === undefined || Array.isArray(input) ? input : [input])),
           v.array(v.pipe(v.string(), v.emoji())),
         ),
         base64: v.pipe(v.string(), v.base64()),
         base64_arr: v.pipe(
           v.unknown(),
+          v.metadata({ type: 'array', items: { type: 'string', format: 'base64' } }),
           v.transform((input) => (input === undefined || Array.isArray(input) ? input : [input])),
           v.array(v.pipe(v.string(), v.base64())),
         ),
         base64url: v.pipe(v.string(), v.regex(/^[A-Za-z0-9_-]*$/)),
         base64url_arr: v.pipe(
           v.unknown(),
+          v.metadata({ type: 'array', items: { type: 'string', format: 'base64url' } }),
           v.transform((input) => (input === undefined || Array.isArray(input) ? input : [input])),
           v.array(v.pipe(v.string(), v.regex(/^[A-Za-z0-9_-]*$/))),
         ),
         nanoid: v.pipe(v.string(), v.nanoid()),
         nanoid_arr: v.pipe(
           v.unknown(),
+          v.metadata({ type: 'array', items: { type: 'string', format: 'nanoid' } }),
           v.transform((input) => (input === undefined || Array.isArray(input) ? input : [input])),
           v.array(v.pipe(v.string(), v.nanoid())),
         ),
         cuid2: v.pipe(v.string(), v.cuid2()),
         cuid2_arr: v.pipe(
           v.unknown(),
+          v.metadata({ type: 'array', items: { type: 'string', format: 'cuid2' } }),
           v.transform((input) => (input === undefined || Array.isArray(input) ? input : [input])),
           v.array(v.pipe(v.string(), v.cuid2())),
         ),
         ulid: v.pipe(v.string(), v.ulid()),
         ulid_arr: v.pipe(
           v.unknown(),
+          v.metadata({ type: 'array', items: { type: 'string', format: 'ulid' } }),
           v.transform((input) => (input === undefined || Array.isArray(input) ? input : [input])),
           v.array(v.pipe(v.string(), v.ulid())),
         ),
         ipv4: v.pipe(v.string(), v.ipv4()),
         ipv4_arr: v.pipe(
           v.unknown(),
+          v.metadata({ type: 'array', items: { type: 'string', format: 'ipv4' } }),
           v.transform((input) => (input === undefined || Array.isArray(input) ? input : [input])),
           v.array(v.pipe(v.string(), v.ipv4())),
         ),
         ipv6: v.pipe(v.string(), v.ipv6()),
         ipv6_arr: v.pipe(
           v.unknown(),
+          v.metadata({ type: 'array', items: { type: 'string', format: 'ipv6' } }),
           v.transform((input) => (input === undefined || Array.isArray(input) ? input : [input])),
           v.array(v.pipe(v.string(), v.ipv6())),
         ),
@@ -478,6 +555,7 @@ export const paramsHandler = new Hono().get(
         ),
         cidrv4_arr: v.pipe(
           v.unknown(),
+          v.metadata({ type: 'array', items: { type: 'string', format: 'cidrv4' } }),
           v.transform((input) => (input === undefined || Array.isArray(input) ? input : [input])),
           v.array(
             v.pipe(
@@ -496,6 +574,7 @@ export const paramsHandler = new Hono().get(
         ),
         cidrv6_arr: v.pipe(
           v.unknown(),
+          v.metadata({ type: 'array', items: { type: 'string', format: 'cidrv6' } }),
           v.transform((input) => (input === undefined || Array.isArray(input) ? input : [input])),
           v.array(
             v.pipe(
@@ -514,6 +593,7 @@ export const paramsHandler = new Hono().get(
         ),
         date_arr: v.pipe(
           v.unknown(),
+          v.metadata({ type: 'array', items: { type: 'string', format: 'date' } }),
           v.transform((input) => (input === undefined || Array.isArray(input) ? input : [input])),
           v.array(
             v.pipe(
@@ -532,6 +612,7 @@ export const paramsHandler = new Hono().get(
         ),
         time_arr: v.pipe(
           v.unknown(),
+          v.metadata({ type: 'array', items: { type: 'string', format: 'time' } }),
           v.transform((input) => (input === undefined || Array.isArray(input) ? input : [input])),
           v.array(
             v.pipe(
@@ -550,6 +631,7 @@ export const paramsHandler = new Hono().get(
         ),
         datetime_arr: v.pipe(
           v.unknown(),
+          v.metadata({ type: 'array', items: { type: 'string', format: 'date-time' } }),
           v.transform((input) => (input === undefined || Array.isArray(input) ? input : [input])),
           v.array(
             v.pipe(
@@ -568,6 +650,7 @@ export const paramsHandler = new Hono().get(
         ),
         duration_arr: v.pipe(
           v.unknown(),
+          v.metadata({ type: 'array', items: { type: 'string', format: 'duration' } }),
           v.transform((input) => (input === undefined || Array.isArray(input) ? input : [input])),
           v.array(
             v.pipe(
@@ -581,54 +664,63 @@ export const paramsHandler = new Hono().get(
         byte: v.string(),
         byte_arr: v.pipe(
           v.unknown(),
+          v.metadata({ type: 'array', items: { type: 'string', format: 'byte' } }),
           v.transform((input) => (input === undefined || Array.isArray(input) ? input : [input])),
           v.array(v.string()),
         ),
         strpassword: v.string(),
         strpassword_arr: v.pipe(
           v.unknown(),
+          v.metadata({ type: 'array', items: { type: 'string', format: 'password' } }),
           v.transform((input) => (input === undefined || Array.isArray(input) ? input : [input])),
           v.array(v.string()),
         ),
         mac: v.pipe(v.string(), v.mac()),
         mac_arr: v.pipe(
           v.unknown(),
+          v.metadata({ type: 'array', items: { type: 'string', format: 'mac' } }),
           v.transform((input) => (input === undefined || Array.isArray(input) ? input : [input])),
           v.array(v.pipe(v.string(), v.mac())),
         ),
         e164: v.pipe(v.string(), v.regex(/^\+[1-9]\d{6,14}$/)),
         e164_arr: v.pipe(
           v.unknown(),
+          v.metadata({ type: 'array', items: { type: 'string', format: 'e164' } }),
           v.transform((input) => (input === undefined || Array.isArray(input) ? input : [input])),
           v.array(v.pipe(v.string(), v.regex(/^\+[1-9]\d{6,14}$/))),
         ),
         creditcard: v.pipe(v.string(), v.creditCard()),
         creditcard_arr: v.pipe(
           v.unknown(),
+          v.metadata({ type: 'array', items: { type: 'string', format: 'creditCard' } }),
           v.transform((input) => (input === undefined || Array.isArray(input) ? input : [input])),
           v.array(v.pipe(v.string(), v.creditCard())),
         ),
         iban: v.string(),
         iban_arr: v.pipe(
           v.unknown(),
+          v.metadata({ type: 'array', items: { type: 'string', format: 'iban' } }),
           v.transform((input) => (input === undefined || Array.isArray(input) ? input : [input])),
           v.array(v.string()),
         ),
         currencycode: v.string(),
         currencycode_arr: v.pipe(
           v.unknown(),
+          v.metadata({ type: 'array', items: { type: 'string', format: 'currencyCode' } }),
           v.transform((input) => (input === undefined || Array.isArray(input) ? input : [input])),
           v.array(v.string()),
         ),
         ksuid: v.pipe(v.string(), v.regex(/^[A-Za-z0-9]{27}$/)),
         ksuid_arr: v.pipe(
           v.unknown(),
+          v.metadata({ type: 'array', items: { type: 'string', format: 'ksuid' } }),
           v.transform((input) => (input === undefined || Array.isArray(input) ? input : [input])),
           v.array(v.pipe(v.string(), v.regex(/^[A-Za-z0-9]{27}$/))),
         ),
         xid: v.pipe(v.string(), v.regex(/^[0-9a-vA-V]{20}$/)),
         xid_arr: v.pipe(
           v.unknown(),
+          v.metadata({ type: 'array', items: { type: 'string', format: 'xid' } }),
           v.transform((input) => (input === undefined || Array.isArray(input) ? input : [input])),
           v.array(v.pipe(v.string(), v.regex(/^[0-9a-vA-V]{20}$/))),
         ),
@@ -640,6 +732,7 @@ export const paramsHandler = new Hono().get(
         ),
         guid_arr: v.pipe(
           v.unknown(),
+          v.metadata({ type: 'array', items: { type: 'string', format: 'guid' } }),
           v.transform((input) => (input === undefined || Array.isArray(input) ? input : [input])),
           v.array(
             v.pipe(

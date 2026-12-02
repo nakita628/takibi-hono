@@ -29,7 +29,11 @@ export type Error = Static<typeof ErrorSchema>
 export const LimitParamsSchema = Codec(
   Type.Refine(
     Type.Refine(
-      Type.String({ pattern: '^-?(?:0|[1-9]\\d*)$' }),
+      Type.Refine(
+        Type.String({ pattern: '^-?(?:0|[1-9]\\d*)$' }),
+        (value) => Number.isSafeInteger(Number(value)),
+        () => 'must be a safe integer',
+      ),
       (value) => Number(value) >= 1,
       () => 'must be >= 1',
     ),

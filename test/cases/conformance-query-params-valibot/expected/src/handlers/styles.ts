@@ -12,6 +12,7 @@ export const stylesHandler = new Hono().get(
       v.object({
         csv: v.pipe(
           v.unknown(),
+          v.metadata({ type: 'array', items: { type: 'integer' } }),
           v.transform((input) => (input === undefined || Array.isArray(input) ? input : [input])),
           v.array(
             v.pipe(
@@ -26,6 +27,7 @@ export const stylesHandler = new Hono().get(
         ),
         pipes: v.pipe(
           v.unknown(),
+          v.metadata({ type: 'array', items: { type: 'integer' } }),
           v.transform((input) => (input === undefined || Array.isArray(input) ? input : [input])),
           v.array(
             v.pipe(
@@ -40,6 +42,7 @@ export const stylesHandler = new Hono().get(
         ),
         spaces: v.pipe(
           v.unknown(),
+          v.metadata({ type: 'array', items: { type: 'integer' } }),
           v.transform((input) => (input === undefined || Array.isArray(input) ? input : [input])),
           v.array(
             v.pipe(
@@ -67,6 +70,7 @@ export const stylesHandler = new Hono().get(
         ),
         csv_str: v.pipe(
           v.unknown(),
+          v.metadata({ type: 'array', items: { type: 'string' } }),
           v.transform((input) => (input === undefined || Array.isArray(input) ? input : [input])),
           v.array(v.string()),
         ),

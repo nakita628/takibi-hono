@@ -41,17 +41,22 @@ export const limitsHandler = new Hono().get(
         ),
         int64range: v.pipe(
           v.string(),
-          v.regex(/^-?\d+$/),
-          v.transform((input) => BigInt(input)),
-          v.minValue(-9223372036854775808n),
-          v.maxValue(9223372036854775807n),
-          v.minValue(1n),
-          v.maxValue(100n),
+          v.metadata({ type: 'integer', format: 'int64', minimum: 1, maximum: 100 }),
+          v.pipe(
+            v.string(),
+            v.regex(/^-?\d+$/),
+            v.transform((input) => BigInt(input)),
+            v.minValue(-9223372036854775808n),
+            v.maxValue(9223372036854775807n),
+            v.minValue(1n),
+            v.maxValue(100n),
+          ),
         ),
         length: v.pipe(v.string(), v.minCodePoints(2), v.maxCodePoints(4)),
         pattern: v.pipe(v.string(), v.regex(/^[a-z]+-\d{1,3}$/)),
         items: v.pipe(
           v.unknown(),
+          v.metadata({ type: 'array', items: { type: 'integer' }, minItems: 2, maxItems: 3 }),
           v.transform((input) => (input === undefined || Array.isArray(input) ? input : [input])),
           v.array(
             v.pipe(
@@ -68,6 +73,7 @@ export const limitsHandler = new Hono().get(
         ),
         unique: v.pipe(
           v.unknown(),
+          v.metadata({ type: 'array', items: { type: 'integer' }, uniqueItems: true }),
           v.transform((input) => (input === undefined || Array.isArray(input) ? input : [input])),
           v.array(
             v.pipe(
@@ -83,6 +89,7 @@ export const limitsHandler = new Hono().get(
         ),
         ranged_items: v.pipe(
           v.unknown(),
+          v.metadata({ type: 'array', items: { type: 'integer', minimum: 1, maximum: 9 } }),
           v.transform((input) => (input === undefined || Array.isArray(input) ? input : [input])),
           v.array(
             v.pipe(
