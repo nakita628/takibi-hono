@@ -39,7 +39,7 @@
     "effect": "4.1.4",
     "hono-takibi": "0.32.5",
     "oas-truth": "^0.13.1",
-    "oxc-parser": "^0.159.0",
+    "oxc-parser": "^0.161.0",
     "oxfmt": "^0.79.0"
   },
   "devDependencies": {
