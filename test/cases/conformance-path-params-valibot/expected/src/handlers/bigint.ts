@@ -15,7 +15,7 @@ export const bigintHandler = new Hono().get(
         v.pipe(
           v.string(),
           v.regex(/^-?\d+$/),
-          v.transform((input) => BigInt(input)),
+          v.transform((input) => globalThis.BigInt(input)),
           v.bigint(),
         ),
       ),

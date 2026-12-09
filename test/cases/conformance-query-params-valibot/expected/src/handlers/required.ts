@@ -13,7 +13,7 @@ export const requiredHandler = new Hono().get(
         v.string(),
         v.regex(/^-?(?:0|[1-9]\d*)$/),
         v.metadata({ type: 'integer' }),
-        v.transform((input) => Number(input)),
+        v.transform((input) => globalThis.Number(input)),
         v.number(),
         v.safeInteger(),
       ),
@@ -23,7 +23,7 @@ export const requiredHandler = new Hono().get(
         v.pipe(
           v.string(),
           v.regex(/^-?\d+$/),
-          v.transform((input) => BigInt(input)),
+          v.transform((input) => globalThis.BigInt(input)),
           v.minValue(-9223372036854775808n),
           v.maxValue(9223372036854775807n),
         ),
@@ -41,24 +41,26 @@ export const requiredHandler = new Hono().get(
       tags: v.pipe(
         v.unknown(),
         v.metadata({ type: 'array', items: { type: 'integer' } }),
-        v.transform((input) => (input === undefined || Array.isArray(input) ? input : [input])),
+        v.transform((input) =>
+          input === undefined || globalThis.Array.isArray(input) ? input : [input],
+        ),
         v.array(
           v.pipe(
             v.string(),
             v.regex(/^-?(?:0|[1-9]\d*)$/),
             v.metadata({ type: 'integer' }),
-            v.transform((input) => Number(input)),
+            v.transform((input) => globalThis.Number(input)),
             v.number(),
             v.safeInteger(),
           ),
         ),
       ),
-      note: v.optional(
+      note: v.exactOptional(
         v.pipe(
           v.string(),
           v.regex(/^-?(?:0|[1-9]\d*)$/),
           v.metadata({ type: 'integer' }),
-          v.transform((input) => Number(input)),
+          v.transform((input) => globalThis.Number(input)),
           v.number(),
           v.safeInteger(),
         ),

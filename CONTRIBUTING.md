@@ -181,7 +181,7 @@ first and to the code second.
 | -------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------- |
 | `config/`      | the Effect Schema config, `defineConfig`, `parseConfig`, `readConfig`, `ConfigError`                                                                                                                                                                                                                            | import anything internal                                 |
 | `openapi/`     | `parseOpenAPI`: oas-truth's parser wrapped in an Effect, `OpenAPIError`                                                                                                                                                                                                                                         | generate code                                            |
-| `file/`        | every file operation, over `FileSystem`, plus `fileSystemLayer`                                                                                                                                                                                                                                                 | decide what to write                                     |
+| `file/`        | every file operation, over `FileSystem`, plus `fileSystemLayer`; `specifier.ts` completes import specifiers to their files under a `#` `pathAlias`                                                                                                                                                              | decide what to write                                     |
 | `format/`      | oxfmt through the `FormatOptions` reference, `FormatError`                                                                                                                                                                                                                                                      | touch the filesystem                                     |
 | `emit/`        | format → mkdir → write (`emit`, `emitFiles`)                                                                                                                                                                                                                                                                    | build code                                               |
 | `syntax/`      | oxc-parser wrapped for reading TypeScript: `parseSource` / `parseModule`, `textOf`, `walk`, `descendantsWhere`                                                                                                                                                                                                  | generate or rewrite code                                 |
@@ -197,7 +197,9 @@ first and to the code second.
 
 The CLI and the Vite plugin both call only `hono()` (`src/core/index.ts`), which runs, stopping at
 the first failure: `parseOpenAPI` → `resolveLayout` + `makePackageRoot` → `checkPackages` →
-`writeComponents` → `writeHandlers` → `writeApp` → (opt-in) `makeClients`. Each `write*` takes the `Layout` and returns an Effect. Anything
+`writeComponents` → `writeHandlers` → `writeApp` → (opt-in) `makeClients`, and under a `#`
+`pathAlias` `completeWritten`, which completes the specifiers of the files written before the
+module they import. Each `write*` takes the `Layout` and returns an Effect. Anything
 that changes what gets generated belongs in `hono()` or below, so the two entry points cannot
 disagree. What only the plugin does (config reload, cleaning split and stale outputs) says why in
 its own comment.
@@ -211,7 +213,8 @@ The handler files (one per first path segment, plus `webhooks.ts` in hono-openap
 entry are **merged**, not rewritten: `writeHandlers` / `writeApp` read the existing file and
 `mergeHandlerFile` / `mergeAppFile` carry across handler bodies, user imports, non-handler code and
 route JSDoc. `writeHandlers` itself deletes the handler files no route maps to any more, once the handlers of their routes are carried to the file each route moved to (`core/handler-files.ts`), and keeps one that still holds something not carried.
-`mergeAppFile` owns the route exports of the app entry: `api`, or with `split` one export per
+`mergeAppFile` owns the route exports of the app entry: `api` with `export type AppType = typeof
+api` below it, or with `split` one export per
 handler file (`export const pets = app.route('/', petsHandler)`, its name from `nameGroups`).
 Two handler files that would export one name (`user-profiles.ts` and `user_profiles.ts`) are numbered by `nameHandlers` / `nameGroups`: `userProfilesHandler2`, group `userProfiles2`, in filename order (a new file that sorts first takes the unnumbered names). `GROUP_EXPORT` in `merge/index.ts` matches the numbered handlers too.
 The span from the first to the last is replaced, so turning `split` on or off swaps one form for
@@ -522,6 +525,11 @@ the workspace root for every case and writes two trees per case:
   that answers the validated data by target, plus the case's `overlay/` (what the generated code
   imports but the generator does not write). `runtime/typecheck.test.ts` runs `tsc -p` on every
   case that has a `tsconfig.json`, and the runtime tests import the apps from here.
+
+The workspace resolves Hono 4, which hono-openapi 1.6.0 takes. An app that imports
+`hono/handler` (`defineHandler`, Hono 5) gets a `node_modules/hono` of its own, linked by
+`scripts/generate.mjs` to the Hono 5 of the `test/hono5` workspace package, which tsc and the
+test runner find first.
 
 A case is `cases/<name>/takibi-hono.config.ts` with `input` under `specs/` and every output under
 `__generated__/<name>/`; a `seed/` is copied in before the CLI runs (the merge case). A case

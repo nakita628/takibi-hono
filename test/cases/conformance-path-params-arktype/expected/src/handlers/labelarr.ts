@@ -10,11 +10,13 @@ export const labelarrHandler = new Hono().get(
     'param',
     type({
       value: type('unknown').pipe(
-        (data) => (data === undefined || Array.isArray(data) ? data : [data]),
+        (data) => (data === undefined || globalThis.Array.isArray(data) ? data : [data]),
         type(
           type('string').pipe((data, ctx) => {
-            const value = /^-?(?:0|[1-9]\d*)$/.test(data) ? Number(data) : Number.NaN
-            return Number.isSafeInteger(value) ? value : ctx.error('an integer')
+            const value = /^-?(?:0|[1-9]\d*)$/.test(data)
+              ? globalThis.Number(data)
+              : globalThis.Number.NaN
+            return globalThis.Number.isSafeInteger(value) ? value : ctx.error('an integer')
           }),
         ).array(),
       ),

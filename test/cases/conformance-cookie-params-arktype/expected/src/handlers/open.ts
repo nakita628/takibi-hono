@@ -10,17 +10,21 @@ export const openHandler = new Hono().get(
     'cookie',
     type({
       'page?': type('string').pipe((data, ctx) => {
-        const value = /^-?(?:0|[1-9]\d*)$/.test(data) ? Number(data) : Number.NaN
-        return Number.isSafeInteger(value) ? value : ctx.error('an integer')
+        const value = /^-?(?:0|[1-9]\d*)$/.test(data)
+          ? globalThis.Number(data)
+          : globalThis.Number.NaN
+        return globalThis.Number.isSafeInteger(value) ? value : ctx.error('an integer')
       }),
       'bag?': type({ 'known?': 'string' }).narrow((data) =>
-        Object.entries(data).every(
+        globalThis.Object.entries(data).every(
           ([key, value]) =>
             ['known'].includes(key) ||
             type('string')
               .pipe((data, ctx) => {
-                const value = /^-?(?:0|[1-9]\d*)$/.test(data) ? Number(data) : Number.NaN
-                return Number.isSafeInteger(value) ? value : ctx.error('an integer')
+                const value = /^-?(?:0|[1-9]\d*)$/.test(data)
+                  ? globalThis.Number(data)
+                  : globalThis.Number.NaN
+                return globalThis.Number.isSafeInteger(value) ? value : ctx.error('an integer')
               })
               .allows(value),
         ),

@@ -11,26 +11,32 @@ export const limitsHandler = new Hono().get(
     type({
       'range?': type('string')
         .pipe((data, ctx) => {
-          const value = /^-?(?:0|[1-9]\d*)$/.test(data) ? Number(data) : Number.NaN
-          return Number.isSafeInteger(value) ? value : ctx.error('an integer')
+          const value = /^-?(?:0|[1-9]\d*)$/.test(data)
+            ? globalThis.Number(data)
+            : globalThis.Number.NaN
+          return globalThis.Number.isSafeInteger(value) ? value : ctx.error('an integer')
         })
         .to('number.integer >= 1 & number.integer <= 100'),
       'exclusive?': type('string')
         .pipe((data, ctx) => {
           const value = /^-?(?:0|[1-9]\d*)(?:\.\d+)?(?:[eE][+-]?\d+)?$/.test(data)
-            ? Number(data)
-            : Number.NaN
-          return Number.isFinite(value) ? value : ctx.error('a number')
+            ? globalThis.Number(data)
+            : globalThis.Number.NaN
+          return globalThis.Number.isFinite(value) ? value : ctx.error('a number')
         })
         .to('number > 0 & number < 1'),
       'multiple?': type('string')
         .pipe((data, ctx) => {
-          const value = /^-?(?:0|[1-9]\d*)$/.test(data) ? Number(data) : Number.NaN
-          return Number.isSafeInteger(value) ? value : ctx.error('an integer')
+          const value = /^-?(?:0|[1-9]\d*)$/.test(data)
+            ? globalThis.Number(data)
+            : globalThis.Number.NaN
+          return globalThis.Number.isSafeInteger(value) ? value : ctx.error('an integer')
         })
         .to('number.integer % 5'),
       'int64range?': type('string')
-        .pipe((data, ctx) => (/^-?\d+$/.test(data) ? BigInt(data) : ctx.error('an integer')))
+        .pipe((data, ctx) =>
+          /^-?\d+$/.test(data) ? globalThis.BigInt(data) : ctx.error('an integer'),
+        )
         .narrow(
           (data, ctx) =>
             (data >= -9223372036854775808n && data <= 9223372036854775807n) ||
@@ -43,34 +49,40 @@ export const limitsHandler = new Hono().get(
         .narrow((data, ctx) => [...data].length <= 4 || ctx.mustBe('at most 4 characters')),
       'pattern?': type('string').and(/^[a-z]+-\d{1,3}$/),
       'items?': type('unknown').pipe(
-        (data) => (data === undefined || Array.isArray(data) ? data : [data]),
+        (data) => (data === undefined || globalThis.Array.isArray(data) ? data : [data]),
         type(
           type(
             type('string').pipe((data, ctx) => {
-              const value = /^-?(?:0|[1-9]\d*)$/.test(data) ? Number(data) : Number.NaN
-              return Number.isSafeInteger(value) ? value : ctx.error('an integer')
+              const value = /^-?(?:0|[1-9]\d*)$/.test(data)
+                ? globalThis.Number(data)
+                : globalThis.Number.NaN
+              return globalThis.Number.isSafeInteger(value) ? value : ctx.error('an integer')
             }),
           ).array(),
         ).and(type('2 <= unknown[] <= 3')),
       ),
       'unique?': type('unknown').pipe(
-        (data) => (data === undefined || Array.isArray(data) ? data : [data]),
+        (data) => (data === undefined || globalThis.Array.isArray(data) ? data : [data]),
         type(
           type('string').pipe((data, ctx) => {
-            const value = /^-?(?:0|[1-9]\d*)$/.test(data) ? Number(data) : Number.NaN
-            return Number.isSafeInteger(value) ? value : ctx.error('an integer')
+            const value = /^-?(?:0|[1-9]\d*)$/.test(data)
+              ? globalThis.Number(data)
+              : globalThis.Number.NaN
+            return globalThis.Number.isSafeInteger(value) ? value : ctx.error('an integer')
           }),
         )
           .array()
-          .narrow((data: unknown[], ctx) => new Set(data).size === data.length),
+          .narrow((data: unknown[], ctx) => new globalThis.Set(data).size === data.length),
       ),
       'ranged_items?': type('unknown').pipe(
-        (data) => (data === undefined || Array.isArray(data) ? data : [data]),
+        (data) => (data === undefined || globalThis.Array.isArray(data) ? data : [data]),
         type(
           type('string')
             .pipe((data, ctx) => {
-              const value = /^-?(?:0|[1-9]\d*)$/.test(data) ? Number(data) : Number.NaN
-              return Number.isSafeInteger(value) ? value : ctx.error('an integer')
+              const value = /^-?(?:0|[1-9]\d*)$/.test(data)
+                ? globalThis.Number(data)
+                : globalThis.Number.NaN
+              return globalThis.Number.isSafeInteger(value) ? value : ctx.error('an integer')
             })
             .to('number.integer >= 1 & number.integer <= 9'),
         ).array(),

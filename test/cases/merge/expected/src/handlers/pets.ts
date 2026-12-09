@@ -38,7 +38,9 @@ export const petsHandler = new Hono()
         limit: z
           .preprocess(
             (val) =>
-              typeof val === 'string' && /^-?(?:0|[1-9]\d*)$/.test(val) ? Number(val) : val,
+              typeof val === 'string' && /^-?(?:0|[1-9]\d*)$/.test(val)
+                ? globalThis.Number(val)
+                : val,
             z.number().int().min(1).max(100),
           )
           .exactOptional(),
@@ -74,13 +76,6 @@ export const petsHandler = new Hono()
       return c.json(pets.at(-1), 201)
     },
   )
-  .on(
-    'HEAD',
-    '/pets',
-    describeRoute({ operationId: 'pingPets', responses: { '200': { description: 'OK' } } }),
-    validator('header', z.object({ 'x-request-id': z.string().exactOptional() })),
-    (c) => c.body(null, 200),
-  )
   .get(
     '/pets/:petId',
     describeRoute({
@@ -98,7 +93,10 @@ export const petsHandler = new Hono()
       'param',
       z.object({
         petId: z.preprocess(
-          (val) => (typeof val === 'string' && /^-?(?:0|[1-9]\d*)$/.test(val) ? Number(val) : val),
+          (val) =>
+            typeof val === 'string' && /^-?(?:0|[1-9]\d*)$/.test(val)
+              ? globalThis.Number(val)
+              : val,
           z.number().int().min(1),
         ),
       }),
@@ -112,7 +110,10 @@ export const petsHandler = new Hono()
       'param',
       z.object({
         petId: z.preprocess(
-          (val) => (typeof val === 'string' && /^-?(?:0|[1-9]\d*)$/.test(val) ? Number(val) : val),
+          (val) =>
+            typeof val === 'string' && /^-?(?:0|[1-9]\d*)$/.test(val)
+              ? globalThis.Number(val)
+              : val,
           z.number().int(),
         ),
       }),
@@ -129,7 +130,10 @@ export const petsHandler = new Hono()
       'param',
       z.object({
         petId: z.preprocess(
-          (val) => (typeof val === 'string' && /^-?(?:0|[1-9]\d*)$/.test(val) ? Number(val) : val),
+          (val) =>
+            typeof val === 'string' && /^-?(?:0|[1-9]\d*)$/.test(val)
+              ? globalThis.Number(val)
+              : val,
           z.number().int(),
         ),
       }),

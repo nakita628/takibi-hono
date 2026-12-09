@@ -10,17 +10,17 @@ export const multipartHandler = new Hono().post(
     'form',
     v.object({
       file: v.file(),
-      age: v.optional(
+      age: v.exactOptional(
         v.pipe(
           v.string(),
           v.regex(/^-?(?:0|[1-9]\d*)$/),
           v.metadata({ type: 'integer' }),
-          v.transform((input) => Number(input)),
+          v.transform((input) => globalThis.Number(input)),
           v.number(),
           v.safeInteger(),
         ),
       ),
-      active: v.optional(
+      active: v.exactOptional(
         v.pipe(
           v.string(),
           v.metadata({ type: 'boolean' }),
@@ -31,17 +31,19 @@ export const multipartHandler = new Hono().post(
           ),
         ),
       ),
-      ids: v.optional(
+      ids: v.exactOptional(
         v.pipe(
           v.unknown(),
           v.metadata({ type: 'array', items: { type: 'integer' } }),
-          v.transform((input) => (input === undefined || Array.isArray(input) ? input : [input])),
+          v.transform((input) =>
+            input === undefined || globalThis.Array.isArray(input) ? input : [input],
+          ),
           v.array(
             v.pipe(
               v.string(),
               v.regex(/^-?(?:0|[1-9]\d*)$/),
               v.metadata({ type: 'integer' }),
-              v.transform((input) => Number(input)),
+              v.transform((input) => globalThis.Number(input)),
               v.number(),
               v.safeInteger(),
             ),

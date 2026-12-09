@@ -1,5 +1,13 @@
 import { spawn } from 'node:child_process'
-import { existsSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import {
+  existsSync,
+  mkdirSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync,
+} from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -42,6 +50,25 @@ const fillStubs = (dir, stub) => {
   }
 }
 
+// `defineHandler` is Hono 5's (`hono/handler`), and hono-openapi 1.6.0, which the other cases
+// run, imports from Hono what Hono 5 no longer has. So the workspace resolves Hono 4, and an
+// app that imports `hono/handler` gets a `node_modules/hono` of its own: the Hono 5 of
+// test/hono5, which both tsc and the test runner find first.
+const HONO5 = path.join(testRoot, 'hono5', 'node_modules', 'hono')
+
+const usesHonoHandler = (dir) =>
+  readdirSync(dir, { withFileTypes: true }).some((entry) => {
+    const file = path.join(dir, entry.name)
+    if (entry.isDirectory()) return entry.name !== 'node_modules' && usesHonoHandler(file)
+    return entry.name.endsWith('.ts') && readFileSync(file, 'utf8').includes("'hono/handler'")
+  })
+
+const linkHono5 = (app) => {
+  if (!usesHonoHandler(app)) return
+  mkdirSync(path.join(app, 'node_modules'), { recursive: true })
+  symlinkSync(HONO5, path.join(app, 'node_modules', 'hono'), 'dir')
+}
+
 const generateCase = ({ name, dir }) =>
   new Promise((resolve) => {
     const generated = path.join(testRoot, '__generated__', name)
@@ -80,6 +107,7 @@ const generateCase = ({ name, dir }) =>
         fillStubs(app, existsSync(stub) ? readFileSync(stub, 'utf8').trim() : FILLED_STUB)
         const overlay = path.join(dir, 'overlay')
         if (existsSync(overlay)) copyTree(overlay, app)
+        linkHono5(app)
       }
       resolve({ name, ok, output: Buffer.concat(chunks).toString() })
     })

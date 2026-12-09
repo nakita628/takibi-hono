@@ -28,7 +28,14 @@ export const NewPetSchema = type({
     (data, ctx) => [...data].length >= 1 || ctx.mustBe('at least 1 character'),
   ),
   'tag?': TagSchema,
-}).configure({ ref: 'NewPet' })
+})
+  .and(
+    type('object').narrow(
+      (data, ctx) =>
+        (!globalThis.Array.isArray(data) && typeof data !== 'function') || ctx.mustBe('an object'),
+    ),
+  )
+  .configure({ ref: 'NewPet' })
 
 export type NewPet = typeof NewPetSchema.infer
 
@@ -39,8 +46,10 @@ export type Error = typeof ErrorSchema.infer
 export const LimitParamsSchema = resolver(
   type('string')
     .pipe((data, ctx) => {
-      const value = /^-?(?:0|[1-9]\d*)$/.test(data) ? Number(data) : Number.NaN
-      return Number.isSafeInteger(value) ? value : ctx.error('an integer')
+      const value = /^-?(?:0|[1-9]\d*)$/.test(data)
+        ? globalThis.Number(data)
+        : globalThis.Number.NaN
+      return globalThis.Number.isSafeInteger(value) ? value : ctx.error('an integer')
     })
     .to('number.integer >= 1 & number.integer <= 100'),
 )

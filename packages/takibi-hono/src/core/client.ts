@@ -8,6 +8,7 @@ import * as typeModule from 'hono-takibi/type'
 import type { OpenAPI } from 'oas-truth'
 
 import { emit } from '../emit/index.js'
+import { completeSpecifier, ImportStyle } from '../file/specifier.js'
 import { makeClientCode } from '../generator/client.js'
 import { nameGroups } from '../generator/handler.js'
 import { collectRoutes, nameHandlerFiles } from '../helper/operations.js'
@@ -102,7 +103,7 @@ type HandlerFiles = ReadonlyMap<string, string>
 
 /** The handler file of every group of the document, sorted as the app entry exports them. */
 function groupFiles(openapi: OpenAPI, config: TakibiHonoConfig, handlerFiles: HandlerFiles) {
-  return [...collectRoutes(openapi, config.fileNameCase).keys()]
+  return [...collectRoutes(openapi).keys()]
     .map((group) => handlerFiles.get(group) ?? group)
     .toSorted()
 }
@@ -118,7 +119,7 @@ function makeGrouping(
   definitions: readonly string[],
 ) {
   const groupOf = nameGroups(groupFiles(openapi, config, handlerFiles), definitions)
-  const nameOf = nameHandlerFiles(openapi, config.fileNameCase)
+  const nameOf = nameHandlerFiles(openapi)
   return (route: string) => {
     const group = nameOf(route)
     return groupOf(handlerFiles.get(group) ?? group)
@@ -185,6 +186,33 @@ export function makeClients(
   })
 }
 
+/** Every Path Item of `items` without its `head` operation. */
+function dropHead<Item extends object>(items: { readonly [key: string]: Item }) {
+  return Object.fromEntries(
+    Object.entries(items).map(([key, item]) => [
+      key,
+      Object.fromEntries(Object.entries(item).filter(([method]) => method !== 'head')),
+    ]),
+  )
+}
+
+/**
+ * The document without its `head` operations, as the app is written: a HEAD request is
+ * answered by the GET route of its path, so the app has no route of its own for one, and the
+ * client of the app no `$head` to call.
+ */
+function withoutHead(openapi: OpenAPI): OpenAPI {
+  const pathItems = openapi.components?.pathItems
+  return {
+    ...openapi,
+    paths: dropHead(openapi.paths),
+    ...(openapi.components !== undefined &&
+      pathItems !== undefined && {
+        components: { ...openapi.components, pathItems: dropHead(pathItems) },
+      }),
+  }
+}
+
 /** rpc, the query hooks, the types and the docs, by hono-takibi. */
 function delegateClients(
   openapi: OpenAPI,
@@ -197,9 +225,19 @@ function delegateClients(
   const { basePath } = config
   const grouping = makeGrouping(openapi, config, handlerFiles, definitions)
   return Effect.gen(function* () {
+    // hono-takibi writes these files itself, and the client is the one generated file each
+    // imports: under a `#` `pathAlias` its specifier is completed to the file here.
+    const style = yield* ImportStyle
+    const specified = (specifier: string, output: string) =>
+      style.fullySpecified
+        ? completeSpecifier(specifier, output, style.alias)
+        : Effect.succeed(specifier)
     // hono-takibi declares its own (structurally equivalent) OpenAPI document type.
     // oxlint-disable-next-line typescript/consistent-type-assertions, typescript/no-unsafe-type-assertion -- see above
-    const oa = openapi as ClientOpenAPI
+    const oa = withoutHead(openapi) as ClientOpenAPI
+    // The docs describe the document as it is written, `head` operations included.
+    // oxlint-disable-next-line typescript/consistent-type-assertions, typescript/no-unsafe-type-assertion -- see above
+    const documented = openapi as ClientOpenAPI
     yield* Effect.forEach(
       HOOKS,
       (library) => {
@@ -207,7 +245,10 @@ function delegateClients(
         return cfg
           ? Effect.gen(function* () {
               const output = yield* resolveWithin(baseDir, cfg.output)
-              const importPath = yield* clientSpecifier(layout, library, cfg.output)
+              const importPath = yield* specified(
+                yield* clientSpecifier(layout, library, cfg.output),
+                output,
+              )
               yield* hooks(oa, output, importPath, library, {
                 clientName: 'client',
                 ...(basePath !== undefined && { basePath }),
@@ -220,7 +261,10 @@ function delegateClients(
     )
     if (config.rpc) {
       const output = yield* resolveWithin(baseDir, config.rpc.output)
-      const importPath = yield* clientSpecifier(layout, 'rpc', config.rpc.output)
+      const importPath = yield* specified(
+        yield* clientSpecifier(layout, 'rpc', config.rpc.output),
+        output,
+      )
       yield* rpc(
         oa,
         output,
@@ -243,7 +287,14 @@ function delegateClients(
     }
     if (config.docs) {
       const output = yield* resolveWithin(baseDir, config.docs.output)
-      yield* docs(oa, output, config.docs.entry, basePath, config.docs.curl, config.docs.baseUrl)
+      yield* docs(
+        documented,
+        output,
+        config.docs.entry,
+        basePath,
+        config.docs.curl,
+        config.docs.baseUrl,
+      )
     }
     return undefined
   }).pipe(

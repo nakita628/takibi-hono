@@ -24,7 +24,9 @@ export const postsHandler = new Hono()
         authorId: z
           .preprocess(
             (val) =>
-              typeof val === 'string' && /^-?(?:0|[1-9]\d*)$/.test(val) ? Number(val) : val,
+              typeof val === 'string' && /^-?(?:0|[1-9]\d*)$/.test(val)
+                ? globalThis.Number(val)
+                : val,
             z.number().int().min(1),
           )
           .exactOptional(),

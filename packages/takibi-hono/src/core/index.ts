@@ -1,6 +1,7 @@
 import { Effect } from 'effect'
-import type { SchemaLib } from 'oas-truth'
+import type { OpenAPI, SchemaLib } from 'oas-truth'
 
+import { ImportStyle, makeImportStyle, completeWritten } from '../file/specifier.js'
 import { FormatOptions } from '../format/index.js'
 import { parseOpenAPI } from '../openapi/index.js'
 import { makeClients } from './client.js'
@@ -21,19 +22,46 @@ export function hono(config: TakibiHonoConfig) {
   return Effect.gen(function* () {
     const openapi = yield* parseOpenAPI(config.input)
     const shape = resolveLayout(config)
+    yield* generate(openapi, config, shape).pipe(
+      Effect.provideService(ImportStyle, makeImportStyle(config.pathAlias, shape.appDir)),
+    )
+  }).pipe(Effect.provideService(FormatOptions, config.format ?? {}))
+}
+
+/**
+ * The files of a run, in the order they import one another, and then the pass that completes
+ * their specifiers under a `#` `pathAlias`, once every file is there.
+ */
+function generate(
+  openapi: OpenAPI,
+  config: TakibiHonoConfig,
+  shape: ReturnType<typeof resolveLayout>,
+) {
+  return Effect.gen(function* () {
+    yield* write(openapi, config, shape)
+    yield* completeWritten()
+  })
+}
+
+function write(
+  openapi: OpenAPI,
+  config: TakibiHonoConfig,
+  shape: ReturnType<typeof resolveLayout>,
+) {
+  return Effect.gen(function* () {
     const layout = { ...shape, packageRoot: yield* makePackageRoot(shape) }
     yield* checkPackages(openapi, layout)
     yield* writeComponents(openapi, config, layout)
     // A run without the handler files reads nothing of their directory.
     const handlerFiles = layout.scaffold
       ? yield* resolveHandlerFiles(openapi, config, layout)
-      : plainHandlerFiles(openapi, config)
+      : plainHandlerFiles(openapi)
     const named = yield* writeDefinitions(openapi, config, layout, handlerFiles)
     if (!layout.scaffold) return
     const fileOf = yield* writeHandlers(openapi, config, layout, named, handlerFiles)
     yield* writeApp(handlerFiles, config, layout, named)
     yield* makeClients(openapi, config, layout, process.cwd(), fileOf, [...(named?.values() ?? [])])
-  }).pipe(Effect.provideService(FormatOptions, config.format ?? {}))
+  })
 }
 
 /**

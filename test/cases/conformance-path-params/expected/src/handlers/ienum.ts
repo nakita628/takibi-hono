@@ -10,7 +10,8 @@ export const ienumHandler = new Hono().get(
     'param',
     z.object({
       value: z.preprocess(
-        (val) => (typeof val === 'string' && /^-?(?:0|[1-9]\d*)$/.test(val) ? Number(val) : val),
+        (val) =>
+          typeof val === 'string' && /^-?(?:0|[1-9]\d*)$/.test(val) ? globalThis.Number(val) : val,
         z.union([z.literal(1), z.literal(2)]),
       ),
     }),

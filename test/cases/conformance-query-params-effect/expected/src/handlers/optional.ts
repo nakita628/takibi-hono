@@ -14,8 +14,8 @@ export const optionalHandler = new Hono().get(
           Schema.Unknown,
           SchemaTransformation.transform<unknown, unknown>({
             decode: (input) =>
-              typeof input === 'object' && input !== null && !Array.isArray(input)
-                ? Object.assign(Object.create(null), input)
+              typeof input === 'object' && input !== null && !globalThis.Array.isArray(input)
+                ? globalThis.Object.assign(globalThis.Object.create(null), input)
                 : input,
             encode: (output) => output,
           }),
@@ -28,8 +28,8 @@ export const optionalHandler = new Hono().get(
                   Schema.decodeTo(
                     Schema.Finite,
                     SchemaTransformation.transform({
-                      decode: (input) => Number(input),
-                      encode: (output) => String(output),
+                      decode: (input) => globalThis.Number(input),
+                      encode: (output) => globalThis.String(output),
                     }),
                   ),
                 )
@@ -50,8 +50,8 @@ export const optionalHandler = new Hono().get(
                 Schema.decodeTo(
                   Schema.Finite,
                   SchemaTransformation.transform({
-                    decode: (input) => Number(input),
-                    encode: (output) => String(output),
+                    decode: (input) => globalThis.Number(input),
+                    encode: (output) => globalThis.String(output),
                   }),
                 ),
               ),
@@ -77,7 +77,7 @@ export const optionalHandler = new Hono().get(
                   Schema.Unknown,
                   SchemaTransformation.transform<unknown, unknown>({
                     decode: (input) =>
-                      input === undefined || Array.isArray(input) ? input : [input],
+                      input === undefined || globalThis.Array.isArray(input) ? input : [input],
                     encode: (output) => output,
                   }),
                 ),
@@ -88,8 +88,8 @@ export const optionalHandler = new Hono().get(
                         Schema.decodeTo(
                           Schema.Finite,
                           SchemaTransformation.transform({
-                            decode: (input) => Number(input),
-                            encode: (output) => String(output),
+                            decode: (input) => globalThis.Number(input),
+                            encode: (output) => globalThis.String(output),
                           }),
                         ),
                       )
@@ -104,8 +104,8 @@ export const optionalHandler = new Hono().get(
                   Schema.decodeTo(
                     Schema.Finite,
                     SchemaTransformation.transform({
-                      decode: (input) => Number(input),
-                      encode: (output) => String(output),
+                      decode: (input) => globalThis.Number(input),
+                      encode: (output) => globalThis.String(output),
                     }),
                   ),
                 )
@@ -118,8 +118,8 @@ export const optionalHandler = new Hono().get(
                   Schema.decodeTo(
                     Schema.Finite,
                     SchemaTransformation.transform({
-                      decode: (input) => Number(input),
-                      encode: (output) => String(output),
+                      decode: (input) => globalThis.Number(input),
+                      encode: (output) => globalThis.String(output),
                     }),
                   ),
                 )
@@ -131,8 +131,8 @@ export const optionalHandler = new Hono().get(
                   Schema.decodeTo(
                     Schema.Finite,
                     SchemaTransformation.transform({
-                      decode: (input) => Number(input),
-                      encode: (output) => String(output),
+                      decode: (input) => globalThis.Number(input),
+                      encode: (output) => globalThis.String(output),
                     }),
                   ),
                 )
@@ -144,7 +144,7 @@ export const optionalHandler = new Hono().get(
                   Schema.Unknown,
                   SchemaTransformation.transform<unknown, unknown>({
                     decode: (input) =>
-                      input === undefined || Array.isArray(input) ? input : [input],
+                      input === undefined || globalThis.Array.isArray(input) ? input : [input],
                     encode: (output) => output,
                   }),
                 ),
@@ -155,8 +155,8 @@ export const optionalHandler = new Hono().get(
                         Schema.decodeTo(
                           Schema.Finite,
                           SchemaTransformation.transform({
-                            decode: (input) => Number(input),
-                            encode: (output) => String(output),
+                            decode: (input) => globalThis.Number(input),
+                            encode: (output) => globalThis.String(output),
                           }),
                         ),
                       )
@@ -172,8 +172,8 @@ export const optionalHandler = new Hono().get(
                   Schema.decodeTo(
                     Schema.Finite,
                     SchemaTransformation.transform({
-                      decode: (input) => Number(input),
-                      encode: (output) => String(output),
+                      decode: (input) => globalThis.Number(input),
+                      encode: (output) => globalThis.String(output),
                     }),
                   ),
                 )

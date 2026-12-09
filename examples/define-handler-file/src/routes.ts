@@ -1,4 +1,4 @@
-import { defineHandler } from 'hono/factory'
+import { defineHandler } from 'hono/handler'
 import * as z from 'zod'
 
 export const UserSchema = z.object({ id: z.int(), name: z.string().min(1) })
@@ -27,7 +27,8 @@ export const getUsersHandler = defineHandler({
   query: z.object({
     limit: z
       .preprocess(
-        (val) => (typeof val === 'string' && /^-?(?:0|[1-9]\d*)$/.test(val) ? Number(val) : val),
+        (val) =>
+          typeof val === 'string' && /^-?(?:0|[1-9]\d*)$/.test(val) ? globalThis.Number(val) : val,
         z.number().int().min(1).max(100),
       )
       .default(20)
@@ -41,7 +42,8 @@ export const postUsersHandler = defineHandler({ json: NewUserSchema, response: U
 export const getUsersUserIdHandler = defineHandler({
   param: z.object({
     userId: z.preprocess(
-      (val) => (typeof val === 'string' && /^-?(?:0|[1-9]\d*)$/.test(val) ? Number(val) : val),
+      (val) =>
+        typeof val === 'string' && /^-?(?:0|[1-9]\d*)$/.test(val) ? globalThis.Number(val) : val,
       z.number().int().min(1),
     ),
   }),
@@ -52,7 +54,8 @@ export const getPostsHandler = defineHandler({
   query: z.object({
     authorId: z
       .preprocess(
-        (val) => (typeof val === 'string' && /^-?(?:0|[1-9]\d*)$/.test(val) ? Number(val) : val),
+        (val) =>
+          typeof val === 'string' && /^-?(?:0|[1-9]\d*)$/.test(val) ? globalThis.Number(val) : val,
         z.number().int().min(1),
       )
       .exactOptional(),

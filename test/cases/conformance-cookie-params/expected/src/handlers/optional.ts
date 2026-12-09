@@ -10,14 +10,16 @@ export const optionalHandler = new Hono().get(
     'cookie',
     z.preprocess(
       (val) =>
-        typeof val === 'object' && val !== null && !Array.isArray(val)
-          ? Object.assign(Object.create(null), val)
+        typeof val === 'object' && val !== null && !globalThis.Array.isArray(val)
+          ? globalThis.Object.assign(globalThis.Object.create(null), val)
           : val,
       z.object({
         int_opt: z
           .preprocess(
             (val) =>
-              typeof val === 'string' && /^-?(?:0|[1-9]\d*)$/.test(val) ? Number(val) : val,
+              typeof val === 'string' && /^-?(?:0|[1-9]\d*)$/.test(val)
+                ? globalThis.Number(val)
+                : val,
             z.number().int(),
           )
           .exactOptional(),
@@ -27,7 +29,9 @@ export const optionalHandler = new Hono().get(
         ienum: z
           .preprocess(
             (val) =>
-              typeof val === 'string' && /^-?(?:0|[1-9]\d*)$/.test(val) ? Number(val) : val,
+              typeof val === 'string' && /^-?(?:0|[1-9]\d*)$/.test(val)
+                ? globalThis.Number(val)
+                : val,
             z.union([z.literal(1), z.literal(2), z.literal(3)]),
           )
           .exactOptional(),
@@ -35,7 +39,9 @@ export const optionalHandler = new Hono().get(
         iconst: z
           .preprocess(
             (val) =>
-              typeof val === 'string' && /^-?(?:0|[1-9]\d*)$/.test(val) ? Number(val) : val,
+              typeof val === 'string' && /^-?(?:0|[1-9]\d*)$/.test(val)
+                ? globalThis.Number(val)
+                : val,
             z.literal(7),
           )
           .exactOptional(),
@@ -44,7 +50,9 @@ export const optionalHandler = new Hono().get(
           .union([
             z.preprocess(
               (val) =>
-                typeof val === 'string' && /^-?(?:0|[1-9]\d*)$/.test(val) ? Number(val) : val,
+                typeof val === 'string' && /^-?(?:0|[1-9]\d*)$/.test(val)
+                  ? globalThis.Number(val)
+                  : val,
               z.number().int(),
             ),
             z.literal('all'),
@@ -53,11 +61,35 @@ export const optionalHandler = new Hono().get(
         range: z
           .preprocess(
             (val) =>
-              typeof val === 'string' && /^-?(?:0|[1-9]\d*)$/.test(val) ? Number(val) : val,
+              typeof val === 'string' && /^-?(?:0|[1-9]\d*)$/.test(val)
+                ? globalThis.Number(val)
+                : val,
             z.number().int().min(1).max(100),
           )
           .exactOptional(),
-        length: z.string().min(2).max(4).exactOptional(),
+        length: z
+          .string()
+          .check((ctx) => {
+            if ([...ctx.value].length < 2)
+              ctx.issues.push({
+                code: 'too_small',
+                minimum: 2,
+                origin: 'string',
+                inclusive: true,
+                input: ctx.value,
+              })
+          })
+          .check((ctx) => {
+            if ([...ctx.value].length > 4)
+              ctx.issues.push({
+                code: 'too_big',
+                maximum: 4,
+                origin: 'string',
+                inclusive: true,
+                input: ctx.value,
+              })
+          })
+          .exactOptional(),
         pattern: z
           .string()
           .regex(/^[a-z]+-\d{1,3}$/)
@@ -65,7 +97,9 @@ export const optionalHandler = new Hono().get(
         ref_int: z
           .preprocess(
             (val) =>
-              typeof val === 'string' && /^-?(?:0|[1-9]\d*)$/.test(val) ? Number(val) : val,
+              typeof val === 'string' && /^-?(?:0|[1-9]\d*)$/.test(val)
+                ? globalThis.Number(val)
+                : val,
             z.number().int().min(0),
           )
           .exactOptional(),
@@ -75,7 +109,9 @@ export const optionalHandler = new Hono().get(
             size: z
               .preprocess(
                 (val) =>
-                  typeof val === 'string' && /^-?(?:0|[1-9]\d*)$/.test(val) ? Number(val) : val,
+                  typeof val === 'string' && /^-?(?:0|[1-9]\d*)$/.test(val)
+                    ? globalThis.Number(val)
+                    : val,
                 z.number().int(),
               )
               .exactOptional(),
@@ -86,7 +122,9 @@ export const optionalHandler = new Hono().get(
             a: z
               .preprocess(
                 (val) =>
-                  typeof val === 'string' && /^-?(?:0|[1-9]\d*)$/.test(val) ? Number(val) : val,
+                  typeof val === 'string' && /^-?(?:0|[1-9]\d*)$/.test(val)
+                    ? globalThis.Number(val)
+                    : val,
                 z.number().int(),
               )
               .exactOptional(),
@@ -98,14 +136,18 @@ export const optionalHandler = new Hono().get(
         'session-id': z
           .preprocess(
             (val) =>
-              typeof val === 'string' && /^-?(?:0|[1-9]\d*)$/.test(val) ? Number(val) : val,
+              typeof val === 'string' && /^-?(?:0|[1-9]\d*)$/.test(val)
+                ? globalThis.Number(val)
+                : val,
             z.number().int(),
           )
           .exactOptional(),
         'user.id': z
           .preprocess(
             (val) =>
-              typeof val === 'string' && /^-?(?:0|[1-9]\d*)$/.test(val) ? Number(val) : val,
+              typeof val === 'string' && /^-?(?:0|[1-9]\d*)$/.test(val)
+                ? globalThis.Number(val)
+                : val,
             z.number().int(),
           )
           .exactOptional(),
@@ -116,7 +158,9 @@ export const optionalHandler = new Hono().get(
             z
               .preprocess(
                 (val) =>
-                  typeof val === 'string' && /^-?(?:0|[1-9]\d*)$/.test(val) ? Number(val) : val,
+                  typeof val === 'string' && /^-?(?:0|[1-9]\d*)$/.test(val)
+                    ? globalThis.Number(val)
+                    : val,
                 z.number().int(),
               )
               .nullable(),
@@ -125,7 +169,9 @@ export const optionalHandler = new Hono().get(
         constructor: z
           .preprocess(
             (val) =>
-              typeof val === 'string' && /^-?(?:0|[1-9]\d*)$/.test(val) ? Number(val) : val,
+              typeof val === 'string' && /^-?(?:0|[1-9]\d*)$/.test(val)
+                ? globalThis.Number(val)
+                : val,
             z.number().int(),
           )
           .exactOptional(),

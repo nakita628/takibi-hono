@@ -2,7 +2,6 @@ import { Hono } from 'hono'
 import {
   getPetsHandler,
   postPetsHandler,
-  headPetsHandler,
   getPetsPetIdHandler,
   deletePetsPetIdHandler,
   postPetsPetIdPhotosHandler,
@@ -16,11 +15,6 @@ export const petsHandler = new Hono()
   .post(
     '/pets',
     postPetsHandler(async (c, { header, json }) => {}),
-  )
-  .on(
-    'HEAD',
-    '/pets',
-    headPetsHandler(async (c, { header }) => {}),
   )
   .get(
     '/pets/:petId',

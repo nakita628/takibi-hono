@@ -37,13 +37,6 @@ export async function postPets(
   return await parseResponse(client.pets.$post(args, options))
 }
 
-export async function headPets(
-  args: InferRequestType<typeof client.pets.$head>,
-  options?: ClientRequestOptions,
-) {
-  return await parseResponse(client.pets.$head(args, options))
-}
-
 export async function getPetsPetId(
   args: InferRequestType<(typeof client.pets)[':petId']['$get']>,
   options?: ClientRequestOptions,

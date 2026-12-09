@@ -11,7 +11,10 @@ export const defaultsHandler = new Hono().get(
     z.object({
       int_def: z
         .preprocess(
-          (val) => (typeof val === 'string' && /^-?(?:0|[1-9]\d*)$/.test(val) ? Number(val) : val),
+          (val) =>
+            typeof val === 'string' && /^-?(?:0|[1-9]\d*)$/.test(val)
+              ? globalThis.Number(val)
+              : val,
           z.number().int(),
         )
         .default(20)
@@ -21,7 +24,7 @@ export const defaultsHandler = new Hono().get(
         .preprocess(
           (val) =>
             typeof val === 'string' && /^-?(?:0|[1-9]\d*)(?:\.\d+)?(?:[eE][+-]?\d+)?$/.test(val)
-              ? Number(val)
+              ? globalThis.Number(val)
               : val,
           z.number(),
         )
@@ -33,18 +36,20 @@ export const defaultsHandler = new Hono().get(
       enum_def: z.enum(['asc', 'desc']).default('asc').exactOptional(),
       arr_def: z
         .preprocess(
-          (val) => (val === undefined || Array.isArray(val) ? val : [val]),
+          (val) => (val === undefined || globalThis.Array.isArray(val) ? val : [val]),
           z.array(z.string()),
         )
         .default([])
         .exactOptional(),
       arr_int_def: z
         .preprocess(
-          (val) => (val === undefined || Array.isArray(val) ? val : [val]),
+          (val) => (val === undefined || globalThis.Array.isArray(val) ? val : [val]),
           z.array(
             z.preprocess(
               (val) =>
-                typeof val === 'string' && /^-?(?:0|[1-9]\d*)$/.test(val) ? Number(val) : val,
+                typeof val === 'string' && /^-?(?:0|[1-9]\d*)$/.test(val)
+                  ? globalThis.Number(val)
+                  : val,
               z.number().int(),
             ),
           ),

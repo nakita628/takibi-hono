@@ -10,11 +10,15 @@ export const requiredHandler = new Hono().get(
     'header',
     type({
       'x-id': type('string').pipe((data, ctx) => {
-        const value = /^-?(?:0|[1-9]\d*)$/.test(data) ? Number(data) : Number.NaN
-        return Number.isSafeInteger(value) ? value : ctx.error('an integer')
+        const value = /^-?(?:0|[1-9]\d*)$/.test(data)
+          ? globalThis.Number(data)
+          : globalThis.Number.NaN
+        return globalThis.Number.isSafeInteger(value) ? value : ctx.error('an integer')
       }),
       'x-big': type('string')
-        .pipe((data, ctx) => (/^-?\d+$/.test(data) ? BigInt(data) : ctx.error('an integer')))
+        .pipe((data, ctx) =>
+          /^-?\d+$/.test(data) ? globalThis.BigInt(data) : ctx.error('an integer'),
+        )
         .narrow(
           (data, ctx) =>
             (data >= -9223372036854775808n && data <= 9223372036854775807n) ||
@@ -25,8 +29,10 @@ export const requiredHandler = new Hono().get(
       ),
       'x-name': 'string',
       'x-note?': type('string').pipe((data, ctx) => {
-        const value = /^-?(?:0|[1-9]\d*)$/.test(data) ? Number(data) : Number.NaN
-        return Number.isSafeInteger(value) ? value : ctx.error('an integer')
+        const value = /^-?(?:0|[1-9]\d*)$/.test(data)
+          ? globalThis.Number(data)
+          : globalThis.Number.NaN
+        return globalThis.Number.isSafeInteger(value) ? value : ctx.error('an integer')
       }),
     }),
   ),

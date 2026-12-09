@@ -11,7 +11,10 @@ export const oneofisHandler = new Hono().get(
     z.object({
       value: z.union([
         z.preprocess(
-          (val) => (typeof val === 'string' && /^-?(?:0|[1-9]\d*)$/.test(val) ? Number(val) : val),
+          (val) =>
+            typeof val === 'string' && /^-?(?:0|[1-9]\d*)$/.test(val)
+              ? globalThis.Number(val)
+              : val,
           z.number().int(),
         ),
         z.string(),

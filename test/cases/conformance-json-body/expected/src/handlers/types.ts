@@ -11,7 +11,21 @@ export const typesHandler = new Hono().post(
     z.object({
       either: z.union([z.int(), z.string()]).exactOptional(),
       flagged: z.union([z.number(), z.boolean()]).nullable().exactOptional(),
-      bounded: z.union([z.int().min(1), z.string().min(2)]).exactOptional(),
+      bounded: z
+        .union([
+          z.int().min(1),
+          z.string().check((ctx) => {
+            if ([...ctx.value].length < 2)
+              ctx.issues.push({
+                code: 'too_small',
+                minimum: 2,
+                origin: 'string',
+                inclusive: true,
+                input: ctx.value,
+              })
+          }),
+        ])
+        .exactOptional(),
       moment: z.iso.datetime({ offset: true }).exactOptional(),
       clock: z
         .string()
@@ -20,12 +34,22 @@ export const typesHandler = new Hono().post(
         )
         .exactOptional(),
       inherited: z
-        .object({ constructor: z.int().exactOptional(), name: z.string().exactOptional() })
+        .object({
+          constructor: z.preprocess(
+            (val) => (typeof val === 'function' ? undefined : val),
+            z.int().optional(),
+          ),
+          name: z.string().exactOptional(),
+        })
+        .overwrite((val) => {
+          if (val['constructor'] === undefined) delete val['constructor']
+          return val
+        })
         .exactOptional(),
       labelled: z
         .looseObject({ name: z.string().exactOptional() })
         .refine((val) =>
-          Object.entries(val).every(
+          globalThis.Object.entries(val).every(
             ([key, value]) => ['name'].includes(key) || z.int().safeParse(value).success,
           ),
         )

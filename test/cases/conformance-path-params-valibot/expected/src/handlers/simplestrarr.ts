@@ -12,7 +12,9 @@ export const simplestrarrHandler = new Hono().get(
       value: v.pipe(
         v.unknown(),
         v.metadata({ type: 'array', items: { type: 'string' } }),
-        v.transform((input) => (input === undefined || Array.isArray(input) ? input : [input])),
+        v.transform((input) =>
+          input === undefined || globalThis.Array.isArray(input) ? input : [input],
+        ),
         v.array(v.string()),
       ),
     }),

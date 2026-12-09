@@ -1,7 +1,12 @@
 import type { OpenAPI, Operation, Parameter, PathItem, Reference } from 'oas-truth'
 import { schemaRefToName } from 'oas-truth'
 
-const HTTP_METHODS = ['get', 'put', 'post', 'delete', 'options', 'head', 'patch', 'trace'] as const
+/**
+ * The methods a route is written for. `head` is not one of them: Hono answers a HEAD request
+ * with the GET route of its path, the body left out, before any route is matched, so a handler
+ * registered for HEAD is never called (https://hono.dev/docs/guides/best-practices).
+ */
+const HTTP_METHODS = ['get', 'put', 'post', 'delete', 'options', 'patch', 'trace'] as const
 
 export type Route = {
   readonly method: (typeof HTTP_METHODS)[number]
@@ -35,9 +40,6 @@ function makeRoutes(path: string, rawPathItem: PathItem, openapi: OpenAPI): read
   })
 }
 
-/** How a handler file is named after the first segment of its paths; kebab case when unset. */
-export type FileNameCase = 'kebab-case' | 'lowercase'
-
 /**
  * A path segment in kebab case: every run of what is no letter or digit is a word break, and so
  * is a change of case, an acronym being one word. `realTimeEvents` as `real-time-events`,
@@ -56,15 +58,13 @@ function toKebabCase(segment: string) {
 
 /**
  * `/users/{id}` → group `users`; `/` → `__root`. One group per handler file. The first segment
- * is written in kebab case (`/realTimeEvents` → `real-time-events`), or with
- * `fileNameCase: 'lowercase'` lowercased (`realtimeevents`); a segment with no ASCII letter or
- * digit, which kebab case would leave empty, is lowercased all the same rather than taken for
- * the root.
+ * is written in kebab case (`/realTimeEvents` → `real-time-events`); a segment with no ASCII letter or digit, which
+ * kebab case would leave empty, is lowercased rather than taken for the root.
  */
-export function makeHandlerFileName(path: string, fileNameCase?: FileNameCase) {
+export function makeHandlerFileName(path: string) {
   const segment = path.split('/').find(Boolean)
   if (segment === undefined) return '__root'
-  const kebab = fileNameCase === 'lowercase' ? '' : toKebabCase(segment)
+  const kebab = toKebabCase(segment)
   return kebab === '' ? segment.toLowerCase() : kebab
 }
 
@@ -81,23 +81,23 @@ function startsAtParameter(path: string) {
  * would answer for the static one, or the static one be registered behind the parameter
  * routes of other files.
  */
-export function nameHandlerFiles(openapi: OpenAPI, fileNameCase?: FileNameCase) {
+export function nameHandlerFiles(openapi: OpenAPI) {
   const statics = new Set(
     Object.keys(openapi.paths)
       .filter((path) => !startsAtParameter(path))
-      .map((path) => makeHandlerFileName(path, fileNameCase)),
+      .map(makeHandlerFileName),
   )
   return (path: string) => {
-    const name = makeHandlerFileName(path, fileNameCase)
+    const name = makeHandlerFileName(path)
     return startsAtParameter(path) && statics.has(name)
-      ? makeHandlerFileName(path, 'lowercase')
+      ? (path.split('/').find(Boolean) ?? name).toLowerCase()
       : name
   }
 }
 
-export function collectRoutes(openapi: OpenAPI, fileNameCase?: FileNameCase) {
+export function collectRoutes(openapi: OpenAPI) {
   const paths: { readonly [path: string]: PathItem } = openapi.paths
-  const nameOf = nameHandlerFiles(openapi, fileNameCase)
+  const nameOf = nameHandlerFiles(openapi)
   return Object.entries(paths).reduce((groups, [path, pathItem]) => {
     const routes = makeRoutes(path.replaceAll(/\{([^}]+)\}/gu, ':$1'), pathItem, openapi)
     const name = nameOf(path)

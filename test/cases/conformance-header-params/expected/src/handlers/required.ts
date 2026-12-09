@@ -10,7 +10,8 @@ export const requiredHandler = new Hono().get(
     'header',
     z.object({
       'x-id': z.preprocess(
-        (val) => (typeof val === 'string' && /^-?(?:0|[1-9]\d*)$/.test(val) ? Number(val) : val),
+        (val) =>
+          typeof val === 'string' && /^-?(?:0|[1-9]\d*)$/.test(val) ? globalThis.Number(val) : val,
         z.number().int(),
       ),
       'x-big': z.coerce.bigint().pipe(z.int64()),
@@ -18,7 +19,10 @@ export const requiredHandler = new Hono().get(
       'x-name': z.string(),
       'x-note': z
         .preprocess(
-          (val) => (typeof val === 'string' && /^-?(?:0|[1-9]\d*)$/.test(val) ? Number(val) : val),
+          (val) =>
+            typeof val === 'string' && /^-?(?:0|[1-9]\d*)$/.test(val)
+              ? globalThis.Number(val)
+              : val,
           z.number().int(),
         )
         .exactOptional(),
