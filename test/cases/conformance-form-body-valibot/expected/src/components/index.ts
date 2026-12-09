@@ -16,7 +16,7 @@ export const ItemSchema = v.pipe(
   v.object({
     name: v.string(),
     price: v.pipe(v.number(), v.integer(), v.minValue(0)),
-    stocked: v.optional(v.boolean()),
+    stocked: v.exactOptional(v.boolean()),
   }),
   v.metadata({ ref: 'Item' }),
 )

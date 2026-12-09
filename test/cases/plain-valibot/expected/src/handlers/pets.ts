@@ -8,36 +8,30 @@ export const petsHandler = new Hono()
     '/pets',
     sValidator(
       'query',
-      v.partial(
-        v.object({
-          limit: v.pipe(
+      v.object({
+        limit: v.exactOptional(
+          v.pipe(
             v.string(),
             v.regex(/^-?(?:0|[1-9]\d*)$/),
             v.metadata({ type: 'integer', minimum: 1, maximum: 100 }),
-            v.transform((input) => Number(input)),
+            v.transform((input) => globalThis.Number(input)),
             v.number(),
             v.safeInteger(),
             v.minValue(1),
             v.maxValue(100),
           ),
-          tag: TagSchema,
-        }),
-      ),
+        ),
+        tag: v.exactOptional(TagSchema),
+      }),
     ),
-    sValidator('header', v.partial(v.object({ 'x-request-id': v.string() }))),
-    sValidator('cookie', v.partial(v.object({ session: v.string() }))),
+    sValidator('header', v.object({ 'x-request-id': v.exactOptional(v.string()) })),
+    sValidator('cookie', v.object({ session: v.exactOptional(v.string()) })),
     (c) => {},
   )
   .post(
     '/pets',
-    sValidator('header', v.partial(v.object({ 'x-request-id': v.string() }))),
+    sValidator('header', v.object({ 'x-request-id': v.exactOptional(v.string()) })),
     sValidator('json', NewPetSchema),
-    (c) => {},
-  )
-  .on(
-    'HEAD',
-    '/pets',
-    sValidator('header', v.partial(v.object({ 'x-request-id': v.string() }))),
     (c) => {},
   )
   .get(
@@ -49,7 +43,7 @@ export const petsHandler = new Hono()
           v.string(),
           v.regex(/^-?(?:0|[1-9]\d*)$/),
           v.metadata({ type: 'integer', minimum: 1 }),
-          v.transform((input) => Number(input)),
+          v.transform((input) => globalThis.Number(input)),
           v.number(),
           v.safeInteger(),
           v.minValue(1),
@@ -67,7 +61,7 @@ export const petsHandler = new Hono()
           v.string(),
           v.regex(/^-?(?:0|[1-9]\d*)$/),
           v.metadata({ type: 'integer' }),
-          v.transform((input) => Number(input)),
+          v.transform((input) => globalThis.Number(input)),
           v.number(),
           v.safeInteger(),
         ),
@@ -84,7 +78,7 @@ export const petsHandler = new Hono()
           v.string(),
           v.regex(/^-?(?:0|[1-9]\d*)$/),
           v.metadata({ type: 'integer' }),
-          v.transform((input) => Number(input)),
+          v.transform((input) => globalThis.Number(input)),
           v.number(),
           v.safeInteger(),
         ),
@@ -94,7 +88,7 @@ export const petsHandler = new Hono()
       'form',
       v.object({
         caption: v.pipe(v.string(), v.minCodePoints(1)),
-        featured: v.optional(
+        featured: v.exactOptional(
           v.pipe(
             v.string(),
             v.metadata({ type: 'boolean' }),

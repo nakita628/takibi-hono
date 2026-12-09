@@ -1,4 +1,4 @@
-import { defineHandler } from 'hono/factory'
+import { defineHandler } from 'hono/handler'
 import { type } from 'arktype'
 import { TagSchema, PetSchema, NewPetSchema } from './components'
 
@@ -11,8 +11,10 @@ export const getPetsHandler = defineHandler({
     '~standard': type({
       'limit?': type('string')
         .pipe((data, ctx) => {
-          const value = /^-?(?:0|[1-9]\d*)$/.test(data) ? Number(data) : Number.NaN
-          return Number.isSafeInteger(value) ? value : ctx.error('an integer')
+          const value = /^-?(?:0|[1-9]\d*)$/.test(data)
+            ? globalThis.Number(data)
+            : globalThis.Number.NaN
+          return globalThis.Number.isSafeInteger(value) ? value : ctx.error('an integer')
         })
         .to('number.integer >= 1 & number.integer <= 100'),
       'tag?': TagSchema,
@@ -29,17 +31,15 @@ export const postPetsHandler = defineHandler({
   response: { '~standard': PetSchema['~standard'] },
 })
 
-export const headPetsHandler = defineHandler({
-  header: { '~standard': type({ 'x-request-id?': 'string' })['~standard'] },
-})
-
 export const getPetsPetIdHandler = defineHandler({
   param: {
     '~standard': type({
       petId: type('string')
         .pipe((data, ctx) => {
-          const value = /^-?(?:0|[1-9]\d*)$/.test(data) ? Number(data) : Number.NaN
-          return Number.isSafeInteger(value) ? value : ctx.error('an integer')
+          const value = /^-?(?:0|[1-9]\d*)$/.test(data)
+            ? globalThis.Number(data)
+            : globalThis.Number.NaN
+          return globalThis.Number.isSafeInteger(value) ? value : ctx.error('an integer')
         })
         .to('number.integer >= 1'),
     })['~standard'],
@@ -51,8 +51,10 @@ export const deletePetsPetIdHandler = defineHandler({
   param: {
     '~standard': type({
       petId: type('string').pipe((data, ctx) => {
-        const value = /^-?(?:0|[1-9]\d*)$/.test(data) ? Number(data) : Number.NaN
-        return Number.isSafeInteger(value) ? value : ctx.error('an integer')
+        const value = /^-?(?:0|[1-9]\d*)$/.test(data)
+          ? globalThis.Number(data)
+          : globalThis.Number.NaN
+        return globalThis.Number.isSafeInteger(value) ? value : ctx.error('an integer')
       }),
     })['~standard'],
   },
@@ -62,8 +64,10 @@ export const postPetsPetIdPhotosHandler = defineHandler({
   param: {
     '~standard': type({
       petId: type('string').pipe((data, ctx) => {
-        const value = /^-?(?:0|[1-9]\d*)$/.test(data) ? Number(data) : Number.NaN
-        return Number.isSafeInteger(value) ? value : ctx.error('an integer')
+        const value = /^-?(?:0|[1-9]\d*)$/.test(data)
+          ? globalThis.Number(data)
+          : globalThis.Number.NaN
+        return globalThis.Number.isSafeInteger(value) ? value : ctx.error('an integer')
       }),
     })['~standard'],
   },

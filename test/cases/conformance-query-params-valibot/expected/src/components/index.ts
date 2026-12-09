@@ -15,7 +15,7 @@ export type CountAlias = v.InferOutput<typeof CountAliasSchema>
 export const BigSchema = v.pipe(
   v.pipe(
     v.union([v.bigint(), v.pipe(v.number(), v.integer()), v.pipe(v.string(), v.regex(/^-?\d+$/))]),
-    v.transform((input) => BigInt(input)),
+    v.transform((input) => globalThis.BigInt(input)),
     v.minValue(-9223372036854775808n),
     v.maxValue(9223372036854775807n),
   ),
@@ -56,7 +56,7 @@ export type Counts = v.InferOutput<typeof CountsSchema>
 export const RangeSchema = v.pipe(
   v.object({
     from: v.pipe(v.number(), v.integer()),
-    to: v.optional(v.pipe(v.number(), v.integer())),
+    to: v.exactOptional(v.pipe(v.number(), v.integer())),
   }),
   v.metadata({ ref: 'Range' }),
 )

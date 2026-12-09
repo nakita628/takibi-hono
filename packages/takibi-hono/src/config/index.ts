@@ -314,7 +314,7 @@ const ConfigSchema = Schema.Struct({
     splitUnion({ template: Schema.optionalKey(Schema.Boolean) }),
   ).annotate({
     description:
-      "Hono's `defineHandler` (hono/factory, Hono 5), laid out as hono-takibi lays out its routes. `output` takes the definitions, one `<method><Path>Handler = defineHandler({...})` per operation (`postPetsHandler`) validating the request targets and the response: a file, which also holds the components unless `components` says where they go, or a directory with one file per definition (`split`); `package` names it for the files of other packages. With `template`, the handler files calling the definitions and the app entry are written too, as hono-takibi's template; without it, the definitions stand alone. Not combined with `openapi`, whose validators are middleware in front of the handler, nor with `schema: 'typebox'`, which has no Standard Schema interface.",
+      "Hono's `defineHandler` (hono/handler, Hono 5), laid out as hono-takibi lays out its routes. `output` takes the definitions, one `<method><Path>Handler = defineHandler({...})` per operation (`postPetsHandler`) validating the request targets and the response: a file, which also holds the components unless `components` says where they go, or a directory with one file per definition (`split`); `package` names it for the files of other packages. With `template`, the handler files calling the definitions and the app entry are written too, as hono-takibi's template; without it, the definitions stand alone. Not combined with `openapi`, whose validators are middleware in front of the handler, nor with `schema: 'typebox'`, which has no Standard Schema interface.",
   }),
   format: Schema.optionalKey(
     Schema.declare<FormatConfig>(
@@ -330,12 +330,19 @@ const ConfigSchema = Schema.Struct({
     description:
       "Divide the app into groups, one per handler file (the first segment of the path): the app entry exports each under its name instead of `api`, and the client is one client per group (`petsClient`), so that a client of one group resolves the routes of that group and not of the whole app. Every group is registered on the one app. As hono-takibi's `template.split`.",
   }),
-  fileNameCase: Schema.optionalKey(Schema.Literals(['kebab-case', 'lowercase'])).annotate({
-    description:
-      "How each handler file is named, by the first segment of the path. `'kebab-case'`, the default, writes it in kebab case: `/realTimeEvents` as `real-time-events.ts`, `/user_profiles` as `user-profiles.ts`. `'lowercase'` lowercases the segment as it is (`realtimeevents.ts`, `user_profiles.ts`). The export (`realTimeEventsHandler`), the group of `split` and the client are named after the handler file, its hyphens read as word breaks. Either way an existing handler file whose name matches once case, `-` and `_` are ignored stays the file of its group and keeps its name (and so its export), and the handlers of routes that move between files move with them: a file whose name differs in more (`{org_id}.ts` for `org-id`) is written under the new name, and paths that become one group (`/user_profiles` and `/user-profiles` in kebab case) share one file and one export. As hono-takibi names its handler files.",
-  }),
   ...CLIENT_FIELDS,
-  pathAlias: Schema.optionalKey(Schema.String),
+  pathAlias: Schema.optionalKey(
+    Schema.String.check(
+      Schema.isPattern(/^[^\s'"`\\]+$/u, {
+        message: 'must be an import prefix, with no whitespace or quotes',
+      }),
+    ).annotate({
+      title: 'Path alias',
+      description:
+        "Import prefix the generated files use for one another instead of relative paths: `@/` where the tsconfig maps `@/*` to the directory of the app entry, or `#/` where the `imports` of package.json map `#/*` to it. A `#` alias is resolved by Node itself, which completes neither an extension nor a directory, so under one every import of a generated file is fully specified (`#/handlers/index.ts`, `./pets.ts`). It is the alias of the package the app entry is in, so only files written into that package use it. As hono-takibi's `pathAlias`.",
+      examples: ['@/', '~/', '#/'],
+    }),
+  ),
   components: Schema.optionalKey(ComponentsSchema),
   // Test generation is not provided. hono-takibi once scaffolded a test file per handler and
   // retired it (its config rejects `test` / `testFramework` the same way); takibi-hono never

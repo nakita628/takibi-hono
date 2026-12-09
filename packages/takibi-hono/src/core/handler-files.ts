@@ -30,8 +30,8 @@ function looseName(name: string) {
 /**
  * The file of each group: the file named as the group when there is one, else an existing file
  * whose name matches once case, `-` and `_` are ignored (`realtimeevents.ts` for
- * `real-time-events`, or a file renamed by hand), else the group's own name. A project written
- * in one case keeps its files when `fileNameCase` is switched. No file is taken twice.
+ * `real-time-events`, or a file renamed by hand), else the group's own name. A project whose
+ * files were written lowercased, before kebab case, keeps them. No file is taken twice.
  *
  * `reserved` are the files of the handlers directory that are no group's (the barrel `index`,
  * `webhooks`, the definitions), which `existing` does not list. A group of such a name
@@ -81,8 +81,8 @@ export function parameterFiles(files: HandlerFiles) {
 }
 
 /** The groups with no handlers directory read: each group is its own file. */
-export function plainHandlerFiles(openapi: OpenAPI, config: TakibiHonoConfig): HandlerFiles {
-  const groups = collectRoutes(openapi, config.fileNameCase)
+export function plainHandlerFiles(openapi: OpenAPI): HandlerFiles {
+  const groups = collectRoutes(openapi)
   return {
     groups,
     fileOf: new Map([...groups.keys()].map((group) => [group, group])),
@@ -94,7 +94,7 @@ export function plainHandlerFiles(openapi: OpenAPI, config: TakibiHonoConfig): H
 export function resolveHandlerFiles(openapi: OpenAPI, config: TakibiHonoConfig, layout: Layout) {
   return Effect.gen(function* () {
     const { handlersDir, definitions } = layout
-    const groups = collectRoutes(openapi, config.fileNameCase)
+    const groups = collectRoutes(openapi)
     const webhooks = config.openapi === true && collectWebhookRoutes(openapi).length > 0
     // A definitions file written into the handlers directory is not a handler file.
     const definitionsFile =
@@ -132,8 +132,8 @@ export function resolveHandlerFiles(openapi: OpenAPI, config: TakibiHonoConfig, 
 
 /**
  * Carries into the generated code of each group (`generated`) the handlers its routes have in
- * other existing files, found by method and path: switching `fileNameCase` can move a route to
- * another file (`/user_profiles` and `/user-profiles` are one group in kebab case,
+ * other existing files, found by method and path: a project whose files were written before
+ * kebab case can have a route move to another file (`/user_profiles` and `/user-profiles` are one group in kebab case,
  * `/userProfiles` and `/userprofiles` two, `{org_id}.ts` becomes `org-id.ts`). The imports and
  * helpers the handlers use come with them (`mergeRouteBodies`).
  *

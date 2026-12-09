@@ -98,6 +98,28 @@ async function fill(file: string, route: string, body: string, prologue = '') {
   await fsp.writeFile(file, `${filled.slice(0, end)}\n${prologue}${filled.slice(end)}`)
 }
 
+/**
+ * The handler files of a project generated before kebab case, each named by the first segment
+ * of its paths lowercased (`realtimeevents.ts`, `user_profiles.ts`, `{org_id}.ts`): the name
+ * of each file, and the route calls of its chain.
+ */
+async function writeLegacy(files: { readonly [name: string]: string }) {
+  await fsp.mkdir('src/handlers', { recursive: true })
+  await Promise.all(
+    Object.entries(files).map(([name, calls]) => {
+      const [first = '', ...rest] = name
+        .replaceAll(/[^A-Za-z0-9]+/gu, ' ')
+        .trim()
+        .split(' ')
+      const exported = `${first}${rest.map((w) => w.charAt(0).toUpperCase() + w.slice(1)).join('')}`
+      return fsp.writeFile(
+        `src/handlers/${name}.ts`,
+        `import { Hono } from 'hono'\n\nexport const ${exported}Handler = new Hono()${calls}\n`,
+      )
+    }),
+  )
+}
+
 function indexSpec(routes: readonly string[]) {
   return `openapi: 3.1.0
 info: { title: Index, version: 1.0.0 }
@@ -151,7 +173,9 @@ export const petsHandler = new Hono()
         limit: z
           .preprocess(
             (val) =>
-              typeof val === 'string' && /^-?(?:0|[1-9]\\d*)$/.test(val) ? Number(val) : val,
+              typeof val === 'string' && /^-?(?:0|[1-9]\\d*)$/.test(val)
+                ? globalThis.Number(val)
+                : val,
             z.number().int(),
           )
           .exactOptional(),
@@ -186,6 +210,8 @@ import { petsHandler, usersHandler } from './handlers'
 const app = new Hono().basePath('/api')
 
 export const api = app.route('/', petsHandler).route('/', usersHandler)
+
+export type AppType = typeof api
 
 export default app
 `)
@@ -232,18 +258,18 @@ export const petsHandler = new Hono()
     '/pets',
     sValidator(
       'query',
-      v.partial(
-        v.object({
-          limit: v.pipe(
+      v.object({
+        limit: v.exactOptional(
+          v.pipe(
             v.string(),
             v.regex(/^-?(?:0|[1-9]\\d*)$/),
             v.metadata({ type: 'integer' }),
-            v.transform((input) => Number(input)),
+            v.transform((input) => globalThis.Number(input)),
             v.number(),
             v.safeInteger(),
           ),
-        }),
-      ),
+        ),
+      }),
     ),
     (c) => {},
   )
@@ -294,7 +320,9 @@ export const petsHandler = new Hono()
         limit: z
           .preprocess(
             (val) =>
-              typeof val === 'string' && /^-?(?:0|[1-9]\\d*)$/.test(val) ? Number(val) : val,
+              typeof val === 'string' && /^-?(?:0|[1-9]\\d*)$/.test(val)
+                ? globalThis.Number(val)
+                : val,
             z.number().int(),
           )
           .exactOptional(),
@@ -314,11 +342,13 @@ app.use(logger())
 
 export const api = app.route('/', petsHandler).route('/', usersHandler)
 
+export type AppType = typeof api
+
 export default app
 `)
   })
 
-  describe('fileNameCase', () => {
+  describe('handler file names', () => {
     const KEBAB_SPEC = `openapi: 3.1.0
 info: { title: Events, version: 1.0.0 }
 paths:
@@ -334,13 +364,16 @@ paths:
         '200': { description: ok }
 `
     const kebab = { input: 'events.yaml', schema: 'zod' } as const
-    const lowercase = { ...kebab, fileNameCase: 'lowercase' } as const
+    const legacy = {
+      realtimeevents: ".get('/realTimeEvents', (c) => {})",
+      user_profiles: ".get('/user_profiles/:id', (c) => {})",
+    }
 
     beforeEach(async () => {
       await fsp.writeFile('events.yaml', KEBAB_SPEC)
     })
 
-    it('names a fresh handler file in kebab case by default and keeps camelCase exports', async () => {
+    it('names a fresh handler file in kebab case and keeps camelCase exports', async () => {
       await runGenerator(hono(kebab))
       expect(list('src/handlers')).toStrictEqual([
         'index.ts',
@@ -359,28 +392,6 @@ export const realTimeEventsHandler = new Hono().get('/realTimeEvents', (c) => {}
       )
     })
 
-    it("names a fresh handler file the same with 'kebab-case' spelled out", async () => {
-      await runGenerator(hono({ ...kebab, fileNameCase: 'kebab-case' }))
-      expect(list('src/handlers')).toStrictEqual([
-        'index.ts',
-        'real-time-events.ts',
-        'user-profiles.ts',
-      ])
-    })
-
-    it("lowercases the name of a fresh handler file with 'lowercase'", async () => {
-      await runGenerator(hono(lowercase))
-      expect(list('src/handlers')).toStrictEqual([
-        'index.ts',
-        'realtimeevents.ts',
-        'user_profiles.ts',
-      ])
-      expect(read('src/handlers/realtimeevents.ts')).toBe(`import { Hono } from 'hono'
-
-export const realtimeeventsHandler = new Hono().get('/realTimeEvents', (c) => {})
-`)
-    })
-
     it('keeps an implementation when it runs again', async () => {
       await runGenerator(hono(kebab))
       await implement('src/handlers/real-time-events.ts')
@@ -393,13 +404,8 @@ export const realtimeeventsHandler = new Hono().get('/realTimeEvents', (c) => {}
       expect(read('src/handlers/real-time-events.ts')).toContain("(c) => c.text('live'))")
     })
 
-    it('keeps the files of a project generated in the other case', async () => {
-      await runGenerator(hono(lowercase))
-      expect(list('src/handlers')).toStrictEqual([
-        'index.ts',
-        'realtimeevents.ts',
-        'user_profiles.ts',
-      ])
+    it('keeps the files of a project generated before kebab case', async () => {
+      await writeLegacy(legacy)
       await implement('src/handlers/realtimeevents.ts')
       await runGenerator(hono(kebab))
       expect(list('src/handlers')).toStrictEqual([
@@ -409,10 +415,9 @@ export const realtimeeventsHandler = new Hono().get('/realTimeEvents', (c) => {}
       ])
       expect(read('src/handlers/realtimeevents.ts')).toContain("(c) => c.text('live'))")
 
-      await runGenerator(hono(lowercase))
       await fsp.rename('src/handlers/realtimeevents.ts', 'src/handlers/real-time-events.ts')
       await fsp.rename('src/handlers/user_profiles.ts', 'src/handlers/user-profiles.ts')
-      await runGenerator(hono(lowercase))
+      await runGenerator(hono(kebab))
       expect(list('src/handlers')).toStrictEqual([
         'index.ts',
         'real-time-events.ts',
@@ -422,14 +427,14 @@ export const realtimeeventsHandler = new Hono().get('/realTimeEvents', (c) => {}
     })
 
     it('regenerates a file renamed by hand in place', async () => {
-      await runGenerator(hono(lowercase))
-      await implement('src/handlers/realtimeevents.ts')
-      await fsp.rename('src/handlers/realtimeevents.ts', 'src/handlers/realTimeEvents.ts')
-      await runGenerator(hono(lowercase))
+      await runGenerator(hono(kebab))
+      await implement('src/handlers/real-time-events.ts')
+      await fsp.rename('src/handlers/real-time-events.ts', 'src/handlers/realTimeEvents.ts')
+      await runGenerator(hono(kebab))
       expect(list('src/handlers')).toStrictEqual([
         'index.ts',
         'realTimeEvents.ts',
-        'user_profiles.ts',
+        'user-profiles.ts',
       ])
       expect(read('src/handlers/realTimeEvents.ts')).toContain("(c) => c.text('live'))")
       expect(read('src/handlers/realTimeEvents.ts')).toContain('export const realTimeEventsHandler')
@@ -463,18 +468,16 @@ paths:
         '200': { description: ok }
 `
     const movedKebab = { input: 'moved.yaml', schema: 'zod' } as const
-    const moved = { ...movedKebab, fileNameCase: 'lowercase' } as const
+    const movedLegacy = {
+      user_profiles: ".get('/user_profiles', (c) => {})",
+      'user-profiles': ".get('/user-profiles', (c) => {})",
+      userprofiles: ".post('/userProfiles', (c) => {}).post('/userprofiles', (c) => {})",
+      '{org_id}': ".get('/:org_id/items', (c) => {})",
+    }
 
     it('carries handlers, with their imports and helpers, to the file their route moved to', async () => {
       await fsp.writeFile('moved.yaml', MOVED_SPEC)
-      await runGenerator(hono(moved))
-      expect(list('src/handlers')).toStrictEqual([
-        'index.ts',
-        'user-profiles.ts',
-        'user_profiles.ts',
-        'userprofiles.ts',
-        '{org_id}.ts',
-      ])
+      await writeLegacy(movedLegacy)
       await fill(
         'src/handlers/user_profiles.ts',
         "'/user_profiles'",
@@ -510,7 +513,7 @@ paths:
 
     it('keeps a file no group takes while something of it is not carried', async () => {
       await fsp.writeFile('moved.yaml', MOVED_SPEC)
-      await runGenerator(hono(moved))
+      await writeLegacy(movedLegacy)
       await fill(
         'src/handlers/user_profiles.ts',
         "'/user_profiles'",
@@ -533,7 +536,7 @@ paths:
 
     it('keeps the file a handler moves from while the file it moves to does not parse', async () => {
       await fsp.writeFile('moved.yaml', MOVED_SPEC)
-      await runGenerator(hono(moved))
+      await writeLegacy(movedLegacy)
       await fill('src/handlers/user_profiles.ts', "'/user_profiles'", "(c) => c.text('a')")
       await fsp.writeFile(
         'src/handlers/user-profiles.ts',
@@ -611,11 +614,12 @@ paths:
 `,
       )
       const slug = { input: 'slug.yaml', schema: 'zod' } as const
-      await runGenerator(hono({ ...slug, fileNameCase: 'lowercase' }))
+      await writeLegacy({
+        users: ".get('/users', (c) => {})",
+        '{slug}': ".get('/:slug', (c) => {})",
+        '{org_id}': ".get('/:org_id/items', (c) => {})",
+      })
       await fill('src/handlers/{org_id}.ts', "'/:org_id/items'", "(c) => c.text('org')")
-      expect(read('src/index.ts')).toContain(
-        "app.route('/', usersHandler).route('/', orgIdHandler).route('/', slugHandler)",
-      )
       await runGenerator(hono(slug))
       expect(list('src/handlers')).toStrictEqual(['index.ts', 'org-id.ts', 'slug.ts', 'users.ts'])
       expect(read('src/handlers/org-id.ts')).toContain("(c) => c.text('org')")
@@ -625,6 +629,8 @@ import { orgIdHandler, slugHandler, usersHandler } from './handlers'
 const app = new Hono()
 
 export const api = app.route('/', usersHandler).route('/', orgIdHandler).route('/', slugHandler)
+
+export type AppType = typeof api
 
 export default app
 `)
@@ -688,8 +694,10 @@ paths:
 `,
       )
       const index = { input: 'index.yaml', schema: 'zod' } as const
-      await runGenerator(hono({ ...index, fileNameCase: 'lowercase' }))
-      expect(list('src/handlers')).toStrictEqual(['index.ts', 'pets.ts', '{index}.ts'])
+      await writeLegacy({
+        pets: ".get('/pets', (c) => {})",
+        '{index}': ".get('/:index/docs', (c) => {})",
+      })
       await fill('src/handlers/{index}.ts', "'/:index/docs'", "(c) => c.text('docs')")
 
       await runGenerator(hono(index))
@@ -709,15 +717,15 @@ paths:
     })
 
     it('leaves the file of a reserved name to its group when a group of a like name is added', async () => {
-      const index = { input: 'index.yaml', schema: 'zod', fileNameCase: 'lowercase' } as const
+      const index = { input: 'index.yaml', schema: 'zod' } as const
       await fsp.writeFile('index.yaml', indexSpec(['/index']))
       await runGenerator(hono(index))
       await fill('src/handlers/__index.ts', "'/index'", "(c) => c.text('index')")
-      await fsp.writeFile('index.yaml', indexSpec(['/_index', '/index']))
+      await fsp.writeFile('index.yaml', indexSpec(['/inDex', '/index']))
       await runGenerator(hono(index))
-      expect(list('src/handlers')).toStrictEqual(['__index.ts', '_index.ts', 'index.ts'])
+      expect(list('src/handlers')).toStrictEqual(['__index.ts', 'in-dex.ts', 'index.ts'])
       expect(read('src/handlers/__index.ts')).toContain("'/index', (c) => c.text('index')")
-      expect(read('src/handlers/_index.ts')).toContain("'/_index'")
+      expect(read('src/handlers/in-dex.ts')).toContain("'/inDex'")
     })
 
     it('keeps a group named as the webhooks file out of webhooks.ts', async () => {
@@ -730,27 +738,25 @@ paths:
     get: { responses: { '200': { description: ok } } }
   /index:
     get: { responses: { '200': { description: ok } } }
-  /__index:
+  /inDex:
     get: { responses: { '200': { description: ok } } }
 webhooks:
   newUser:
     post: { responses: { '200': { description: ok } } }
 `,
       )
-      await runGenerator(
-        hono({ input: 'hooks.yaml', schema: 'zod', openapi: true, fileNameCase: 'lowercase' }),
-      )
+      await runGenerator(hono({ input: 'hooks.yaml', schema: 'zod', openapi: true }))
       expect(list('src/handlers')).toStrictEqual([
-        '___index.ts',
         '__index.ts',
         '__webhooks.ts',
+        'in-dex.ts',
         'index.ts',
         'webhooks.ts',
       ])
       expect(read('src/handlers/webhooks.ts')).toContain("'/newUser'")
       expect(read('src/handlers/__webhooks.ts')).toContain("'/webhooks'")
-      expect(read('src/handlers/__index.ts')).toContain("'/__index'")
-      expect(read('src/handlers/___index.ts')).toContain("'/index'")
+      expect(read('src/handlers/__index.ts')).toContain("'/index'")
+      expect(read('src/handlers/in-dex.ts')).toContain("'/inDex'")
     })
 
     it('exports each group of a split app under its camelCase name', async () => {
@@ -779,8 +785,110 @@ export default app
     })
   })
 
+  describe('a HEAD operation', () => {
+    it('writes no route for it: Hono answers HEAD with the GET route of the path', async () => {
+      await fsp.writeFile(
+        'head.yaml',
+        `openapi: 3.1.0
+info: { title: Head, version: 1.0.0 }
+paths:
+  /pets:
+    get: { responses: { '200': { description: ok } } }
+    head: { responses: { '200': { description: ok } } }
+  /ping:
+    head: { responses: { '200': { description: ok } } }
+`,
+      )
+      await runGenerator(
+        hono({
+          input: 'head.yaml',
+          schema: 'zod',
+          client: { output: 'src/client.ts', baseUrl: '/' },
+          rpc: { output: 'src/rpc.ts' },
+        }),
+      )
+      expect(list('src/handlers')).toStrictEqual(['index.ts', 'pets.ts'])
+      expect(read('src/handlers/pets.ts')).toBe(`import { Hono } from 'hono'
+
+export const petsHandler = new Hono().get('/pets', (c) => {})
+`)
+      expect(read('src/rpc.ts')).toBe(`import type { ClientRequestOptions } from 'hono/client'
+import { client } from './client'
+
+export async function getPets(options?: ClientRequestOptions) {
+  return await client.pets.$get(undefined, options)
+}
+`)
+    })
+  })
+
+  describe("a '#' pathAlias", () => {
+    const config = {
+      input: 'openapi.yaml',
+      schema: 'zod',
+      pathAlias: '#/',
+      defineHandler: { output: 'src/routes.ts', template: true },
+      components: { schemas: { output: 'src/components/schemas', split: true } },
+      client: { output: 'src/lib/client.ts', baseUrl: '/' },
+      rpc: { output: 'src/lib/rpc.ts' },
+    } as const
+
+    it('names every generated file an import refers to by its file, as Node resolves it', async () => {
+      await runGenerator(hono(config))
+      expect(read('src/components/schemas/index.ts')).toBe("export * from './pet.ts'\n")
+      expect(read('src/routes.ts')).toContain(
+        "import { PetSchema } from '#/components/schemas/index.ts'",
+      )
+      expect(read('src/handlers/index.ts')).toBe(
+        "export * from './pets.ts'\nexport * from './users.ts'\n",
+      )
+      expect(read('src/handlers/pets.ts')).toContain(
+        "import { getPetsHandler, postPetsHandler } from '#/routes.ts'",
+      )
+      expect(read('src/index.ts')).toContain(
+        "import { petsHandler, usersHandler } from './handlers/index.ts'",
+      )
+      expect(read('src/lib/client.ts')).toContain("import type { AppType } from '../index.ts'")
+      expect(read('src/lib/rpc.ts')).toContain("import { client } from '#/lib/client.ts'")
+    })
+
+    it('writes the same files when it runs again, and keeps a handler', async () => {
+      await runGenerator(hono(config))
+      await fsp.writeFile(
+        'src/handlers/users.ts',
+        read('src/handlers/users.ts').replace(
+          'async (c, { param }) => {}',
+          '(c, { param }) => param.id',
+        ),
+      )
+      const files = ['src/index.ts', 'src/routes.ts', 'src/handlers/pets.ts', 'src/lib/rpc.ts']
+      const before = files.map(read)
+      await runGenerator(hono(config))
+      expect(files.map(read)).toStrictEqual(before)
+      expect(read('src/handlers/users.ts')).toContain('(c, { param }) => param.id')
+      expect(read('src/handlers/users.ts')).toContain("from '#/routes.ts'")
+    })
+
+    it('completes the imports of a project generated without the alias', async () => {
+      const { pathAlias: _, ...relative } = config
+      await runGenerator(hono(relative))
+      expect(read('src/handlers/pets.ts')).toContain("from '../routes'")
+      await runGenerator(hono(config))
+      expect(read('src/handlers/pets.ts')).toContain("from '#/routes.ts'")
+      expect(read('src/handlers/pets.ts')).not.toContain("from '../routes'")
+    })
+
+    it('leaves the specifiers as they are under an alias of the tsconfig', async () => {
+      await runGenerator(hono({ ...config, pathAlias: '@/' }))
+      expect(read('src/handlers/pets.ts')).toContain("from '@/routes'")
+      expect(read('src/handlers/index.ts')).toBe(
+        "export * from './pets'\nexport * from './users'\n",
+      )
+    })
+  })
+
   describe('handler files of one export name', () => {
-    const config = { input: 'profiles.yaml', schema: 'zod', fileNameCase: 'lowercase' } as const
+    const config = { input: 'profiles.yaml', schema: 'zod' } as const
 
     beforeEach(async () => {
       await fsp.writeFile(
@@ -788,8 +896,11 @@ export default app
         `openapi: 3.1.0
 info: { title: Profiles, version: 1.0.0 }
 paths:
-  /user_profiles:
-    get: { responses: { '200': { description: ok } } }
+  /{user_profiles}:
+    get:
+      parameters:
+        - { name: user_profiles, in: path, required: true, schema: { type: string } }
+      responses: { '200': { description: ok } }
   /user-profiles:
     get: { responses: { '200': { description: ok } } }
   /:
@@ -807,15 +918,21 @@ paths:
         'index.ts',
         'root.ts',
         'user-profiles.ts',
-        'user_profiles.ts',
+        '{user_profiles}.ts',
       ])
       expect(read('src/handlers/user-profiles.ts')).toBe(`import { Hono } from 'hono'
 
 export const userProfilesHandler = new Hono().get('/user-profiles', (c) => {})
 `)
-      expect(read('src/handlers/user_profiles.ts')).toBe(`import { Hono } from 'hono'
+      expect(read('src/handlers/{user_profiles}.ts')).toBe(`import { Hono } from 'hono'
+import { sValidator } from '@hono/standard-validator'
+import * as z from 'zod'
 
-export const userProfilesHandler2 = new Hono().get('/user_profiles', (c) => {})
+export const userProfilesHandler2 = new Hono().get(
+  '/:user_profiles',
+  sValidator('param', z.object({ user_profiles: z.string() })),
+  (c) => {},
+)
 `)
       expect(read('src/handlers/root.ts')).toBe(`import { Hono } from 'hono'
 
@@ -832,6 +949,8 @@ export const api = app
   .route('/', userProfilesHandler)
   .route('/', userProfilesHandler2)
 
+export type AppType = typeof api
+
 export default app
 `)
     })
@@ -839,15 +958,21 @@ export default app
     it('keeps the handlers of both files when run again', async () => {
       await runGenerator(hono(config))
       await fill('src/handlers/user-profiles.ts', "'/user-profiles'", "(c) => c.text('kebab')")
-      await fill('src/handlers/user_profiles.ts', "'/user_profiles'", "(c) => c.text('snake')")
+      await fill('src/handlers/{user_profiles}.ts', "'/:user_profiles'", "(c) => c.text('snake')")
       await runGenerator(hono(config))
       expect(read('src/handlers/user-profiles.ts')).toBe(`import { Hono } from 'hono'
 
 export const userProfilesHandler = new Hono().get('/user-profiles', (c) => c.text('kebab'))
 `)
-      expect(read('src/handlers/user_profiles.ts')).toBe(`import { Hono } from 'hono'
+      expect(read('src/handlers/{user_profiles}.ts')).toBe(`import { Hono } from 'hono'
+import { sValidator } from '@hono/standard-validator'
+import * as z from 'zod'
 
-export const userProfilesHandler2 = new Hono().get('/user_profiles', (c) => c.text('snake'))
+export const userProfilesHandler2 = new Hono().get(
+  '/:user_profiles',
+  sValidator('param', z.object({ user_profiles: z.string() })),
+  (c) => c.text('snake'),
+)
 `)
     })
 
@@ -859,8 +984,11 @@ info: { title: Definitions, version: 1.0.0 }
 paths:
   /pets:
     get: { responses: { '200': { description: ok } } }
-  /get_pets:
-    get: { responses: { '200': { description: ok } } }
+  /{get_pets}:
+    get:
+      parameters:
+        - { name: get_pets, in: path, required: true, schema: { type: string } }
+      responses: { '200': { description: ok } }
   /get-pets:
     get: { responses: { '200': { description: ok } } }
 `,
@@ -869,24 +997,24 @@ paths:
         hono({
           input: 'definitions.yaml',
           schema: 'zod',
-          fileNameCase: 'lowercase',
           defineHandler: { output: 'src/definitions.ts', template: true },
         }),
       )
-      expect(read('src/definitions.ts')).toBe(`import { defineHandler } from 'hono/factory'
+      expect(read('src/definitions.ts')).toBe(`import { defineHandler } from 'hono/handler'
+import * as z from 'zod'
 
 export const getPetsHandler2 = defineHandler({})
 
-export const getGetPetsHandler = defineHandler({})
+export const getGetPetsHandler = defineHandler({ param: z.object({ get_pets: z.string() }) })
 
 export const getGetPetsHandler2 = defineHandler({})
 `)
-      expect(read('src/handlers/get_pets.ts')).toBe(`import { Hono } from 'hono'
+      expect(read('src/handlers/{get_pets}.ts')).toBe(`import { Hono } from 'hono'
 import { getGetPetsHandler } from '../definitions'
 
 export const getPetsHandler3 = new Hono().get(
-  '/get_pets',
-  getGetPetsHandler(async (c) => {}),
+  '/:get_pets',
+  getGetPetsHandler(async (c, { param }) => {}),
 )
 `)
       expect(read('src/handlers/pets.ts')).toBe(`import { Hono } from 'hono'
@@ -898,14 +1026,16 @@ export const petsHandler = new Hono().get(
 )
 `)
       expect(read('src/index.ts')).toBe(`import { Hono } from 'hono'
-import { getPetsHandler, getPetsHandler3, petsHandler } from './handlers'
+import { getPetsHandler, petsHandler, getPetsHandler3 } from './handlers'
 
 const app = new Hono()
 
 export const api = app
   .route('/', getPetsHandler)
-  .route('/', getPetsHandler3)
   .route('/', petsHandler)
+  .route('/', getPetsHandler3)
+
+export type AppType = typeof api
 
 export default app
 `)
@@ -966,12 +1096,16 @@ const hcUserProfiles2WithType = (...args: Parameters<typeof hc>): UserProfiles2C
 export const userProfiles2Client = hcUserProfiles2WithType('/')
 `)
       // hono-takibi numbers the functions in document order and the groups are numbered in
-      // file name order, so `getUserProfiles` (`/user_profiles`) calls `userProfiles2Client`.
-      expect(read('src/rpc.ts')).toBe(`import type { ClientRequestOptions } from 'hono/client'
+      // file name order, so `getUserProfiles` (`/{user_profiles}`) calls `userProfiles2Client`.
+      expect(read('src/rpc.ts'))
+        .toBe(`import type { InferRequestType, ClientRequestOptions } from 'hono/client'
 import { userProfiles2Client, userProfilesClient, __rootClient, rootClient } from './client'
 
-export async function getUserProfiles(options?: ClientRequestOptions) {
-  return await userProfiles2Client.user_profiles.$get(undefined, options)
+export async function getUserProfiles(
+  args: InferRequestType<(typeof userProfiles2Client)[':user_profiles']['$get']>,
+  options?: ClientRequestOptions,
+) {
+  return await userProfiles2Client[':user_profiles'].$get(args, options)
 }
 
 export async function getUserProfiles2(options?: ClientRequestOptions) {
@@ -999,6 +1133,8 @@ export const api = app
   .route('/', rootHandler2)
   .route('/', userProfilesHandler)
   .route('/', userProfilesHandler2)
+
+export type AppType = typeof api
 
 export default app
 `
@@ -1098,6 +1234,8 @@ import { petsHandler, usersHandler } from './handlers';
 const app = new Hono();
 
 export const api = app.route('/', petsHandler).route('/', usersHandler);
+
+export type AppType = typeof api;
 
 export default app;
 `)

@@ -5,4 +5,6 @@ const app = new Hono().basePath('/api')
 
 export const api = app.route('/', _202401Handler).route('/', rootHandler).route('/', petsHandler)
 
+export type AppType = typeof api
+
 export default app

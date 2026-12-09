@@ -11,7 +11,10 @@ export const sharedHandler = new Hono()
       'param',
       z.object({
         id: z.preprocess(
-          (val) => (typeof val === 'string' && /^-?(?:0|[1-9]\d*)$/.test(val) ? Number(val) : val),
+          (val) =>
+            typeof val === 'string' && /^-?(?:0|[1-9]\d*)$/.test(val)
+              ? globalThis.Number(val)
+              : val,
           z.number().int(),
         ),
       }),
@@ -25,7 +28,10 @@ export const sharedHandler = new Hono()
       'param',
       z.object({
         id: z.preprocess(
-          (val) => (typeof val === 'string' && /^-?(?:0|[1-9]\d*)$/.test(val) ? Number(val) : val),
+          (val) =>
+            typeof val === 'string' && /^-?(?:0|[1-9]\d*)$/.test(val)
+              ? globalThis.Number(val)
+              : val,
           z.number().int(),
         ),
       }),

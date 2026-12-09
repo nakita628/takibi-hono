@@ -9,19 +9,19 @@ export const matrixobjHandler = new Hono().get(
   validator(
     'param',
     v.object({
-      value: v.partial(
-        v.object({
-          a: v.pipe(
+      value: v.object({
+        a: v.exactOptional(
+          v.pipe(
             v.string(),
             v.regex(/^-?(?:0|[1-9]\d*)$/),
             v.metadata({ type: 'integer' }),
-            v.transform((input) => Number(input)),
+            v.transform((input) => globalThis.Number(input)),
             v.number(),
             v.safeInteger(),
           ),
-          b: v.string(),
-        }),
-      ),
+        ),
+        b: v.exactOptional(v.string()),
+      }),
     }),
   ),
   (c) => {},

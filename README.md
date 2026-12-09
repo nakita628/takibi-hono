@@ -8,7 +8,7 @@
 
 - OpenAPI schemas to validation schemas (`zod` | `valibot` | `typebox` | `arktype` | `effect`)
 - [hono-openapi](https://hono.dev/examples/hono-openapi) route definitions with `describeRoute`
-- Hono's [`defineHandler`](https://hono.dev/docs/helpers/factory#definehandler) (Hono 5): one handler per operation, validating the request and the response
+- Hono's [`defineHandler`](https://hono.dev/docs/guides/best-practices#use-definehandler) (Hono 5): one handler per operation, validating the request and the response
 - App entry point + handler stubs with [handler merge](#handler-merge)
 - Component splitting into separate files (schemas, parameters, headers, etc.)
 - A typed [Hono client](https://hono.dev/docs/guides/rpc), with RPC functions and query hooks over it
@@ -46,7 +46,9 @@ export default defineConfig({
   // OpenAPI spec file (.yaml, .json, or .tsp)
   input: 'openapi.yaml',
 
-  // Handler stub output directory (any directory you like; default 'src/handlers')
+  // Handler stub output directory (any directory you like; default 'src/handlers'). A
+  // handler file is named by the first segment of its paths, in kebab case: `/realTimeEvents`
+  // → `real-time-events.ts`, `/user_profiles` → `user-profiles.ts`, as hono-takibi does.
   output: 'src/handlers',
 
   // Base path prefix for all routes
@@ -58,7 +60,7 @@ export default defineConfig({
   // Enable hono-openapi style output (@see https://hono.dev/examples/hono-openapi)
   openapi: true,
 
-  // Hono's `defineHandler` (hono/factory, Hono 5), laid out as hono-takibi lays out its routes.
+  // Hono's `defineHandler` (hono/handler, Hono 5), laid out as hono-takibi lays out its routes.
   // `output` takes the definitions, one `<method><Path>Handler = defineHandler({...})` per
   // operation (`postPetsHandler`) validating the request targets and the response: a file,
   // which also holds the components unless `components` says where they go, or a directory
@@ -82,24 +84,11 @@ export default defineConfig({
   // registered on the one app.
   split: false,
 
-  // Handler files are named by the first segment of the path, in kebab case:
-  // `/realTimeEvents` → `src/handlers/real-time-events.ts`, `/user_profiles` →
-  // `user-profiles.ts`, as hono-takibi does. `'lowercase'` lowercases the segment as it is
-  // instead (`realtimeevents.ts`, `user_profiles.ts`), the names written before kebab case
-  // became the default.
-  // The export (`realTimeEventsHandler`), the group of `split` and the client are named
-  // after the handler file, its hyphens read as word breaks. An existing handler file whose
-  // name matches once case, `-` and `_` are ignored stays the file of its group and keeps
-  // its name, and so its export. A file whose name differs in more (`v1.0.ts` for `v1-0`,
-  // `{org_id}.ts` for `org-id`), or whose group joins another (`/user_profiles` and
-  // `/user-profiles` are one group in kebab case, with one export), is written under the
-  // new name, and the handlers of its routes move with them.
-  fileNameCase: 'kebab-case',
-
   // Generated files import one another relatively, under `pathAlias` when the target is in
-  // the directory of the app entry (matches the `paths` in your tsconfig, e.g. "@/*":
-  // ["src/*"]), and by the target's `package` from another package: the nearest
-  // package.json above an output delimits its package.
+  // the directory of the app entry, and by the target's `package` from another package: the
+  // nearest package.json above an output delimits its package. `@/` matches the `paths` of
+  // your tsconfig ("@/*": ["src/*"]); `#/` matches the `imports` of your package.json
+  // ("#/*": "./src/*"), which Node resolves itself. See [Path alias](#path-alias).
   pathAlias: '@/',
 
   // Components (OpenAPI Components Object). `output` (single file) and the per-type
@@ -245,8 +234,7 @@ document's components and the [`defineHandler`](#definehandler) definition of ev
 input defaults to the one of `openapi.yaml`, `openapi.json` or `main.tsp` in the current
 directory, and the library (`-s`) to `zod`. A definition does not take the name a handler file
 would export (`postCommentsHandler` of `POST /comments` beside `/postComments` is
-`postCommentsHandler2`), by the filenames of the default `fileNameCase`; use a config file to
-set another. Nothing in the file is yours, so it is written
+`postCommentsHandler2`). Nothing in the file is yours, so it is written
 over; your app calls each definition with its handler, `app.get('/pets',
 getPetsHandler(async (c, { query }) => ...))`. To have the handlers and the app written too,
 move to a config with `template: true`: the file stays the same.
@@ -268,8 +256,9 @@ The plugin watches your OpenAPI/TypeSpec files and config, automatically regener
 ## defineHandler
 
 `defineHandler` generates Hono 5's
-[`defineHandler`](https://hono.dev/docs/helpers/factory#definehandler) from `hono/factory`, laid
-out as hono-takibi lays out its routes and handlers:
+[`defineHandler`](https://hono.dev/docs/guides/best-practices#use-definehandler) from
+`hono/handler`, the first of Hono's [best practices](#hono-best-practices), laid out as
+hono-takibi lays out its routes and handlers:
 
 |                                  | hono-takibi                                 | takibi-hono                                  |
 | -------------------------------- | ------------------------------------------- | -------------------------------------------- |
@@ -284,7 +273,7 @@ with the options and without the handler: it is the function that takes the hand
 
 ```ts
 // src/routes.ts
-import { defineHandler } from 'hono/factory'
+import { defineHandler } from 'hono/handler'
 import * as z from 'zod'
 
 export const NewPetSchema = z.object({ name: z.string().min(1) })
@@ -341,8 +330,58 @@ and the hooks import the app entry, so they need `template`.
 `defineHandler` validates with Standard Schema, so `schema` is `zod`, `valibot`, `arktype`
 or `effect`; an arktype `Type` is handed over as its `~standard` object, which keeps Hono's
 types from overflowing on it. hono-openapi's `describeRoute` reads validators in front of a
-handler, so `openapi` and `defineHandler` do not combine. Hono 5 is a release candidate while
-this is written, and `defineHandler` is marked experimental there.
+handler, so `openapi` and `defineHandler` do not combine. `defineHandler` needs Hono 5, where
+it is marked experimental.
+
+## Hono best practices
+
+The generated app follows Hono's
+[best practices](https://hono.dev/docs/guides/best-practices):
+
+- **`defineHandler`** — with [`defineHandler`](#definehandler), every operation is a
+  `defineHandler({...})` from `hono/handler` that validates the request targets and the
+  response, and the handler takes the validated values as its second argument.
+- **Middleware next to the handler** — middleware you put before a handler
+  (`postPetsHandler(auth, async (c, { json }) => ...)`) stays there on regeneration.
+- **A larger application** — each first path segment is a file with its own `new Hono()`, and
+  the app entry mounts them with `app.route()`. No controller takes a `Context` apart from
+  its route.
+- **RPC** — the routes are chained, so the type of the app holds every one of them, and the
+  app entry exports it as `AppType`, which the generated client is created with
+  (`hc<AppType>`). A `split` app exports one group per handler file instead.
+- **HEAD** — Hono answers a HEAD request with the GET route of its path, the body left out,
+  before any route is matched, so a handler registered for HEAD is never called. No route is
+  written for a `head` operation of the document, and the client has no `$head`: give the
+  path a `get` operation, which serves both.
+
+`defineHandler` is Hono 5's. hono-openapi 1.6.0 takes Hono 4, so `openapi: true` is for an
+app on Hono 4 until hono-openapi follows.
+
+## Path alias
+
+`pathAlias` is the import prefix the generated files use for one another, inside the directory
+of the app entry, instead of a relative path.
+
+An alias of the tsconfig, `@/` with `"paths": { "@/*": ["./src/*"] }`, is resolved by tsc and
+the bundler, which complete an extension and a directory:
+
+```ts
+import { getPetsHandler } from '@/routes'
+```
+
+A `#` alias, `#/` with `"imports": { "#/*": "./src/*" }` in package.json, is resolved by Node
+itself, which completes neither. Under one, every import of a generated file is fully
+specified, the relative ones included, so the app runs on Node straight from its sources
+(`node src/index.ts`) as well as under tsc and a bundler:
+
+```ts
+import { getPetsHandler } from '#/routes.ts'
+export * from './pets.ts'
+```
+
+tsc takes the extensions with `"allowImportingTsExtensions": true` (and `"module": "nodenext"`
+to resolve `imports`). An import of yours in a handler file or the app entry that names a
+TypeScript module without its extension is completed the same way.
 
 ## Handler Merge
 
@@ -350,15 +389,15 @@ When regenerating, takibi-hono **preserves your hand-written code**:
 
 - Handler bodies `(c) => { ... }` — your implementation logic is kept
 - A `defineHandler` definition's call with your handler, and the middleware before it — one still holding the stub is written again
-- User-added imports — only generator-managed imports are updated; of one the generator also writes (`hono`, `hono/factory`), the names it does not import are kept
+- User-added imports — only generator-managed imports are updated; of one the generator also writes (`hono`, `hono/handler`), the names it does not import are kept
 - Non-handler code (helpers, constants, middleware) — left untouched
 - JSDoc comments on routes — restored after regeneration
 
 Route metadata (describeRoute, validators) is updated from the spec. New routes are added with a stub `(c) => {}`. Deleted routes are removed.
 
-A handler file is found by its name with case, `-` and `_` ignored, so a file renamed from `realtimeevents.ts` to `real-time-events.ts` or `realTimeEvents.ts` keeps its handlers; its export, `split` group and client take the new name (`realTimeEventsHandler`). Two handler files whose names read as the same export (`user-profiles.ts` and `user_profiles.ts`, `__root.ts` and `root.ts`) get distinct ones: the first by filename keeps the name and the next is numbered (`userProfilesHandler` and `userProfilesHandler2`), as are its `split` group and client (`userProfiles2`, `userProfiles2Client`). The numbers follow the filenames, so adding a path whose file sorts first (`/` beside an existing `/root`, or with `fileNameCase: 'lowercase'` `/user-profiles` beside an existing `/user_profiles`) moves the unnumbered names to the new file: code importing `userProfilesHandler` or `userProfilesClient` then gets the other file's. A route that moves to another handler file takes its handler with it, along with the imports and helpers that handler uses: the kebab-case default, like switching `fileNameCase`, can regroup paths and rename a file (`/user_profiles` and `/user-profiles` become one group, so the numbered export and `split` client of the second go away, and `{org_id}.ts` becomes `org-id.ts`). A handler file no route maps to any more is deleted only when nothing of it would be lost; one that still holds a helper that was not carried is kept for you to remove.
+A handler file is found by its name with case, `-` and `_` ignored, so a file renamed from `realtimeevents.ts` to `real-time-events.ts` or `realTimeEvents.ts` keeps its handlers; its export, `split` group and client take the new name (`realTimeEventsHandler`). Two handler files whose names read as the same export (`user-profiles.ts` and `user_profiles.ts`, `__root.ts` and `root.ts`) get distinct ones: the first by filename keeps the name and the next is numbered (`userProfilesHandler` and `userProfilesHandler2`), as are its `split` group and client (`userProfiles2`, `userProfiles2Client`). The numbers follow the filenames, so adding a path whose file sorts first (`/` beside an existing `/root`, or `/user-profiles` beside an existing `/{user_profiles}`) moves the unnumbered names to the new file: code importing `userProfilesHandler` or `userProfilesClient` then gets the other file's. A route that moves to another handler file takes its handler with it, along with the imports and helpers that handler uses: a project whose files were written before kebab-case naming can have its paths regrouped and a file renamed (`/user_profiles` and `/user-profiles` become one group, so the numbered export and `split` client of the second go away, and `{org_id}.ts` becomes `org-id.ts`). A handler file no route maps to any more is deleted only when nothing of it would be lost; one that still holds a helper that was not carried is kept for you to remove.
 
-A group never takes the name of a file of the handlers directory that is no group's: `/index` (and `/_index` or `/{index}` with the kebab-case default) is written to `__index.ts`, not over the barrel, and still exports `indexHandler`; `webhooks.ts` and a definitions file in the directory are kept the same way. The app entry registers the handler files in the order of their names, those with a route that starts at a path parameter (`/{slug}`) after the others, so that such a route does not answer for the static ones. For the same reason a first segment that is a parameter does not share the file of a static segment of its name: `/{user}` beside `/user` keeps `{user}.ts`.
+A group never takes the name of a file of the handlers directory that is no group's: `/index` (and `/_index` or `/{index}`) is written to `__index.ts`, not over the barrel, and still exports `indexHandler`; `webhooks.ts` and a definitions file in the directory are kept the same way. The app entry registers the handler files in the order of their names, those with a route that starts at a path parameter (`/{slug}`) after the others, so that such a route does not answer for the static ones. For the same reason a first segment that is a parameter does not share the file of a static segment of its name: `/{user}` beside `/user` keeps `{user}.ts`.
 
 ## Example
 
@@ -432,6 +471,8 @@ import { honoHandler } from './handlers'
 const app = new Hono()
 
 export const api = app.route('/', honoHandler)
+
+export type AppType = typeof api
 
 export default app
 ```

@@ -16,8 +16,8 @@ export const openHandler = new Hono().get(
               Schema.decodeTo(
                 Schema.Finite,
                 SchemaTransformation.transform({
-                  decode: (input) => Number(input),
-                  encode: (output) => String(output),
+                  decode: (input) => globalThis.Number(input),
+                  encode: (output) => globalThis.String(output),
                 }),
               ),
             )
@@ -28,7 +28,7 @@ export const openHandler = new Hono().get(
             Schema.Record(Schema.String, Schema.Unknown),
           ]).check(
             Schema.makeFilter((input) =>
-              Object.entries(input).every(
+              globalThis.Object.entries(input).every(
                 ([key, value]) =>
                   ['known'].includes(key) ||
                   Schema.is(
@@ -38,8 +38,8 @@ export const openHandler = new Hono().get(
                           Schema.decodeTo(
                             Schema.Finite,
                             SchemaTransformation.transform({
-                              decode: (input) => Number(input),
-                              encode: (output) => String(output),
+                              decode: (input) => globalThis.Number(input),
+                              encode: (output) => globalThis.String(output),
                             }),
                           ),
                         )

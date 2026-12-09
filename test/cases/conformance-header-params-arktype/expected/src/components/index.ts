@@ -14,5 +14,17 @@ export type Count = typeof CountSchema.infer
 export const FieldsResponse = {
   description:
     'Every validated parameter, by name, as the runtime typeof and the text of its value.',
-  content: { 'application/json': { schema: resolver(type({})) } },
+  content: {
+    'application/json': {
+      schema: resolver(
+        type({}).and(
+          type('object').narrow(
+            (data, ctx) =>
+              (!globalThis.Array.isArray(data) && typeof data !== 'function') ||
+              ctx.mustBe('an object'),
+          ),
+        ),
+      ),
+    },
+  },
 }

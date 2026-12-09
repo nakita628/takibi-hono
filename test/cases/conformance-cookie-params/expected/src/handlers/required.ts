@@ -10,7 +10,8 @@ export const requiredHandler = new Hono().get(
     'cookie',
     z.object({
       id: z.preprocess(
-        (val) => (typeof val === 'string' && /^-?(?:0|[1-9]\d*)$/.test(val) ? Number(val) : val),
+        (val) =>
+          typeof val === 'string' && /^-?(?:0|[1-9]\d*)$/.test(val) ? globalThis.Number(val) : val,
         z.number().int(),
       ),
       big: z.coerce.bigint().pipe(z.int64()),
@@ -18,7 +19,10 @@ export const requiredHandler = new Hono().get(
       name: z.string(),
       note: z
         .preprocess(
-          (val) => (typeof val === 'string' && /^-?(?:0|[1-9]\d*)$/.test(val) ? Number(val) : val),
+          (val) =>
+            typeof val === 'string' && /^-?(?:0|[1-9]\d*)$/.test(val)
+              ? globalThis.Number(val)
+              : val,
           z.number().int(),
         )
         .exactOptional(),

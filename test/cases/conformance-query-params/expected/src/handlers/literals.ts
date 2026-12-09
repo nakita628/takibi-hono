@@ -11,7 +11,10 @@ export const literalsHandler = new Hono().get(
     z.object({
       ienum: z
         .preprocess(
-          (val) => (typeof val === 'string' && /^-?(?:0|[1-9]\d*)$/.test(val) ? Number(val) : val),
+          (val) =>
+            typeof val === 'string' && /^-?(?:0|[1-9]\d*)$/.test(val)
+              ? globalThis.Number(val)
+              : val,
           z.union([z.literal(1), z.literal(2), z.literal(3)]),
         )
         .exactOptional(),
@@ -19,7 +22,7 @@ export const literalsHandler = new Hono().get(
         .preprocess(
           (val) =>
             typeof val === 'string' && /^-?(?:0|[1-9]\d*)(?:\.\d+)?(?:[eE][+-]?\d+)?$/.test(val)
-              ? Number(val)
+              ? globalThis.Number(val)
               : val,
           z.union([z.literal(1.5), z.literal(2.5)]),
         )
@@ -27,7 +30,10 @@ export const literalsHandler = new Hono().get(
       benum: z.stringbool().pipe(z.literal(true)).exactOptional(),
       iconst: z
         .preprocess(
-          (val) => (typeof val === 'string' && /^-?(?:0|[1-9]\d*)$/.test(val) ? Number(val) : val),
+          (val) =>
+            typeof val === 'string' && /^-?(?:0|[1-9]\d*)$/.test(val)
+              ? globalThis.Number(val)
+              : val,
           z.literal(7),
         )
         .exactOptional(),
@@ -40,7 +46,9 @@ export const literalsHandler = new Hono().get(
           z
             .preprocess(
               (val) =>
-                typeof val === 'string' && /^-?(?:0|[1-9]\d*)$/.test(val) ? Number(val) : val,
+                typeof val === 'string' && /^-?(?:0|[1-9]\d*)$/.test(val)
+                  ? globalThis.Number(val)
+                  : val,
               z.number().int(),
             )
             .nullable(),
@@ -56,7 +64,9 @@ export const literalsHandler = new Hono().get(
             .union([
               z.preprocess(
                 (val) =>
-                  typeof val === 'string' && /^-?(?:0|[1-9]\d*)$/.test(val) ? Number(val) : val,
+                  typeof val === 'string' && /^-?(?:0|[1-9]\d*)$/.test(val)
+                    ? globalThis.Number(val)
+                    : val,
                 z.number().int(),
               ),
               z.preprocess((val) => (val === 'null' ? null : val), z.null()),
@@ -66,14 +76,16 @@ export const literalsHandler = new Hono().get(
         .exactOptional(),
       inull_arr: z
         .preprocess(
-          (val) => (val === undefined || Array.isArray(val) ? val : [val]),
+          (val) => (val === undefined || globalThis.Array.isArray(val) ? val : [val]),
           z.array(
             z.preprocess(
               (val) => (val === 'null' ? null : val),
               z
                 .preprocess(
                   (val) =>
-                    typeof val === 'string' && /^-?(?:0|[1-9]\d*)$/.test(val) ? Number(val) : val,
+                    typeof val === 'string' && /^-?(?:0|[1-9]\d*)$/.test(val)
+                      ? globalThis.Number(val)
+                      : val,
                   z.number().int(),
                 )
                 .nullable(),
@@ -86,11 +98,13 @@ export const literalsHandler = new Hono().get(
           (val) => (val === 'null' ? null : val),
           z
             .preprocess(
-              (val) => (val === undefined || Array.isArray(val) ? val : [val]),
+              (val) => (val === undefined || globalThis.Array.isArray(val) ? val : [val]),
               z.array(
                 z.preprocess(
                   (val) =>
-                    typeof val === 'string' && /^-?(?:0|[1-9]\d*)$/.test(val) ? Number(val) : val,
+                    typeof val === 'string' && /^-?(?:0|[1-9]\d*)$/.test(val)
+                      ? globalThis.Number(val)
+                      : val,
                   z.number().int(),
                 ),
               ),
@@ -103,7 +117,9 @@ export const literalsHandler = new Hono().get(
         .union([
           z.preprocess(
             (val) =>
-              typeof val === 'string' && /^-?(?:0|[1-9]\d*)$/.test(val) ? Number(val) : val,
+              typeof val === 'string' && /^-?(?:0|[1-9]\d*)$/.test(val)
+                ? globalThis.Number(val)
+                : val,
             z.number().int(),
           ),
           z.literal('all'),
@@ -111,11 +127,13 @@ export const literalsHandler = new Hono().get(
         .exactOptional(),
       ienum_arr: z
         .preprocess(
-          (val) => (val === undefined || Array.isArray(val) ? val : [val]),
+          (val) => (val === undefined || globalThis.Array.isArray(val) ? val : [val]),
           z.array(
             z.preprocess(
               (val) =>
-                typeof val === 'string' && /^-?(?:0|[1-9]\d*)$/.test(val) ? Number(val) : val,
+                typeof val === 'string' && /^-?(?:0|[1-9]\d*)$/.test(val)
+                  ? globalThis.Number(val)
+                  : val,
               z.union([z.literal(1), z.literal(2), z.literal(3)]),
             ),
           ),
@@ -123,7 +141,7 @@ export const literalsHandler = new Hono().get(
         .exactOptional(),
       senum_arr: z
         .preprocess(
-          (val) => (val === undefined || Array.isArray(val) ? val : [val]),
+          (val) => (val === undefined || globalThis.Array.isArray(val) ? val : [val]),
           z.array(z.enum(['asc', 'desc'])),
         )
         .exactOptional(),

@@ -16,7 +16,7 @@ export const allofHandler = new Hono().get(
           v.string(),
           v.regex(/^-?(?:0|[1-9]\d*)$/),
           v.metadata({ type: 'integer', minimum: 5 }),
-          v.transform((input) => Number(input)),
+          v.transform((input) => globalThis.Number(input)),
           v.number(),
           v.safeInteger(),
           v.minValue(5),

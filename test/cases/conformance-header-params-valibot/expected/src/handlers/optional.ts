@@ -46,32 +46,36 @@ export const optionalHandler = new Hono().get(
         },
       }),
       v.transform((input) =>
-        typeof input === 'object' && input !== null && !Array.isArray(input)
-          ? Object.assign(Object.create(null), input)
+        typeof input === 'object' && input !== null && !globalThis.Array.isArray(input)
+          ? globalThis.Object.assign(globalThis.Object.create(null), input)
           : input,
       ),
-      v.partial(
-        v.object({
-          'x-int-opt': v.pipe(
+      v.object({
+        'x-int-opt': v.exactOptional(
+          v.pipe(
             v.string(),
             v.regex(/^-?(?:0|[1-9]\d*)$/),
             v.metadata({ type: 'integer' }),
-            v.transform((input) => Number(input)),
+            v.transform((input) => globalThis.Number(input)),
             v.number(),
             v.safeInteger(),
           ),
-          'x-int64-opt': v.pipe(
+        ),
+        'x-int64-opt': v.exactOptional(
+          v.pipe(
             v.string(),
             v.metadata({ type: 'integer', format: 'int64' }),
             v.pipe(
               v.string(),
               v.regex(/^-?\d+$/),
-              v.transform((input) => BigInt(input)),
+              v.transform((input) => globalThis.BigInt(input)),
               v.minValue(-9223372036854775808n),
               v.maxValue(9223372036854775807n),
             ),
           ),
-          'x-bool-opt': v.pipe(
+        ),
+        'x-bool-opt': v.exactOptional(
+          v.pipe(
             v.string(),
             v.metadata({ type: 'boolean' }),
             v.pipe(
@@ -80,15 +84,19 @@ export const optionalHandler = new Hono().get(
               v.transform((input) => /^(?:true|1|yes|on|y|enabled)$/i.test(input)),
             ),
           ),
-          'x-str-opt': v.string(),
-          'x-ienum': v.pipe(
+        ),
+        'x-str-opt': v.exactOptional(v.string()),
+        'x-ienum': v.exactOptional(
+          v.pipe(
             v.string(),
             v.regex(/^-?(?:0|[1-9]\d*)$/),
             v.metadata({ type: 'integer', enum: [1, 2, 3] }),
-            v.transform((input) => Number(input)),
+            v.transform((input) => globalThis.Number(input)),
             v.union([v.literal(1), v.literal(2), v.literal(3)]),
           ),
-          'x-benum': v.pipe(
+        ),
+        'x-benum': v.exactOptional(
+          v.pipe(
             v.string(),
             v.metadata({ type: 'boolean', enum: [true] }),
             v.pipe(
@@ -98,15 +106,19 @@ export const optionalHandler = new Hono().get(
               v.literal(true),
             ),
           ),
-          'x-iconst': v.pipe(
+        ),
+        'x-iconst': v.exactOptional(
+          v.pipe(
             v.string(),
             v.regex(/^-?(?:0|[1-9]\d*)$/),
             v.metadata({ type: 'integer', enum: [7] }),
-            v.transform((input) => Number(input)),
+            v.transform((input) => globalThis.Number(input)),
             v.literal(7),
           ),
-          'x-senum': v.picklist(['asc', 'desc']),
-          'x-ioneof': v.pipe(
+        ),
+        'x-senum': v.exactOptional(v.picklist(['asc', 'desc'])),
+        'x-ioneof': v.exactOptional(
+          v.pipe(
             v.unknown(),
             v.metadata({ oneOf: [{ type: 'integer' }, { type: 'string', enum: ['all'] }] }),
             v.union([
@@ -114,99 +126,121 @@ export const optionalHandler = new Hono().get(
                 v.string(),
                 v.regex(/^-?(?:0|[1-9]\d*)$/),
                 v.metadata({ type: 'integer' }),
-                v.transform((input) => Number(input)),
+                v.transform((input) => globalThis.Number(input)),
                 v.number(),
                 v.safeInteger(),
               ),
               v.literal('all'),
             ]),
           ),
-          'x-range': v.pipe(
+        ),
+        'x-range': v.exactOptional(
+          v.pipe(
             v.string(),
             v.regex(/^-?(?:0|[1-9]\d*)$/),
             v.metadata({ type: 'integer', minimum: 1, maximum: 100 }),
-            v.transform((input) => Number(input)),
+            v.transform((input) => globalThis.Number(input)),
             v.number(),
             v.safeInteger(),
             v.minValue(1),
             v.maxValue(100),
           ),
-          'x-length': v.pipe(v.string(), v.minCodePoints(2), v.maxCodePoints(4)),
-          'x-pattern': v.pipe(v.string(), v.regex(/^[a-z]+-\d{1,3}$/)),
-          'x-tx-lower': v.pipe(v.string(), v.toLowerCase()),
-          'x-tx-email': v.pipe(v.string(), v.toLowerCase(), v.email()),
-          'x-ref-int': v.pipe(
+        ),
+        'x-length': v.exactOptional(v.pipe(v.string(), v.minCodePoints(2), v.maxCodePoints(4))),
+        'x-pattern': v.exactOptional(v.pipe(v.string(), v.regex(/^[a-z]+-\d{1,3}$/))),
+        'x-tx-lower': v.exactOptional(v.pipe(v.string(), v.toLowerCase())),
+        'x-tx-email': v.exactOptional(v.pipe(v.string(), v.toLowerCase(), v.email())),
+        'x-ref-int': v.exactOptional(
+          v.pipe(
             v.string(),
             v.regex(/^-?(?:0|[1-9]\d*)$/),
             v.metadata({ type: 'integer', minimum: 0 }),
-            v.transform((input) => Number(input)),
+            v.transform((input) => globalThis.Number(input)),
             v.number(),
             v.safeInteger(),
             v.minValue(0),
           ),
-          'x-str-arr': v.pipe(
+        ),
+        'x-str-arr': v.exactOptional(
+          v.pipe(
             v.unknown(),
             v.metadata({ type: 'array', items: { type: 'string' } }),
-            v.transform((input) => (input === undefined || Array.isArray(input) ? input : [input])),
+            v.transform((input) =>
+              input === undefined || globalThis.Array.isArray(input) ? input : [input],
+            ),
             v.array(v.string()),
           ),
-          'x-obj': v.partial(
-            v.object({
-              a: v.pipe(
+        ),
+        'x-obj': v.exactOptional(
+          v.object({
+            a: v.exactOptional(
+              v.pipe(
                 v.string(),
                 v.regex(/^-?(?:0|[1-9]\d*)$/),
                 v.metadata({ type: 'integer' }),
-                v.transform((input) => Number(input)),
+                v.transform((input) => globalThis.Number(input)),
                 v.number(),
                 v.safeInteger(),
               ),
-              b: v.string(),
-            }),
-          ),
-          'x-objx': v.partial(
-            v.object({
-              a: v.pipe(
+            ),
+            b: v.exactOptional(v.string()),
+          }),
+        ),
+        'x-objx': v.exactOptional(
+          v.object({
+            a: v.exactOptional(
+              v.pipe(
                 v.string(),
                 v.regex(/^-?(?:0|[1-9]\d*)$/),
                 v.metadata({ type: 'integer' }),
-                v.transform((input) => Number(input)),
+                v.transform((input) => globalThis.Number(input)),
                 v.number(),
                 v.safeInteger(),
               ),
-              b: v.string(),
-            }),
-          ),
-          'x-request-id': v.pipe(
+            ),
+            b: v.exactOptional(v.string()),
+          }),
+        ),
+        'x-request-id': v.exactOptional(
+          v.pipe(
             v.string(),
             v.regex(
               /^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/,
             ),
           ),
-          'x-rate-limit': v.pipe(
+        ),
+        'x-rate-limit': v.exactOptional(
+          v.pipe(
             v.string(),
             v.regex(/^-?(?:0|[1-9]\d*)$/),
             v.metadata({ type: 'integer' }),
-            v.transform((input) => Number(input)),
+            v.transform((input) => globalThis.Number(input)),
             v.number(),
             v.safeInteger(),
           ),
-          'accept-version': v.pipe(
+        ),
+        'accept-version': v.exactOptional(
+          v.pipe(
             v.string(),
             v.regex(/^-?(?:0|[1-9]\d*)$/),
             v.metadata({ type: 'integer' }),
-            v.transform((input) => Number(input)),
+            v.transform((input) => globalThis.Number(input)),
             v.number(),
             v.safeInteger(),
           ),
-          x_underscore: v.pipe(
+        ),
+        x_underscore: v.exactOptional(
+          v.pipe(
             v.string(),
             v.regex(/^-?(?:0|[1-9]\d*)$/),
             v.metadata({ type: 'integer' }),
-            v.transform((input) => Number(input)),
+            v.transform((input) => globalThis.Number(input)),
             v.number(),
             v.safeInteger(),
           ),
-          'x-inull': v.pipe(
+        ),
+        'x-inull': v.exactOptional(
+          v.pipe(
             v.unknown(),
             v.metadata({ type: ['integer', 'null'] }),
             v.transform((input) => (input === 'null' ? null : input)),
@@ -215,22 +249,24 @@ export const optionalHandler = new Hono().get(
                 v.string(),
                 v.regex(/^-?(?:0|[1-9]\d*)$/),
                 v.metadata({ type: 'integer' }),
-                v.transform((input) => Number(input)),
+                v.transform((input) => globalThis.Number(input)),
                 v.number(),
                 v.safeInteger(),
               ),
             ),
           ),
-          constructor: v.pipe(
+        ),
+        constructor: v.exactOptional(
+          v.pipe(
             v.string(),
             v.regex(/^-?(?:0|[1-9]\d*)$/),
             v.metadata({ type: 'integer' }),
-            v.transform((input) => Number(input)),
+            v.transform((input) => globalThis.Number(input)),
             v.number(),
             v.safeInteger(),
           ),
-        }),
-      ),
+        ),
+      }),
     ),
   ),
   (c) => {},

@@ -15,7 +15,16 @@ export type Node = typeof NodeSchema.infer
 
 export const AuthorSchema = scope({
   PostSchema: { title: 'string', 'author?': 'AuthorSchema' },
-  AuthorSchema: { 'name?': 'string', 'posts?': 'PostSchema[]' },
+  AuthorSchema: [
+    { 'name?': 'string', 'posts?': 'PostSchema[]' },
+    '&',
+    [
+      'object',
+      ':',
+      (data, ctx) =>
+        (!globalThis.Array.isArray(data) && typeof data !== 'function') || ctx.mustBe('an object'),
+    ],
+  ],
 })
   .export()
   .AuthorSchema.configure({ ref: 'Author' })
@@ -24,7 +33,16 @@ export type Author = typeof AuthorSchema.infer
 
 export const PostSchema = scope({
   PostSchema: { title: 'string', 'author?': 'AuthorSchema' },
-  AuthorSchema: { 'name?': 'string', 'posts?': 'PostSchema[]' },
+  AuthorSchema: [
+    { 'name?': 'string', 'posts?': 'PostSchema[]' },
+    '&',
+    [
+      'object',
+      ':',
+      (data, ctx) =>
+        (!globalThis.Array.isArray(data) && typeof data !== 'function') || ctx.mustBe('an object'),
+    ],
+  ],
 })
   .export()
   .PostSchema.configure({ ref: 'Post' })
@@ -43,8 +61,10 @@ export const UserIdParamsSchema = resolver(type('string.uuid'))
 export const PageParamsSchema = resolver(
   type('string')
     .pipe((data, ctx) => {
-      const value = /^-?(?:0|[1-9]\d*)$/.test(data) ? Number(data) : Number.NaN
-      return Number.isSafeInteger(value) ? value : ctx.error('an integer')
+      const value = /^-?(?:0|[1-9]\d*)$/.test(data)
+        ? globalThis.Number(data)
+        : globalThis.Number.NaN
+      return globalThis.Number.isSafeInteger(value) ? value : ctx.error('an integer')
     })
     .to('number.integer >= 1'),
 )

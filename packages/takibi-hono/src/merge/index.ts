@@ -62,6 +62,7 @@ type VariableStatement = {
 const HANDLER_IMPORT_SOURCES = new Set<string>([
   'hono',
   'hono/factory',
+  'hono/handler',
   'hono-openapi',
   'hono-openapi/zod',
   'hono-openapi/valibot',
@@ -83,7 +84,7 @@ const HANDLER_IMPORT_SOURCES = new Set<string>([
   'effect/Schema',
 ])
 
-/** Hono's chain methods; `head` / `trace` go through `.on('METHOD', path, ...)`. */
+/** Hono's chain methods; `trace` goes through `.on('METHOD', path, ...)`. */
 const CHAIN_METHODS: ReadonlySet<string> = new Set([
   'get',
   'post',
@@ -404,7 +405,7 @@ function referencedHelpers(
  * with the imports and the top-level helpers they refer to — a helper without its `export`, so
  * that two files never export one name, and only when neither `generatedCode` nor `ownCode`
  * (the file it is merged into next) declares its name already. For routes that moved from
- * another handler file when `fileNameCase` was switched.
+ * another handler file, as the files written before kebab case do.
  */
 export function mergeRouteBodies(existingCode: string, generatedCode: string, ownCode: string) {
   const existingFile = parseSnippet(existingCode)
@@ -455,6 +456,10 @@ export function isCarriedWhole(existingCode: string, codes: readonly string[]) {
   return helpers.every((helper) => helper.names.every((name) => declared.has(name)))
 }
 
+// `export type AppType = typeof api`: the type of the whole app, which the generator writes
+// below `api` and owns with it, so an entry written before it gains it and a split app loses it.
+const APP_TYPE = /^export\s+type\s+AppType\s*=\s*typeof\s+api\s*;?[^\S\n]*\n?/mu
+
 export function mergeAppFile(existingCode: string, generatedCode: string) {
   const existingFile = parseSnippet(existingCode)
   if (existingFile.errors.length > 0) return existingCode
@@ -466,9 +471,15 @@ export function mergeAppFile(existingCode: string, generatedCode: string) {
   if (!existingFirst || !existingLast || !generatedFirst || !generatedLast) return generatedCode
   const generatedImportText = extractImportSection(generatedFile)
   const existingImportText = extractImportSection(existingFile)
-  const betweenImportsAndRoutes = existingCode.slice(existingImportText.length, existingFirst.start)
-  const routes = generatedCode.slice(generatedFirst.start, generatedLast.end)
-  const afterRoutes = existingCode.slice(existingLast.end)
+  const betweenImportsAndRoutes = existingCode
+    .slice(existingImportText.length, existingFirst.start)
+    .replace(APP_TYPE, '')
+  const generatedAfter = generatedCode.slice(generatedLast.end)
+  const appType = APP_TYPE.exec(generatedAfter)?.[0].trim()
+  const routes = `${generatedCode.slice(generatedFirst.start, generatedLast.end)}${
+    appType === undefined ? '' : `\n\n${appType}`
+  }`
+  const afterRoutes = existingCode.slice(existingLast.end).replace(APP_TYPE, '')
   const mergedImports = mergeAppImports(
     existingFile,
     generatedImportText,
@@ -540,7 +551,7 @@ function mergeAppImports(existingFile: Source, generatedImports: string, body: s
 /**
  * The named specifiers of a generator-managed import that are the user's own — `Context`
  * in `import { Hono, type Context } from 'hono'`, `createMiddleware` beside `defineHandler`
- * from 'hono/factory' — as an import of their own, when `body` refers to one of them. The
+ * from 'hono/handler' — as an import of their own, when `body` refers to one of them. The
  * generator's names are left to the generated import.
  */
 function userSpecifiers(

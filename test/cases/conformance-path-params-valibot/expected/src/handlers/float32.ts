@@ -18,7 +18,7 @@ export const float32Handler = new Hono().get(
           minimum: -3.4028234663852886e38,
           maximum: 3.4028234663852886e38,
         }),
-        v.transform((input) => Number(input)),
+        v.transform((input) => globalThis.Number(input)),
         v.number(),
         v.finite(),
         v.minValue(-3.4028234663852886e38),

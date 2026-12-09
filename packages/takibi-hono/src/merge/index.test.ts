@@ -994,7 +994,41 @@ describe('mergeHandlerFile', () => {
   })
 })
 
+/** An app entry of one handler file, with `routes` as the exports the generator owns. */
+function entry(routes: readonly string[]) {
+  return [
+    "import { Hono } from 'hono'",
+    "import { petsHandler } from './handlers'",
+    '',
+    'const app = new Hono()',
+    '',
+    ...routes,
+    '',
+    'export default app',
+    '',
+  ].join('\n')
+}
+
 describe('mergeAppFile', () => {
+  const api = "export const api = app.route('/', petsHandler)"
+  const appType = 'export type AppType = typeof api'
+  const group = "export const pets = app.route('/', petsHandler)"
+
+  it('gives an entry written before AppType the type of the app, below api', () => {
+    expect(mergeAppFile(entry([api]), entry([api, '', appType]))).toBe(entry([api, '', appType]))
+  })
+
+  it('writes AppType once when the entry already has it', () => {
+    expect(mergeAppFile(entry([api, '', appType]), entry([api, '', appType]))).toBe(
+      entry([api, '', appType]),
+    )
+  })
+
+  it('swaps AppType with api for the groups of a split app, and back', () => {
+    expect(mergeAppFile(entry([api, '', appType]), entry([group]))).toBe(entry([group]))
+    expect(mergeAppFile(entry([group]), entry([api, '', appType]))).toBe(entry([api, '', appType]))
+  })
+
   it("replaces the groups of a split app, keeping middleware and the user's own exports", () => {
     const existing = [
       "import { Hono } from 'hono'",

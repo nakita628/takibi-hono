@@ -33,47 +33,47 @@ export const urlencodedHandler = new Hono().post(
         },
       }),
       v.transform((input) =>
-        typeof input === 'object' && input !== null && !Array.isArray(input)
-          ? Object.assign(Object.create(null), input)
+        typeof input === 'object' && input !== null && !globalThis.Array.isArray(input)
+          ? globalThis.Object.assign(globalThis.Object.create(null), input)
           : input,
       ),
       v.object({
-        name: v.optional(v.string()),
-        age: v.optional(
+        name: v.exactOptional(v.string()),
+        age: v.exactOptional(
           v.pipe(
             v.string(),
             v.regex(/^-?(?:0|[1-9]\d*)$/),
             v.metadata({ type: 'integer', minimum: 0 }),
-            v.transform((input) => Number(input)),
+            v.transform((input) => globalThis.Number(input)),
             v.number(),
             v.safeInteger(),
             v.minValue(0),
           ),
         ),
-        ratio: v.optional(
+        ratio: v.exactOptional(
           v.pipe(
             v.string(),
             v.regex(/^-?(?:0|[1-9]\d*)(?:\.\d+)?(?:[eE][+-]?\d+)?$/),
             v.metadata({ type: 'number' }),
-            v.transform((input) => Number(input)),
+            v.transform((input) => globalThis.Number(input)),
             v.number(),
             v.finite(),
           ),
         ),
-        big: v.optional(
+        big: v.exactOptional(
           v.pipe(
             v.string(),
             v.metadata({ type: 'integer', format: 'int64' }),
             v.pipe(
               v.string(),
               v.regex(/^-?\d+$/),
-              v.transform((input) => BigInt(input)),
+              v.transform((input) => globalThis.BigInt(input)),
               v.minValue(-9223372036854775808n),
               v.maxValue(9223372036854775807n),
             ),
           ),
         ),
-        active: v.optional(
+        active: v.exactOptional(
           v.pipe(
             v.string(),
             v.metadata({ type: 'boolean' }),
@@ -84,16 +84,16 @@ export const urlencodedHandler = new Hono().post(
             ),
           ),
         ),
-        level: v.optional(
+        level: v.exactOptional(
           v.pipe(
             v.string(),
             v.regex(/^-?(?:0|[1-9]\d*)$/),
             v.metadata({ type: 'integer', enum: [1, 2] }),
-            v.transform((input) => Number(input)),
+            v.transform((input) => globalThis.Number(input)),
             v.union([v.literal(1), v.literal(2)]),
           ),
         ),
-        agreed: v.optional(
+        agreed: v.exactOptional(
           v.pipe(
             v.string(),
             v.metadata({ type: 'boolean', const: true }),
@@ -111,7 +111,7 @@ export const urlencodedHandler = new Hono().post(
               v.string(),
               v.regex(/^-?(?:0|[1-9]\d*)$/),
               v.metadata({ type: 'integer' }),
-              v.transform((input) => Number(input)),
+              v.transform((input) => globalThis.Number(input)),
               v.number(),
               v.safeInteger(),
             ),
@@ -119,18 +119,18 @@ export const urlencodedHandler = new Hono().post(
           ),
           v.metadata({ default: 20 }),
         ),
-        count: v.optional(
+        count: v.exactOptional(
           v.pipe(
             v.string(),
             v.regex(/^-?(?:0|[1-9]\d*)$/),
             v.metadata({ type: 'integer', minimum: 0 }),
-            v.transform((input) => Number(input)),
+            v.transform((input) => globalThis.Number(input)),
             v.number(),
             v.safeInteger(),
             v.minValue(0),
           ),
         ),
-        flag: v.optional(
+        flag: v.exactOptional(
           v.pipe(
             v.string(),
             v.metadata({ type: 'boolean' }),
@@ -141,32 +141,36 @@ export const urlencodedHandler = new Hono().post(
             ),
           ),
         ),
-        tags: v.optional(
+        tags: v.exactOptional(
           v.pipe(
             v.unknown(),
             v.metadata({ type: 'array', items: { type: 'string' } }),
-            v.transform((input) => (input === undefined || Array.isArray(input) ? input : [input])),
+            v.transform((input) =>
+              input === undefined || globalThis.Array.isArray(input) ? input : [input],
+            ),
             v.array(v.string()),
           ),
         ),
-        ids: v.optional(
+        ids: v.exactOptional(
           v.pipe(
             v.unknown(),
             v.metadata({ type: 'array', items: { type: 'integer' } }),
-            v.transform((input) => (input === undefined || Array.isArray(input) ? input : [input])),
+            v.transform((input) =>
+              input === undefined || globalThis.Array.isArray(input) ? input : [input],
+            ),
             v.array(
               v.pipe(
                 v.string(),
                 v.regex(/^-?(?:0|[1-9]\d*)$/),
                 v.metadata({ type: 'integer' }),
-                v.transform((input) => Number(input)),
+                v.transform((input) => globalThis.Number(input)),
                 v.number(),
                 v.safeInteger(),
               ),
             ),
           ),
         ),
-        moment: v.optional(
+        moment: v.exactOptional(
           v.pipe(
             v.string(),
             v.regex(
@@ -174,7 +178,7 @@ export const urlencodedHandler = new Hono().post(
             ),
           ),
         ),
-        clock: v.optional(
+        clock: v.exactOptional(
           v.pipe(
             v.string(),
             v.regex(
@@ -182,7 +186,7 @@ export const urlencodedHandler = new Hono().post(
             ),
           ),
         ),
-        maybe: v.optional(
+        maybe: v.exactOptional(
           v.pipe(
             v.unknown(),
             v.metadata({ type: ['integer', 'null'] }),
@@ -192,20 +196,20 @@ export const urlencodedHandler = new Hono().post(
                 v.string(),
                 v.regex(/^-?(?:0|[1-9]\d*)$/),
                 v.metadata({ type: 'integer' }),
-                v.transform((input) => Number(input)),
+                v.transform((input) => globalThis.Number(input)),
                 v.number(),
                 v.safeInteger(),
               ),
             ),
           ),
         ),
-        label: v.optional(v.nullable(v.string())),
-        constructor: v.optional(
+        label: v.exactOptional(v.nullable(v.string())),
+        constructor: v.exactOptional(
           v.pipe(
             v.string(),
             v.regex(/^-?(?:0|[1-9]\d*)$/),
             v.metadata({ type: 'integer' }),
-            v.transform((input) => Number(input)),
+            v.transform((input) => globalThis.Number(input)),
             v.number(),
             v.safeInteger(),
           ),

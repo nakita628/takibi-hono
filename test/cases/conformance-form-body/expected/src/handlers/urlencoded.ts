@@ -10,15 +10,17 @@ export const urlencodedHandler = new Hono().post(
     'form',
     z.preprocess(
       (val) =>
-        typeof val === 'object' && val !== null && !Array.isArray(val)
-          ? Object.assign(Object.create(null), val)
+        typeof val === 'object' && val !== null && !globalThis.Array.isArray(val)
+          ? globalThis.Object.assign(globalThis.Object.create(null), val)
           : val,
       z.object({
         name: z.string().exactOptional(),
         age: z
           .preprocess(
             (val) =>
-              typeof val === 'string' && /^-?(?:0|[1-9]\d*)$/.test(val) ? Number(val) : val,
+              typeof val === 'string' && /^-?(?:0|[1-9]\d*)$/.test(val)
+                ? globalThis.Number(val)
+                : val,
             z.number().int().min(0),
           )
           .exactOptional(),
@@ -26,7 +28,7 @@ export const urlencodedHandler = new Hono().post(
           .preprocess(
             (val) =>
               typeof val === 'string' && /^-?(?:0|[1-9]\d*)(?:\.\d+)?(?:[eE][+-]?\d+)?$/.test(val)
-                ? Number(val)
+                ? globalThis.Number(val)
                 : val,
             z.number(),
           )
@@ -36,7 +38,9 @@ export const urlencodedHandler = new Hono().post(
         level: z
           .preprocess(
             (val) =>
-              typeof val === 'string' && /^-?(?:0|[1-9]\d*)$/.test(val) ? Number(val) : val,
+              typeof val === 'string' && /^-?(?:0|[1-9]\d*)$/.test(val)
+                ? globalThis.Number(val)
+                : val,
             z.union([z.literal(1), z.literal(2)]),
           )
           .exactOptional(),
@@ -44,7 +48,9 @@ export const urlencodedHandler = new Hono().post(
         limit: z
           .preprocess(
             (val) =>
-              typeof val === 'string' && /^-?(?:0|[1-9]\d*)$/.test(val) ? Number(val) : val,
+              typeof val === 'string' && /^-?(?:0|[1-9]\d*)$/.test(val)
+                ? globalThis.Number(val)
+                : val,
             z.number().int(),
           )
           .default(20)
@@ -52,24 +58,28 @@ export const urlencodedHandler = new Hono().post(
         count: z
           .preprocess(
             (val) =>
-              typeof val === 'string' && /^-?(?:0|[1-9]\d*)$/.test(val) ? Number(val) : val,
+              typeof val === 'string' && /^-?(?:0|[1-9]\d*)$/.test(val)
+                ? globalThis.Number(val)
+                : val,
             z.number().int().min(0),
           )
           .exactOptional(),
         flag: z.stringbool().exactOptional(),
         tags: z
           .preprocess(
-            (val) => (val === undefined || Array.isArray(val) ? val : [val]),
+            (val) => (val === undefined || globalThis.Array.isArray(val) ? val : [val]),
             z.array(z.string()),
           )
           .exactOptional(),
         ids: z
           .preprocess(
-            (val) => (val === undefined || Array.isArray(val) ? val : [val]),
+            (val) => (val === undefined || globalThis.Array.isArray(val) ? val : [val]),
             z.array(
               z.preprocess(
                 (val) =>
-                  typeof val === 'string' && /^-?(?:0|[1-9]\d*)$/.test(val) ? Number(val) : val,
+                  typeof val === 'string' && /^-?(?:0|[1-9]\d*)$/.test(val)
+                    ? globalThis.Number(val)
+                    : val,
                 z.number().int(),
               ),
             ),
@@ -88,7 +98,9 @@ export const urlencodedHandler = new Hono().post(
             z
               .preprocess(
                 (val) =>
-                  typeof val === 'string' && /^-?(?:0|[1-9]\d*)$/.test(val) ? Number(val) : val,
+                  typeof val === 'string' && /^-?(?:0|[1-9]\d*)$/.test(val)
+                    ? globalThis.Number(val)
+                    : val,
                 z.number().int(),
               )
               .nullable(),
@@ -98,7 +110,9 @@ export const urlencodedHandler = new Hono().post(
         constructor: z
           .preprocess(
             (val) =>
-              typeof val === 'string' && /^-?(?:0|[1-9]\d*)$/.test(val) ? Number(val) : val,
+              typeof val === 'string' && /^-?(?:0|[1-9]\d*)$/.test(val)
+                ? globalThis.Number(val)
+                : val,
             z.number().int(),
           )
           .exactOptional(),

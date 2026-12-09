@@ -4,7 +4,7 @@ import * as v from 'valibot'
 type NodeType = { id: string; children?: NodeType[] | undefined }
 
 export const NodeSchema: v.GenericSchema<NodeType> = v.pipe(
-  v.object({ id: v.string(), children: v.optional(v.array(v.lazy(() => NodeSchema))) }),
+  v.object({ id: v.string(), children: v.exactOptional(v.array(v.lazy(() => NodeSchema))) }),
   v.metadata({ ref: 'Node' }),
 )
 
@@ -15,8 +15,16 @@ type AuthorType = {
   posts?: v.InferOutput<typeof PostSchema>[] | undefined
 }
 
-export const AuthorSchema: v.GenericSchema<AuthorType> = v.pipe(
-  v.partial(v.object({ name: v.string(), posts: v.array(v.lazy(() => PostSchema)) })),
+type AuthorInput = {
+  name?: string | undefined
+  posts?: v.InferInput<typeof PostSchema>[] | undefined
+}
+
+export const AuthorSchema: v.GenericSchema<AuthorInput, AuthorType> = v.pipe(
+  v.object({
+    name: v.exactOptional(v.string()),
+    posts: v.exactOptional(v.array(v.lazy(() => PostSchema))),
+  }),
   v.metadata({ ref: 'Author' }),
 )
 
@@ -24,8 +32,10 @@ export type Author = v.InferOutput<typeof AuthorSchema>
 
 type PostType = { title: string; author?: v.InferOutput<typeof AuthorSchema> | undefined }
 
-export const PostSchema: v.GenericSchema<PostType> = v.pipe(
-  v.object({ title: v.string(), author: v.optional(v.lazy(() => AuthorSchema)) }),
+type PostInput = { title: string; author?: v.InferInput<typeof AuthorSchema> | undefined }
+
+export const PostSchema: v.GenericSchema<PostInput, PostType> = v.pipe(
+  v.object({ title: v.string(), author: v.exactOptional(v.lazy(() => AuthorSchema)) }),
   v.metadata({ ref: 'Post' }),
 )
 
@@ -62,7 +72,7 @@ export const PageParamsSchema = resolver(
         v.string(),
         v.regex(/^-?(?:0|[1-9]\d*)$/),
         v.metadata({ type: 'integer', minimum: 1 }),
-        v.transform((input) => Number(input)),
+        v.transform((input) => globalThis.Number(input)),
         v.number(),
         v.safeInteger(),
         v.minValue(1),

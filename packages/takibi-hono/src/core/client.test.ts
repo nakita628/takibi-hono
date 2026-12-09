@@ -149,11 +149,11 @@ describe('makeClients', () => {
       ),
     )
     expect(await read(d, 'client.ts')).toBe(`import { hc } from 'hono/client'
-import type { api } from './src'
+import type { AppType } from './src'
 
-type Client = ReturnType<typeof hc<typeof api>>
+type Client = ReturnType<typeof hc<AppType>>
 
-const hcWithType = (...args: Parameters<typeof hc>): Client => hc<typeof api>(...args)
+const hcWithType = (...args: Parameters<typeof hc>): Client => hc<AppType>(...args)
 
 export const client = hcWithType('/', { init: { credentials: 'include' } }).v1
 `)
@@ -169,13 +169,13 @@ export const client = hcWithType('/', { init: { credentials: 'include' } }).v1
       }),
     )
     expect(await read(d, 'src/client.ts')).toBe(`import { hc } from 'hono/client'
-import type { api } from '.'
+import type { AppType } from '.'
 
 const baseUrl = import.meta.env.VITE_API_URL!
 
-type Client = ReturnType<typeof hc<typeof api>>
+type Client = ReturnType<typeof hc<AppType>>
 
-const hcWithType = (...args: Parameters<typeof hc>): Client => hc<typeof api>(...args)
+const hcWithType = (...args: Parameters<typeof hc>): Client => hc<AppType>(...args)
 
 export const client = hcWithType(baseUrl)
 `)
@@ -299,7 +299,7 @@ export async function getPing(options?: ClientRequestOptions) {
         { packageOf },
       ),
     )
-    expect(await read(d, 'web/client.ts')).toContain("import type { api } from '@acme/api'")
+    expect(await read(d, 'web/client.ts')).toContain("import type { AppType } from '@acme/api'")
   })
 
   it.concurrent('fails when the client imports the app of another package unnamed', async () => {

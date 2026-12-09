@@ -24,7 +24,7 @@ type HandlerContext = {
   /** Component identifiers the handler may reference, with their module specifier. */
   readonly imports: readonly ImportEntry[]
   /**
-   * Hono's `defineHandler` (`hono/factory`): the definitions module declares one
+   * Hono's `defineHandler` (`hono/handler`): the definitions module declares one
    * `<method><Path>Handler = defineHandler({...})` per operation, and the handler file calls
    * each with its handler (`getPetsHandler(async (c, { query }) => {})`) in place of the
    * validator middleware. `names` is the definition of each route, `from` the module.
@@ -54,7 +54,7 @@ const DESCRIBE_ROUTE_KEYS: ReadonlySet<string> = new Set([
 
 const PARAMETER_LOCATIONS = ['path', 'query', 'header', 'cookie'] as const
 
-/** Hono's chain covers these; `head` / `trace` go through `.on('METHOD', ...)`. */
+/** Hono's chain covers these; `trace` goes through `.on('METHOD', ...)`. */
 const CHAIN_METHODS: ReadonlySet<string> = new Set([
   'get',
   'post',
@@ -590,7 +590,8 @@ export function nameGroups(fileNames: readonly string[], definitions: readonly s
 
 /**
  * The app entry: every handler routed on one app, under the base path. `api` is the app with
- * every route. With `split`, each handler file is a group exported under its name instead, so
+ * every route, chained so that its type holds them, and `AppType` that type, which a client is
+ * created with (`hc<AppType>`), as the Hono guide has it. With `split`, each handler file is a group exported under its name instead, so
  * that a client of one group resolves the routes of that group and not of the whole app; the
  * routes are still registered on the one app. The app is bound as `app`, unless a group takes
  * that name.
@@ -629,6 +630,6 @@ export function makeAppCode(
       ? files
           .map((file) => `export const ${groupOf(file)}=${app}.route('/',${handlerOf(file)})`)
           .join('\n\n')
-      : `export const api=app${names.map((name) => `.route('/',${name})`).join('')}`
+      : `export const api=app${names.map((name) => `.route('/',${name})`).join('')}\n\nexport type AppType=typeof api`
   return `import{Hono}from'hono'\nimport{${sorted.map(handlerOf).join(',')}}from'${options.handlersImport}'\n\nconst ${app}=${created}\n\n${routes}\n\nexport default ${app}`
 }

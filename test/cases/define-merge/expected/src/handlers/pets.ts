@@ -2,7 +2,6 @@ import { Hono } from 'hono'
 import {
   getPetsHandler,
   postPetsHandler,
-  headPetsHandler,
   getPetsPetIdHandler,
   deletePetsPetIdHandler,
   postPetsPetIdPhotosHandler,
@@ -33,11 +32,6 @@ export const petsHandler = new Hono()
       c.status(201)
       return pet
     }),
-  )
-  .on(
-    'HEAD',
-    '/pets',
-    headPetsHandler(async (c) => c.body(null, 200)),
   )
   .get(
     '/pets/:petId',

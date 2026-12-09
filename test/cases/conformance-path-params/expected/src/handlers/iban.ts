@@ -15,7 +15,7 @@ export const ibanHandler = new Hono().get(
         .refine((val) => {
           let rest = 0
           for (const char of val.slice(4) + val.slice(0, 4)) {
-            const n = Number.parseInt(char, 36)
+            const n = globalThis.Number.parseInt(char, 36)
             rest = (n > 9 ? rest * 100 + n : rest * 10 + n) % 97
           }
           return rest === 1

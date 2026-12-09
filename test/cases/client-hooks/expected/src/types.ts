@@ -35,12 +35,6 @@ declare const routes: import('@hono/zod-openapi').OpenAPIHono<
               outputFormat: string
               status: 400
             }
-        $head: {
-          input: { header: { 'X-Request-Id'?: string | undefined } }
-          output: {}
-          outputFormat: string
-          status: 200
-        }
       }
     } & {
       '/pets/:petId': {

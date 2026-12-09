@@ -14,12 +14,12 @@ export const componentHandler = new Hono().post(
         v.string(),
         v.regex(/^-?(?:0|[1-9]\d*)$/),
         v.metadata({ type: 'integer', minimum: 0 }),
-        v.transform((input) => Number(input)),
+        v.transform((input) => globalThis.Number(input)),
         v.number(),
         v.safeInteger(),
         v.minValue(0),
       ),
-      stocked: v.optional(
+      stocked: v.exactOptional(
         v.pipe(
           v.string(),
           v.metadata({ type: 'boolean' }),

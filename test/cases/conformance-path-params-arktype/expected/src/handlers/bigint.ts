@@ -10,7 +10,7 @@ export const bigintHandler = new Hono().get(
     'param',
     type({
       value: type('string').pipe((data, ctx) =>
-        /^-?\d+$/.test(data) ? BigInt(data) : ctx.error('an integer'),
+        /^-?\d+$/.test(data) ? globalThis.BigInt(data) : ctx.error('an integer'),
       ),
     }),
   ),

@@ -17,9 +17,9 @@ export const todosHandler = new Hono()
     }),
     validator(
       'query',
-      v.partial(
-        v.object({
-          done: v.pipe(
+      v.object({
+        done: v.exactOptional(
+          v.pipe(
             v.string(),
             v.metadata({ type: 'boolean' }),
             v.pipe(
@@ -28,8 +28,8 @@ export const todosHandler = new Hono()
               v.transform((input) => /^(?:true|1|yes|on|y|enabled)$/i.test(input)),
             ),
           ),
-        }),
-      ),
+        ),
+      }),
     ),
     (c) => {},
   )
@@ -70,7 +70,7 @@ export const todosHandler = new Hono()
             minimum: -2147483648,
             maximum: 2147483647,
           }),
-          v.transform((input) => Number(input)),
+          v.transform((input) => globalThis.Number(input)),
           v.number(),
           v.safeInteger(),
           v.minValue(-2147483648),

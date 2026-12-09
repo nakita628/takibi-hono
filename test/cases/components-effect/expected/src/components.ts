@@ -48,8 +48,8 @@ export const PageParamsSchema = resolver(
         Schema.decodeTo(
           Schema.Finite,
           SchemaTransformation.transform({
-            decode: (input) => Number(input),
-            encode: (output) => String(output),
+            decode: (input) => globalThis.Number(input),
+            encode: (output) => globalThis.String(output),
           }),
         ),
       )

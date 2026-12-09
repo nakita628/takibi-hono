@@ -186,4 +186,6 @@ export const api = app
   .route('/', uuidv7Handler)
   .route('/', xidHandler)
 
+export type AppType = typeof api
+
 export default app

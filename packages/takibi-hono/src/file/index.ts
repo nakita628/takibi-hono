@@ -2,6 +2,8 @@ import * as NodeFileSystem from '@effect/platform-node/NodeFileSystem'
 import { Effect, FileSystem } from 'effect'
 import type { PlatformError } from 'effect'
 
+import { ImportStyle, fullySpecify } from './specifier.js'
+
 /**
  * Node's `FileSystem` implementation.
  *
@@ -67,12 +69,20 @@ export function readFile(path: string) {
  * Skipping the identical write is what keeps the Vite plugin's own watcher from seeing a
  * change it just caused, so it is part of the contract, not an optimization. An
  * unreadable existing file falls through to the write rather than failing here.
+ *
+ * Under a fully specified import style (a `#` `pathAlias`) the specifiers of a module are
+ * completed to their files first, and the file is recorded for the pass that completes the
+ * ones whose target is written later.
  */
 export function writeFile(path: string, data: string) {
   return Effect.gen(function* () {
     const fs = yield* FileSystem.FileSystem
+    const style = yield* ImportStyle
+    const isModule = style.fullySpecified && path.endsWith('.ts')
+    const final = isModule ? yield* fullySpecify(data, path, style.alias) : data
+    if (isModule) style.written?.add(path)
     const existing = yield* fs.readFileString(path).pipe(Effect.orElseSucceed(() => null))
-    if (existing === data) return
-    yield* fs.writeFileString(path, data)
+    if (existing === final) return
+    yield* fs.writeFileString(path, final)
   })
 }

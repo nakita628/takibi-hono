@@ -12,7 +12,9 @@ export const petsHandler = new Hono()
         limit: z
           .preprocess(
             (val) =>
-              typeof val === 'string' && /^-?(?:0|[1-9]\d*)$/.test(val) ? Number(val) : val,
+              typeof val === 'string' && /^-?(?:0|[1-9]\d*)$/.test(val)
+                ? globalThis.Number(val)
+                : val,
             z.number().int().min(1).max(100),
           )
           .exactOptional(),
@@ -29,19 +31,16 @@ export const petsHandler = new Hono()
     sValidator('json', NewPetSchema),
     (c) => {},
   )
-  .on(
-    'HEAD',
-    '/pets',
-    sValidator('header', z.object({ 'x-request-id': z.string().exactOptional() })),
-    (c) => {},
-  )
   .get(
     '/pets/:petId',
     sValidator(
       'param',
       z.object({
         petId: z.preprocess(
-          (val) => (typeof val === 'string' && /^-?(?:0|[1-9]\d*)$/.test(val) ? Number(val) : val),
+          (val) =>
+            typeof val === 'string' && /^-?(?:0|[1-9]\d*)$/.test(val)
+              ? globalThis.Number(val)
+              : val,
           z.number().int().min(1),
         ),
       }),
@@ -54,7 +53,10 @@ export const petsHandler = new Hono()
       'param',
       z.object({
         petId: z.preprocess(
-          (val) => (typeof val === 'string' && /^-?(?:0|[1-9]\d*)$/.test(val) ? Number(val) : val),
+          (val) =>
+            typeof val === 'string' && /^-?(?:0|[1-9]\d*)$/.test(val)
+              ? globalThis.Number(val)
+              : val,
           z.number().int(),
         ),
       }),
@@ -67,7 +69,10 @@ export const petsHandler = new Hono()
       'param',
       z.object({
         petId: z.preprocess(
-          (val) => (typeof val === 'string' && /^-?(?:0|[1-9]\d*)$/.test(val) ? Number(val) : val),
+          (val) =>
+            typeof val === 'string' && /^-?(?:0|[1-9]\d*)$/.test(val)
+              ? globalThis.Number(val)
+              : val,
           z.number().int(),
         ),
       }),

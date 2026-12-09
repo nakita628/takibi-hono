@@ -172,7 +172,7 @@ export const pingHandler = new Hono().get('/ping', (c) => {})
   })
 
   describe('one-shot mode', () => {
-    const PING = `import { defineHandler } from 'hono/factory'
+    const PING = `import { defineHandler } from 'hono/handler'
 
 export const getPingHandler = defineHandler({})
 `
@@ -227,7 +227,7 @@ components:
       const result = await runCli(['-o', 'api.ts', '--schema', 'valibot'])
 
       expect(result.stdout).toBe('🔥 takibi-hono: openapi.yaml (valibot) → api.ts ✅')
-      expect(fs.readFileSync('api.ts', 'utf8')).toBe(`import { defineHandler } from 'hono/factory'
+      expect(fs.readFileSync('api.ts', 'utf8')).toBe(`import { defineHandler } from 'hono/handler'
 import * as v from 'valibot'
 
 export const PetSchema = v.object({ name: v.string() })

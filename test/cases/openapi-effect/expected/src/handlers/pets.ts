@@ -39,8 +39,8 @@ export const petsHandler = new Hono()
                 Schema.decodeTo(
                   Schema.Finite,
                   SchemaTransformation.transform({
-                    decode: (input) => Number(input),
-                    encode: (output) => String(output),
+                    decode: (input) => globalThis.Number(input),
+                    encode: (output) => globalThis.String(output),
                   }),
                 ),
               )
@@ -92,18 +92,6 @@ export const petsHandler = new Hono()
     validator('json', Schema.toStandardSchemaV1(NewPetSchema)),
     (c) => {},
   )
-  .on(
-    'HEAD',
-    '/pets',
-    describeRoute({ operationId: 'pingPets', responses: { '200': { description: 'OK' } } }),
-    validator(
-      'header',
-      Schema.toStandardSchemaV1(
-        Schema.Struct({ 'x-request-id': Schema.optionalKey(Schema.String) }),
-      ),
-    ),
-    (c) => {},
-  )
   .get(
     '/pets/:petId',
     describeRoute({
@@ -128,8 +116,8 @@ export const petsHandler = new Hono()
               Schema.decodeTo(
                 Schema.Finite,
                 SchemaTransformation.transform({
-                  decode: (input) => Number(input),
-                  encode: (output) => String(output),
+                  decode: (input) => globalThis.Number(input),
+                  encode: (output) => globalThis.String(output),
                 }),
               ),
             )
@@ -151,8 +139,8 @@ export const petsHandler = new Hono()
               Schema.decodeTo(
                 Schema.Finite,
                 SchemaTransformation.transform({
-                  decode: (input) => Number(input),
-                  encode: (output) => String(output),
+                  decode: (input) => globalThis.Number(input),
+                  encode: (output) => globalThis.String(output),
                 }),
               ),
             )
@@ -177,8 +165,8 @@ export const petsHandler = new Hono()
               Schema.decodeTo(
                 Schema.Finite,
                 SchemaTransformation.transform({
-                  decode: (input) => Number(input),
-                  encode: (output) => String(output),
+                  decode: (input) => globalThis.Number(input),
+                  encode: (output) => globalThis.String(output),
                 }),
               ),
             )
