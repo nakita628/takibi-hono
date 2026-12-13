@@ -30,7 +30,7 @@ type HandlerContext = {
    */
   readonly handlers?: ReadonlyMap<string, string> | undefined
   /**
-   * `defineHandler: { layout: 'chain' }`: the handler of each route is written in the route,
+   * `defineHandler: { layout: 'split' }`: the handler of each route is written in the route,
    * `defineHandler({...})(handler)`, in place of the validator middleware.
    */
   readonly inline?: boolean | undefined
@@ -319,7 +319,7 @@ function makeInlineHandler(route: Route, context: InlineAppContext, adapter: Com
 export type InlineAppContext = Pick<HandlerContext, 'lib' | 'components'>
 
 /**
- * The app of `defineHandler: { layout: 'chain' }`, without imports (`makeAppDeclarations`): every route is
+ * The app of `defineHandler: { layout: 'split' }`, without imports (`makeAppDeclarations`): every route is
  * chained on the one Hono instance with its `defineHandler({...})(handler)` written in the
  * route.
  */

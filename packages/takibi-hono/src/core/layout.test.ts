@@ -95,8 +95,8 @@ describe('resolveLayout: defineHandler', () => {
       { single: false, inline: false, registered: true, app: 'src/server/index.ts' },
     ],
     [
-      'layout chain: handler files with each handler in its route, which the entry mounts',
-      { defineHandler: { layout: 'chain' } },
+      'layout split: handler files with each handler in its route, which the entry mounts',
+      { defineHandler: { layout: 'split' } },
       { single: false, inline: true, registered: false, app: 'src/server/index.ts' },
     ],
     [

@@ -16,7 +16,7 @@ The handlers. Each stub, `async (c, { query }) => {}`, takes the validated value
 
 `pnpm generate` keeps all of it: your handlers, the `.basePath('/api')` on `app`, the `.notFound(...)` at the end of the chain. Only the options of each `defineHandler` are written again from the document.
 
-The one-shot mode is `defineHandler: { layout: 'single' }` without a config file. For handler files, see [`define-handler-chain`](../define-handler-chain) (a Hono per file, each handler in its route) and [`define-handler-handlers`](../define-handler-handlers) (one Hono instance, the handlers exported from their files).
+The one-shot mode is `defineHandler: { layout: 'single' }` without a config file. For handler files, see [`define-handler-split`](../define-handler-split) (a Hono per file, each handler in its route) and [`define-handler-handlers`](../define-handler-handlers) (one Hono instance, the handlers exported from their files).
 
 ## Try it
 

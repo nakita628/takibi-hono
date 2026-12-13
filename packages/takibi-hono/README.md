@@ -66,7 +66,7 @@ export default defineConfig({
   //                           of its routes (`getPetsHandler = defineHandler({...})(handler)`),
   //                           and index.ts is the one Hono instance that registers them:
   //                           `app.get('/pets', getPetsHandler)`. `true` is the same.
-  //   { layout: 'chain' }   — each handler chained in its route: a handler file is a Hono
+  //   { layout: 'split' }   — each handler chained in its route: a handler file is a Hono
   //                           with its routes, and index.ts mounts them with `app.route()`.
   //   { layout: 'single' }  — the whole app in index.ts, with no handler file.
   // The app is always `index.ts` beside the handlers directory (`output`).
@@ -323,10 +323,13 @@ that it does not answer for them.
 | `defineHandler`        | Handler files (`output`)                   | `src/index.ts`                              |
 | ---------------------- | ------------------------------------------ | ------------------------------------------- |
 | `{}` or `true`         | The handlers of its routes, exported       | Registers every route on the one instance   |
-| `{ layout: 'chain' }`  | A Hono per file, each handler in its route | Mounts them with `app.route()`              |
+| `{ layout: 'split' }`  | A Hono per file, each handler in its route | Mounts them: `app.route('/', petsHandler)`  |
 | `{ layout: 'single' }` | None                                       | The whole app: routes, handlers, components |
 
-`{ layout: 'chain' }` writes each handler in its route: a handler file is a Hono with the
+`{ layout: 'split' }` splits the app into a Hono per handler file, which the entry mounts with
+`app.route('/', petsHandler)`. It is not the top-level [`split`](#split-a-client-per-group),
+which divides the type of the app for the client and goes with every layout. It writes each
+handler in its route: a handler file is a Hono with the
 routes of its first path segment, and the entry mounts the files.
 
 ```ts
@@ -392,7 +395,7 @@ export const petsClient = hcPetsWithType('/')
 Every route is still registered on the one `app`, which is what a runtime serves: what is
 divided is the type. `{}` and `{ layout: 'single' }` chain the routes of each group on `app`
 itself;
-`{ layout: 'chain' }`, and an app without `defineHandler`, mount each handler file as its group
+`{ layout: 'split' }`, and an app without `defineHandler`, mount each handler file as its group
 (`export const pets = app.route('/', petsHandler)`). `rpc` and the hooks call the client of the
 group an operation belongs to. The root (`/`) is the group `__root`, and a group never takes a
 name the entry binds itself (`/app` is `app2`).
@@ -430,7 +433,7 @@ The generated app follows Hono's
   handler (`defineHandler({...})(auth, async (c, { json }) => ...)`) stays there on
   regeneration.
 - **A larger application** — each first path segment is a file. With `defineHandler: {}` it
-  exports its handlers and the entry registers them on one instance; with `{ layout: 'chain' }`,
+  exports its handlers and the entry registers them on one instance; with `{ layout: 'split' }`,
   as without `defineHandler`, it has its own `new Hono()` and the app entry mounts it with
   `app.route()`.
 - **RPC** — the routes are chained as `api`, so its type holds every one of them, and the app

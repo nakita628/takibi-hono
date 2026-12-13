@@ -75,7 +75,7 @@ export type TakibiHonoConfig = ClientConfig & {
    * Hono's `defineHandler` in place of the validator middleware, the app entry `index.ts`
    * beside the handlers directory. `true`, or `layout: 'handlers'`: each handler file exports
    * the handlers of its routes, and the entry registers them on its one Hono instance.
-   * `layout: 'chain'`: each handler file is a Hono with its routes, each handler written in
+   * `layout: 'split'`: each handler file is a Hono with its routes, each handler written in
    * its route, and the entry mounts them. `layout: 'single'`: the whole app in the entry, each
    * handler in its route, which holds the components too unless `components` says where they
    * go. `output` is the one-shot mode of the CLI, not a key of the config: `single` in the
@@ -83,7 +83,7 @@ export type TakibiHonoConfig = ClientConfig & {
    */
   readonly defineHandler?:
     | true
-    | { readonly layout?: 'handlers' | 'chain' | 'single' | undefined }
+    | { readonly layout?: 'handlers' | 'split' | 'single' | undefined }
     | { readonly output: string }
     | undefined
   readonly format?: FormatConfig | undefined
@@ -119,7 +119,7 @@ export type Layout = {
   readonly single: boolean
   /**
    * Whether a handler file writes each handler in its route, `defineHandler({...})(handler)`,
-   * in place of the validator middleware (`defineHandler: { layout: 'chain' }`).
+   * in place of the validator middleware (`defineHandler: { layout: 'split' }`).
    */
   readonly inline: boolean
   /**
@@ -187,7 +187,7 @@ export function resolveLayout(config: TakibiHonoConfig): Layout {
   const chosen = typeof define === 'object' && 'layout' in define ? define.layout : undefined
   const named = typeof define === 'object' && 'output' in define ? define.output : undefined
   const single = named !== undefined || chosen === 'single'
-  const inline = chosen === 'chain'
+  const inline = chosen === 'split'
   const app = named === undefined ? path.join(path.dirname(handlersDir), 'index.ts') : toFile(named)
   const appDir = path.dirname(app)
   const layout = {

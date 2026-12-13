@@ -1155,11 +1155,11 @@ export const petsHandler = new Hono()
     })
   })
 
-  describe("defineHandler: { layout: 'chain' }", () => {
+  describe("defineHandler: { layout: 'split' }", () => {
     const config = {
       input: 'slugs.yaml',
       schema: 'zod',
-      defineHandler: { layout: 'chain' },
+      defineHandler: { layout: 'split' },
       basePath: '/api',
     } as const
 

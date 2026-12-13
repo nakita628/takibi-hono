@@ -112,11 +112,11 @@ describe('define-merge', () => {
   })
 })
 
-// Each handler written in its route. cases/define-chain (`defineHandler: { layout: 'chain' }`) has a Hono
+// Each handler written in its route. cases/define-layout-split (`defineHandler: { layout: 'split' }`) has a Hono
 // per handler file, mounted by src/index.ts; cases/define-single (`defineHandler: { layout: 'single' }`) is
 // the whole app in src/index.ts with the components, as the one-shot `-o` writes it.
 describe.each([
-  { name: 'define-chain', base: '/api' },
+  { name: 'define-layout-split', base: '/api' },
   { name: 'define-single', base: '' },
 ])('$name', ({ name, base }) => {
   it('serves the routes, validated by the defineHandler of each', async () => {
