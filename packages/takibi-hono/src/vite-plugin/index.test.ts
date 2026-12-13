@@ -103,6 +103,7 @@ describe('takibiHonoVite', () => {
     expect(addedPaths).toStrictEqual([
       path.join(cwd, 'openapi.yaml'),
       path.join(cwd, '**/*.yaml'),
+      path.join(cwd, '**/*.yml'),
       path.join(cwd, '**/*.json'),
       path.join(cwd, '**/*.tsp'),
       path.join(cwd, 'takibi-hono.config.ts'),
@@ -112,6 +113,20 @@ describe('takibiHonoVite', () => {
       ['🔥 takibi-hono'],
       ['✅ takibi-hono: generated successfully'],
     ])
+  })
+
+  it('watches no file for a document behind a URL', async () => {
+    vi.spyOn(console, 'log').mockImplementation(() => undefined)
+    const plugin = takibiHonoVite()
+    const input = 'https://example.com/api/v1-json'
+    const { server, addedPaths, sentMessages } = createMockServer({ input, schema: 'zod' })
+    plugin.configureServer(server)
+
+    await vi.waitFor(() => {
+      expect(sentMessages).toStrictEqual([{ type: 'full-reload' }])
+    })
+    expect(addedPaths).toStrictEqual([path.join(process.cwd(), 'takibi-hono.config.ts')])
+    expect(vi.mocked(hono).mock.calls).toStrictEqual([[{ input, schema: 'zod' }]])
   })
 
   it.each([

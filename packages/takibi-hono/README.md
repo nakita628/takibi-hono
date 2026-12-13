@@ -43,7 +43,7 @@ export default defineConfig({
 import { defineConfig } from 'takibi-hono/config'
 
 export default defineConfig({
-  // OpenAPI spec file (.yaml, .json, or .tsp)
+  // OpenAPI spec file (.yaml, .yml, .json, or .tsp), or the http(s) URL of an OpenAPI document
   input: 'openapi.yaml',
 
   // Handler stub output directory (any directory you like; default 'src/handlers'). A

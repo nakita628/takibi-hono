@@ -31,7 +31,7 @@ function toAbsolutePath(relativePath: string) {
 function isInputFile(filePath: string, inputDirectory: string) {
   return (
     filePath.startsWith(inputDirectory) &&
-    (filePath.endsWith('.yaml') || filePath.endsWith('.json') || filePath.endsWith('.tsp'))
+    ['.yaml', '.yml', '.json', '.tsp'].some((extension) => filePath.endsWith(extension))
   )
 }
 
@@ -210,6 +210,7 @@ function addInputGlobsToWatcher(server: ViteDevServer, absoluteInputPath: string
   server.watcher.add([
     absoluteInputPath,
     path.join(inputDirectory, '**/*.yaml'),
+    path.join(inputDirectory, '**/*.yml'),
     path.join(inputDirectory, '**/*.json'),
     path.join(inputDirectory, '**/*.tsp'),
   ])
@@ -255,10 +256,10 @@ export function takibiHonoVite(): any {
         for (const stale of cleaned) yield* Console.log(`🧹 cleanup: ${stale}`)
       }
       pluginState.current = next.success
-      pluginState.inputDirectory = addInputGlobsToWatcher(
-        server,
-        toAbsolutePath(next.success.input),
-      )
+      // A document behind a URL has no file to watch: it is read again when the config changes.
+      pluginState.inputDirectory = /^https?:\/\//u.test(next.success.input)
+        ? null
+        : addInputGlobsToWatcher(server, toAbsolutePath(next.success.input))
       return true
     })
 

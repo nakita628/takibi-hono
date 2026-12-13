@@ -19,8 +19,10 @@ const CONVENTIONAL_INPUTS = ['openapi.yaml', 'openapi.json', 'main.tsp'] as cons
 
 const InputSchema = Schema.String.pipe(
   Schema.refine(
-    Schema.is(Schema.TemplateLiteral([Schema.String, Schema.Literals(['.yaml', '.json', '.tsp'])])),
-    { message: 'an OpenAPI (.yaml, .json) or TypeSpec (.tsp) document' },
+    Schema.is(
+      Schema.TemplateLiteral([Schema.String, Schema.Literals(['.yaml', '.yml', '.json', '.tsp'])]),
+    ),
+    { message: 'an OpenAPI (.yaml, .yml, .json) or TypeSpec (.tsp) document' },
   ),
 )
 
@@ -35,9 +37,9 @@ const commandLine = {
   input: Argument.File('input', { mustExist: true }).pipe(
     Argument.withSchema(InputSchema),
     Argument.withDescription(
-      `OpenAPI (.yaml, .json) or TypeSpec (.tsp) document the one-shot mode generates from (default: the one of ${CONVENTIONAL_INPUTS.join(', ')} in the current directory)`,
+      `OpenAPI (.yaml, .yml, .json) or TypeSpec (.tsp) document the one-shot mode generates from (default: the one of ${CONVENTIONAL_INPUTS.join(', ')} in the current directory)`,
     ),
-    Argument.withMetavar('input.{yaml,json,tsp}'),
+    Argument.withMetavar('input.{yaml,yml,json,tsp}'),
     Argument.optional,
   ),
   output: Flag.String('output').pipe(

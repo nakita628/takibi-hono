@@ -23,7 +23,15 @@ describe('parseConfig', () => {
     expect(await parse(base)).toStrictEqual(base)
   })
 
-  it.each(['openapi.yaml', 'openapi.json', 'main.tsp'])('accepts %s as input', async (input) => {
+  it.each([
+    'openapi.yaml',
+    'openapi.yml',
+    'openapi.json',
+    'main.tsp',
+    'https://example.com/shop.yml',
+    'https://example.com/api/v1-json',
+    'http://localhost:3000/doc',
+  ])('accepts %s as input', async (input) => {
     expect(await parse({ ...base, input })).toStrictEqual({ ...base, input })
   })
 
@@ -187,9 +195,14 @@ describe('parseConfig', () => {
     ['a missing input', { schema: 'zod' }, 'input: Missing key'],
     ['a missing schema', { input: 'a.yaml' }, 'schema: Missing key'],
     [
-      'an input that is not .yaml/.json/.tsp',
+      'an input that is not .yaml/.yml/.json/.tsp',
       { ...base, input: 'a.txt' },
-      'input: must be .yaml | .json | .tsp',
+      'input: must be .yaml | .yml | .json | .tsp, or an http(s) URL',
+    ],
+    [
+      'an input with no extension that is no URL',
+      { ...base, input: 'api/v1-json' },
+      'input: must be .yaml | .yml | .json | .tsp, or an http(s) URL',
     ],
     [
       'an unknown schema library',
