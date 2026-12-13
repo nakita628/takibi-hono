@@ -28,6 +28,7 @@ messages, workflow comments. Test data may be in any language.
 ```text
 packages/takibi-hono/          the published package (the only npm artifact)
   src/                         implementation; see Architecture for the layering
+  lint/custom.js               the oxlint JS plugin for conventions a glob cannot express
   vite.config.ts               pack (build), test and lint; the lint section is the standard
 fixtures/vite-plugin/          a real Hono app driving the Vite plugin; its src/ is takibi-hono output
 test/                          the end-to-end suite over the packaged CLI: cases/<name> (a config and
@@ -159,16 +160,22 @@ the `lint` section of `packages/takibi-hono/vite.config.ts`, each with a message
 directory may import:
 
 ```text
-leaves       config  file  format  openapi  syntax    (no project-internal imports)
-merge     -> syntax
-helper    -> helper, syntax
-generator -> helper
+leaves       config  file  format  openapi  syntax  utils   (no project-internal imports)
+merge     -> syntax, utils
+helper    -> helper, syntax, utils
+generator -> helper, utils
 emit      -> format, file
-core      -> helper, generator, emit, file, format, merge, openapi
+core      -> helper, generator, emit, file, format, merge, openapi, utils
 cli       -> config, core
-vite-plugin -> config, core, file
+vite-plugin -> config, core, file, utils
 testing   -> file                                     (test-only; nothing in dist imports it)
 ```
+
+`utils` is stricter than a leaf. Its functions stand alone: the module imports nothing (no
+package, no constant), declares nothing at its top level but exported functions, and no function
+of it reads another. A function that needs a constant or another function is a helper: it goes to
+`helper/`. `custom/utils-self-contained` (`packages/takibi-hono/lint/custom.js`, an oxlint JS
+plugin) reports each of the three.
 
 Wanting to reach an upper layer means the design is wrong — pass the value in, or move the shared
 code down. `core` cannot import `config`, which is why `core/layout.ts` declares its own
@@ -186,6 +193,7 @@ first and to the code second.
 | `emit/`        | format → mkdir → write (`emit`, `emitFiles`)                                                                                                                                                                                                                                                                    | build code                                               |
 | `syntax/`      | oxc-parser wrapped for reading TypeScript: `parseSource` / `parseModule`, `textOf`, `walk`, `descendantsWhere`                                                                                                                                                                                                  | generate or rewrite code                                 |
 | `merge/`       | pure merges of regenerated code into the existing handler and app files, over `syntax`; an existing file that does not parse is kept as it is                                                                                                                                                                   | know about OpenAPI or the filesystem                     |
+| `utils/`       | functions that stand alone, one job each: names (`toKebabCase`, `toHandlerVarName`, `toOperationVarName`, `freeName`), specifiers (`toSpecifier`, `makeBarrel`), `applyRangeOps`, `debounce`                                                                                                                    | import anything, hold a constant, or call one another    |
 | `helper/`      | `library.ts` (the per-lib table: Standard Schema bridge, ref registration, import candidates, `makeInlineAdapter`), `identifiers.ts`, `imports.ts`, `operations.ts` (paths / webhooks → routes)                                                                                                                 | file I/O                                                 |
 | `generator/`   | pure code builders: `schemas.ts` (oas-truth's `makeSchemaDeclarations`, plus the arktype prologue), `components.ts` (oas-truth's `make*Declarations`), `handler.ts` (route chains and the app), `client.ts` (the typed Hono client)                                                                             | touch the filesystem, run an Effect                      |
 | `core/`        | orchestration: `index.ts` (`hono()`), `layout.ts` (config → paths and import specifiers: relative inside a package, `pathAlias` inside the app directory, a target's `package` from another package), `packages.ts` (the nearest `package.json` above each output), `components.ts`, `handlers.ts`, `client.ts` | assemble code strings (`make*Code` lives in `generator`) |

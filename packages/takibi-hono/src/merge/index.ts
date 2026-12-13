@@ -9,6 +9,7 @@ import type {
 } from 'oxc-parser'
 
 import { descendantsWhere, parseSource, textOf } from '../syntax/index.js'
+import { applyRangeOps } from '../utils/index.js'
 
 /**
  * A parsed file. The tree is read for positions and names only; every piece of text that
@@ -156,16 +157,6 @@ function variableStatements(source: Source): readonly VariableStatement[] {
       },
     ]
   })
-}
-
-/** Applied right-to-left so earlier indices are not invalidated. */
-function applyRangeOps(
-  code: string,
-  ops: readonly (readonly [start: number, end: number, text: string])[],
-) {
-  return [...ops]
-    .toSorted(([a], [b]) => b - a)
-    .reduce((acc, [start, end, text]) => acc.slice(0, start) + text + acc.slice(end), code)
 }
 
 /** `.on('METHOD', '/path'` or `.get('/path'`: the start of a route call, as the generator writes it. */

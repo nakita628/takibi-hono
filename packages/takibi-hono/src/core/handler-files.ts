@@ -7,6 +7,7 @@ import { readdir, readFile } from '../file/index.js'
 import type { Route } from '../helper/operations.js'
 import { collectRoutes, collectWebhookRoutes } from '../helper/operations.js'
 import { handlerRouteKeys, isCarriedWhole, mergeRouteBodies } from '../merge/index.js'
+import { freeFileName, looseName } from '../utils/index.js'
 import type { Layout, TakibiHonoConfig } from './layout.js'
 
 /** The groups of the handlers directory and the file each is written to. */
@@ -17,14 +18,6 @@ export type HandlerFiles = {
   readonly fileOf: ReadonlyMap<string, string>
   /** The handler files already in the directory, without `.ts`, sorted, with their code. */
   readonly existing: ReadonlyMap<string, string>
-}
-
-/**
- * A handler file name with its case, `-` and `_` ignored: `real-time-events` as
- * `realtimeevents`. The root keeps its own name, so that it never takes `root.ts`.
- */
-function looseName(name: string) {
-  return name === '__root' ? name : name.replaceAll(/[-_]/gu, '').toLowerCase()
 }
 
 /**
@@ -60,11 +53,6 @@ function matchHandlerFiles(
     return files.set(name, reserved.includes(name) ? freeFileName(`__${name}`, used) : name)
   }, new Map<string, string>())
   return new Map(names.map((name) => [name, matched.get(name) ?? name]))
-}
-
-/** `name`, behind as many more `_` as it takes to be none of `used`. */
-function freeFileName(name: string, used: ReadonlySet<string>): string {
-  return used.has(name) ? freeFileName(`_${name}`, used) : name
 }
 
 /**

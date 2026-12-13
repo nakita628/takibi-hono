@@ -7,6 +7,7 @@ import type { Config } from '../config/index.js'
 import { ConfigError, DEFAULT_CONFIG_FILE, parseConfig } from '../config/index.js'
 import { hono } from '../core/index.js'
 import { fileSystemLayer } from '../file/index.js'
+import { debounce } from '../utils/index.js'
 
 type ViteDevServer = {
   watcher: {
@@ -32,14 +33,6 @@ function isInputFile(filePath: string, inputDirectory: string) {
     filePath.startsWith(inputDirectory) &&
     (filePath.endsWith('.yaml') || filePath.endsWith('.json') || filePath.endsWith('.tsp'))
   )
-}
-
-function debounce(delayMs: number, callback: () => void) {
-  const pending: { timer: ReturnType<typeof setTimeout> | undefined } = { timer: undefined }
-  return () => {
-    clearTimeout(pending.timer)
-    pending.timer = setTimeout(callback, delayMs)
-  }
 }
 
 function toConfigError(error: unknown) {

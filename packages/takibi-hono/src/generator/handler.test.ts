@@ -8,7 +8,6 @@ import {
   nameGroups,
   nameHandlers,
   nameOperations,
-  toOperationVarName,
 } from './handler.js'
 
 const components = {
@@ -731,18 +730,6 @@ export default app`,
         { basePath: undefined },
       ),
     ).toThrow('defineHandler takes Standard Schema validators, which typebox has none of')
-  })
-})
-
-describe('toOperationVarName', () => {
-  it.each([
-    ['post', '/posts', 'postPostsHandler'],
-    ['get', '/users/:id', 'getUsersIdHandler'],
-    ['get', '/', 'getHandler'],
-    ['get', '/pets/', 'getPetsIndexHandler'],
-    ['delete', '/2024-01/reports', 'delete202401ReportsHandler'],
-  ])('%s %s → %s', (method, path, expected) => {
-    expect(toOperationVarName(method, path)).toBe(expected)
   })
 })
 

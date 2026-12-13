@@ -7,12 +7,12 @@ import {
   valueToCode,
 } from 'oas-truth'
 
-import { freeName } from '../helper/identifiers.js'
 import type { ImportEntry } from '../helper/imports.js'
 import { withImports } from '../helper/imports.js'
 import { getLibrary, makeInlineAdapter, makeLibraryImports } from '../helper/library.js'
 import type { Route } from '../helper/operations.js'
 import { resolveRef } from '../helper/operations.js'
+import { freeName, toHandlerVarName, toOperationVarName } from '../utils/index.js'
 
 type HandlerContext = {
   readonly lib: SchemaLib
@@ -351,23 +351,6 @@ function makeAppDeclarations(basePath: string | undefined, calls: readonly strin
   return `export const app=${makeHono(basePath)}\n\nexport const api=app${calls.join('')}\n\nexport type AppType=typeof api\n\nexport default app`
 }
 
-/**
- * The handler of one operation, as hono-takibi names a route: the method, then the path in
- * PascalCase. `('post', '/users/:id')` → `postUsersIdHandler`, `('get', '/')` → `getHandler`,
- * and a trailing slash adds `Index`.
- */
-export function toOperationVarName(method: string, path: string) {
-  const index = path !== '/' && path.endsWith('/') ? 'Index' : ''
-  const words = path
-    .replaceAll(/[^A-Za-z0-9]+/gu, ' ')
-    .trim()
-    .split(' ')
-    .filter(Boolean)
-    .map((word) => word.charAt(0).toUpperCase() + word.slice(1))
-    .join('')
-  return `${method}${words}${index}Handler`
-}
-
 /** What a route is known by across the generators: its method and path. */
 export function routeKey(route: Route) {
   return `${route.method} ${route.path}`
@@ -404,25 +387,6 @@ export function makeRegisteredAppCode(
   const imported =
     handlers.length > 0 ? `import{${handlers.join(',')}}from'${options.handlersImport}'\n` : ''
   return `import{Hono}from'hono'\n${imported}\n${makeAppDeclarations(options.basePath, calls)}`
-}
-
-/**
- * `users` → `usersHandler`, `real-time-events` → `realTimeEventsHandler`, `__root` →
- * `rootHandler`: what is no letter or digit is a word break, and a word keeps its case (a file
- * renamed by hand to `realTimeEvents.ts` exports `realTimeEventsHandler`), but for a leading
- * capital or acronym, which is lowercased (`APIKeys` → `apiKeysHandler`, `URLs` → `urlsHandler`).
- */
-function toHandlerVarName(fileName: string) {
-  const [first = '', ...rest] = (fileName === '__root' ? 'root' : fileName)
-    .replaceAll(/[^A-Za-z0-9]+/gu, ' ')
-    .trim()
-    .split(' ')
-  const head = first.replace(/^[A-Z]+(?=s?(?:[^A-Za-z]|$))|^[A-Z]+(?=[A-Z][a-z])|^[A-Z]/u, (caps) =>
-    caps.toLowerCase(),
-  )
-  const base = `${head}${rest.map((w) => w.charAt(0).toUpperCase() + w.slice(1)).join('')}`
-  // A path segment can start with a digit (`/2010-04-01`).
-  return `${/^[0-9]/u.test(base) ? '_' : ''}${base}Handler`
 }
 
 /**

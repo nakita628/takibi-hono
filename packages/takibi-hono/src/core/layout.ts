@@ -7,6 +7,7 @@ import type { FormatConfig } from 'oxfmt'
 import type { BaseUrl, Credentials } from '../generator/client.js'
 import type { ComponentKind } from '../generator/components.js'
 import { COMPONENT_KINDS } from '../generator/components.js'
+import { toSpecifier } from '../utils/index.js'
 
 /** One `.ts` file (`parseConfig` normalizes a directory to `<dir>/index.ts`). */
 type CallerOptions = { readonly output: string }
@@ -227,14 +228,6 @@ export function resolveLayout(config: TakibiHonoConfig): Layout {
       ),
     },
   }
-}
-
-/** A path as a module specifier: POSIX separators, no `.ts`, no trailing `index`. */
-function toSpecifier(file: string) {
-  return file
-    .replaceAll('\\', '/')
-    .replace(/\.ts$/u, '')
-    .replace(/(?:^|\/)index$/u, '')
 }
 
 /**

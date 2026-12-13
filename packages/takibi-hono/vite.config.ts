@@ -36,6 +36,8 @@ export default defineConfig({
     // Setting `plugins` replaces oxlint's default list — restate the defaults, then add
     // import / promise / node / jsdoc.
     plugins: ['typescript', 'unicorn', 'oxc', 'import', 'promise', 'node', 'jsdoc'],
+    // The repository conventions a glob cannot express; see lint/custom.js.
+    jsPlugins: ['./lint/custom.js'],
     options: {
       typeAware: true,
       typeCheck: true,
@@ -55,6 +57,13 @@ export default defineConfig({
     // never as `'off'` here. Rules in correctness / suspicious / perf are already errors via
     // `categories`; this list adds pedantic / style / restriction / nursery rules.
     rules: {
+      // Purpose: keep `src/utils` to functions that stand alone, each with one job and nothing
+      //          to bring along. What needs a constant or another function is a helper.
+      // NG:      import { HTTP_METHODS } from '../constants/index.js'
+      // NG:      const WORD_BREAK = /[^A-Za-z0-9]+/gu
+      // NG:      export function toHandlerName(path: string) { return `${toKebabCase(path)}Handler` }
+      // OK:      export function toKebabCase(segment: string) { return segment.replaceAll(...) }
+      'custom/utils-self-contained': 'error',
       'jsdoc/empty-tags': 'error',
       'jsdoc/check-tag-names': 'error',
       eqeqeq: 'error',
@@ -307,7 +316,14 @@ export default defineConfig({
     // Regexes match relative specifiers only, so packages never collide with a directory name.
     overrides: [
       {
-        files: ['src/format/**', 'src/file/**', 'src/config/**', 'src/openapi/**', 'src/syntax/**'],
+        files: [
+          'src/format/**',
+          'src/file/**',
+          'src/config/**',
+          'src/openapi/**',
+          'src/syntax/**',
+          'src/utils/**',
+        ],
         rules: {
           'no-restricted-imports': [
             'error',
@@ -329,7 +345,7 @@ export default defineConfig({
                 {
                   regex:
                     '^(\\.\\./)+(cli|config|core|generator|helper|merge|openapi|vite-plugin)(/.*)?$',
-                  message: 'emit may only import format, file',
+                  message: 'emit may only import format, file, utils',
                 },
               ],
             },
@@ -346,7 +362,7 @@ export default defineConfig({
                 {
                   regex:
                     '^(\\.\\./)+(cli|config|core|emit|file|format|generator|helper|openapi|vite-plugin)(/.*)?$',
-                  message: 'merge may only import syntax',
+                  message: 'merge may only import syntax, utils',
                 },
               ],
             },
@@ -363,7 +379,7 @@ export default defineConfig({
                 {
                   regex:
                     '^(\\.\\./)+(cli|config|core|emit|file|format|generator|merge|openapi|vite-plugin)(/.*)?$',
-                  message: 'helper may only import helper, syntax',
+                  message: 'helper may only import helper, syntax, utils',
                 },
               ],
             },
@@ -380,7 +396,7 @@ export default defineConfig({
                 {
                   regex:
                     '^(\\.\\./)+(cli|config|core|emit|file|format|merge|openapi|vite-plugin)(/.*)?$',
-                  message: 'generator may only import helper',
+                  message: 'generator may only import helper, utils',
                 },
               ],
             },
@@ -397,7 +413,7 @@ export default defineConfig({
                 {
                   regex: '^(\\.\\./)+(cli|config|vite-plugin)(/.*)?$',
                   message:
-                    'core may only import helper, generator, emit, file, format, merge, openapi',
+                    'core may only import helper, generator, emit, file, format, merge, openapi, utils',
                 },
               ],
             },
@@ -414,7 +430,7 @@ export default defineConfig({
                 {
                   regex:
                     '^(\\.\\./)+(emit|file|format|generator|helper|merge|openapi|syntax)(/.*)?$',
-                  message: 'cli may only import config, core',
+                  message: 'cli may only import config, core, utils',
                 },
               ],
             },
@@ -431,11 +447,23 @@ export default defineConfig({
                 {
                   regex:
                     '^(\\.\\./)+(cli|emit|format|generator|helper|merge|openapi|syntax)(/.*)?$',
-                  message: 'vite-plugin may only import config, core, file',
+                  message: 'vite-plugin may only import config, core, file, utils',
                 },
               ],
             },
           ],
+        },
+      },
+      {
+        // The lint plugin is plain JavaScript over the AST oxlint hands it, which has no types
+        // here: the rules that police `any` have nothing to read.
+        files: ['lint/**'],
+        rules: {
+          'typescript/no-unsafe-argument': 'off',
+          'typescript/no-unsafe-assignment': 'off',
+          'typescript/no-unsafe-member-access': 'off',
+          'typescript/no-unsafe-call': 'off',
+          'typescript/no-unsafe-return': 'off',
         },
       },
       {

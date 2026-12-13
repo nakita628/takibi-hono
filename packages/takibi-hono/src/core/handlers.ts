@@ -14,7 +14,7 @@ import {
   nameOperations,
   nameHandlers,
 } from '../generator/handler.js'
-import { makeBarrel, withImports } from '../helper/imports.js'
+import { withImports } from '../helper/imports.js'
 import { makeLibraryImports } from '../helper/library.js'
 import type { Route } from '../helper/operations.js'
 import { collectRoutes, collectWebhookRoutes } from '../helper/operations.js'
@@ -24,6 +24,7 @@ import {
   mergeHandlersFile,
   mergeInlineAppFile,
 } from '../merge/index.js'
+import { makeBarrel } from '../utils/index.js'
 import { makeAggregateCode } from './components.js'
 import type { HandlerFiles } from './handler-files.js'
 import { carryMovedRoutes, parameterFiles } from './handler-files.js'

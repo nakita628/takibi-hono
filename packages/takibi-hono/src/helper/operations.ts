@@ -1,6 +1,8 @@
 import type { OpenAPI, Operation, Parameter, PathItem, Reference } from 'oas-truth'
 import { schemaRefToName } from 'oas-truth'
 
+import { startsAtParameter, toKebabCase } from '../utils/index.js'
+
 /**
  * The methods a route is written for. `head` is not one of them: Hono answers a HEAD request
  * with the GET route of its path, the body left out, before any route is matched, so a handler
@@ -41,22 +43,6 @@ function makeRoutes(path: string, rawPathItem: PathItem, openapi: OpenAPI): read
 }
 
 /**
- * A path segment in kebab case: every run of what is no letter or digit is a word break, and so
- * is a change of case, an acronym being one word. `realTimeEvents` as `real-time-events`,
- * `userAPIKeys` as `user-api-keys`, `user_profiles` as `user-profiles`. As hono-takibi names its
- * handler files.
- */
-function toKebabCase(segment: string) {
-  return segment
-    .replaceAll(/\{([^}]+)\}/gu, '$1')
-    .replaceAll(/[^0-9A-Za-z]+/gu, '-')
-    .replaceAll(/([a-z0-9])([A-Z])/gu, '$1-$2')
-    .replaceAll(/([A-Z])([A-Z][a-z])/gu, '$1-$2')
-    .replaceAll(/^-+|-+$/gu, '')
-    .toLowerCase()
-}
-
-/**
  * `/users/{id}` → group `users`; `/` → `__root`. One group per handler file. The first segment
  * is written in kebab case (`/realTimeEvents` → `real-time-events`); a segment with no ASCII letter or digit, which
  * kebab case would leave empty, is lowercased rather than taken for the root.
@@ -66,11 +52,6 @@ export function makeHandlerFileName(path: string) {
   if (segment === undefined) return '__root'
   const kebab = toKebabCase(segment)
   return kebab === '' ? segment.toLowerCase() : kebab
-}
-
-/** Whether the first segment of `path` holds a path parameter (`/{slug}`, `/{org_id}/items`). */
-function startsAtParameter(path: string) {
-  return path.split('/').find(Boolean)?.includes('{') === true
 }
 
 /**

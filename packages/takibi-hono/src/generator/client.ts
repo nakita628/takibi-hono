@@ -1,4 +1,4 @@
-import { freeName } from '../helper/identifiers.js'
+import { capitalizeFirst, freeName } from '../utils/index.js'
 
 /**
  * What the typed client is created with, `hc(baseUrl)`: `/` for the same origin, an
@@ -65,14 +65,6 @@ function makeBaseUrl(baseUrl: BaseUrl) {
     url: 'baseUrl',
     names: ['baseUrl'],
   }
-}
-
-// `books` to `Books`, and `__root` to `__Root`: the letter is what is capitalized.
-function capitalizeFirst(name: string) {
-  return name.replace(
-    /^([_$]*)(.)/u,
-    (_, lead: string, first: string) => `${lead}${first.toUpperCase()}`,
-  )
 }
 
 /**
