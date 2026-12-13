@@ -76,9 +76,8 @@ function makeBaseUrl(baseUrl: BaseUrl) {
  */
 export function makeClientCode(options: ClientCodeOptions) {
   const { imports, declarations, url, names } = makeBaseUrl(options.baseUrl)
-  // The whole app is typed by the `AppType` its entry exports; a group by its own export.
-  const apps = options.groups ?? ['AppType']
-  const typeOf = (name: string) => (options.groups === undefined ? name : `typeof ${name}`)
+  // The whole app is typed by the `api` its entry exports; a group by its own export.
+  const apps = options.groups ?? ['api']
   const clients = apps.map((app) =>
     options.groups === undefined
       ? { app, client: 'client', type: 'Client', factory: 'hcWithType' }
@@ -90,7 +89,7 @@ export function makeClientCode(options: ClientCodeOptions) {
         },
   )
   // An app is imported under its own name, unless the file binds that name itself: an
-  // environment object exported as `AppType`, or a group `hc`. It is then imported as `<app>App`.
+  // environment object exported as `api`, or a group `hc`. It is then imported as `<app>App`.
   const own = ['hc', ...names, ...clients.flatMap((c) => [c.client, c.type, c.factory])]
   const imported = (app: string) =>
     own.includes(app) ? freeName(`${app}App`, [...own, ...apps]) : app
@@ -108,8 +107,8 @@ export function makeClientCode(options: ClientCodeOptions) {
     ].join('\n'),
     ...declarations,
     ...clients.flatMap(({ app, client, type, factory }) => [
-      `type ${type}=ReturnType<typeof hc<${typeOf(imported(app))}>>`,
-      `const ${factory}=(...args:Parameters<typeof hc>):${type}=>hc<${typeOf(imported(app))}>(...args)`,
+      `type ${type}=ReturnType<typeof hc<typeof ${imported(app)}>>`,
+      `const ${factory}=(...args:Parameters<typeof hc>):${type}=>hc<typeof ${imported(app)}>(...args)`,
       `export const ${client}=${factory}(${url}${init})${access}`,
     ]),
   ].join('\n\n')

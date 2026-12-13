@@ -128,6 +128,4 @@ export const api = app
     defineHandler({ response: z.array(z.string()) })(async (c) => {}),
   )
 
-export type AppType = typeof api
-
 export default app

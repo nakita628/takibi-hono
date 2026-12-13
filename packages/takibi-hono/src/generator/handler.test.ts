@@ -488,8 +488,6 @@ const app=new Hono().basePath("/api")
 
 export const api=app.route('/',rootHandler).route('/',petsHandler).route('/',usersHandler)
 
-export type AppType=typeof api
-
 export default app`)
   })
 
@@ -506,8 +504,6 @@ import{rootHandler,orgIdHandler,slugHandler,usersHandler}from'./handlers'
 const app=new Hono()
 
 export const api=app.route('/',rootHandler).route('/',usersHandler).route('/',orgIdHandler).route('/',slugHandler)
-
-export type AppType=typeof api
 
 export default app`)
     expect(
@@ -562,8 +558,6 @@ import{userProfilesHandler,userProfilesHandler2}from'./handlers'
 const app=new Hono()
 
 export const api=app.route('/',userProfilesHandler).route('/',userProfilesHandler2)
-
-export type AppType=typeof api
 
 export default app`)
   })
@@ -635,8 +629,6 @@ describe('makeInlineAppCode', () => {
 
 export const api=app.get('/pets/:id',defineHandler({param:z.object({id:z.preprocess((val)=>typeof val==='string'&&/^-?(?:0|[1-9]\\d*)$/.test(val)?globalThis.Number(val):val,z.number().int())}),query:z.object({limit:z.preprocess((val)=>typeof val==='string'&&/^-?(?:0|[1-9]\\d*)$/.test(val)?globalThis.Number(val):val,z.number().int()).exactOptional()}),response:PetSchema})(async(c,{param,query})=>{})).post('/pets',defineHandler({json:PetSchema})(async(c,{json})=>{})).on('TRACE','/pets',defineHandler(async(c)=>{}))
 
-export type AppType=typeof api
-
 export default app`)
   })
 
@@ -645,8 +637,6 @@ export default app`)
       .toBe(`export const app=new Hono().basePath("/api")
 
 export const api=app.on('TRACE','/pets',defineHandler(async(c)=>{}))
-
-export type AppType=typeof api
 
 export default app`)
   })
@@ -691,8 +681,6 @@ export default app`)
 
 export const api=app.post('/pets',defineHandler({response:z.union([PetSchema,z.object({})])})(async(c)=>{}))
 
-export type AppType=typeof api
-
 export default app`)
   })
 
@@ -703,8 +691,6 @@ export default app`)
 
 export const api=app.put('/items/:id',defineHandler({param:{'~standard':type({id:"string"})['~standard']},query:{'~standard':type({"q?":type("string").pipe((data, ctx) => { const value = /^-?(?:0|[1-9]\\d*)$/.test(data) ? globalThis.Number(data) : globalThis.Number.NaN; return globalThis.Number.isSafeInteger(value) ? value : ctx.error("an integer") })})['~standard']},form:{'~standard':type({"file?":"string"})['~standard']},json:{'~standard':ItemSchema['~standard']}})(async(c,{param,query,form,json})=>{}))
 
-export type AppType=typeof api
-
 export default app`,
     ],
     [
@@ -712,8 +698,6 @@ export default app`,
       `export const app=new Hono()
 
 export const api=app.put('/items/:id',defineHandler({param:Schema.toStandardSchemaV1(Schema.Struct({id:Schema.String})),query:Schema.toStandardSchemaV1(Schema.Struct({q:Schema.optionalKey(Schema.String.check(Schema.isPattern(/^-?(?:0|[1-9]\\d*)$/)).pipe(Schema.decodeTo(Schema.Finite,SchemaTransformation.transform({decode:(input)=>globalThis.Number(input),encode:(output)=>globalThis.String(output)}))).check(Schema.isInt()))})),form:Schema.toStandardSchemaV1(Schema.Struct({file:Schema.optionalKey(Schema.String)})),json:Schema.toStandardSchemaV1(ItemSchema)})(async(c,{param,query,form,json})=>{}))
-
-export type AppType=typeof api
 
 export default app`,
     ],
@@ -802,8 +786,6 @@ export const app=new Hono().basePath("/api")
 
 export const api=app.route('/',petsHandler)
 
-export type AppType=typeof api
-
 export default app`)
   })
 })
@@ -821,8 +803,6 @@ import{getPetsIdHandler,postPetsHandler,tracePetsHandler}from'./handlers'
 export const app=new Hono().basePath("/api")
 
 export const api=app.get('/pets/:id',getPetsIdHandler).post('/pets',postPetsHandler).on('TRACE','/pets',tracePetsHandler)
-
-export type AppType=typeof api
 
 export default app`)
   })
@@ -858,8 +838,6 @@ export default app`)
 export const app=new Hono()
 
 export const api=app
-
-export type AppType=typeof api
 
 export default app`)
   })

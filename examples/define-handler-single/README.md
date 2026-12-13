@@ -8,7 +8,7 @@ An API in one file, as takibi-hono's one-shot mode writes it: `takibi-hono opena
 
 - The `components.schemas`, as zod schemas with their types (`UserSchema`, `User`).
 - The app: `export const app = new Hono()`, then `export const api = app.get(...)` with every operation a route, its [`defineHandler`](https://hono.dev/docs/helpers/factory#definehandler) written in place: `.get('/users/:userId', defineHandler({ param, response })(handler))`. The options validate the request targets the operation declares (`param`, `query`, `json`) and, under `response`, the JSON of its success response.
-- `export type AppType = typeof api` and the default export.
+- The default export, `app`, which a runtime serves.
 
 ## What you write
 

@@ -182,8 +182,6 @@ export const api = app.get(
   defineHandler(async (c) => {}),
 )
 
-export type AppType = typeof api
-
 export default app
 `
 
@@ -252,8 +250,6 @@ export const api = app.post(
   defineHandler({ json: PetSchema })(async (c, { json }) => {}),
 )
 
-export type AppType = typeof api
-
 export default app
 `)
     })
@@ -276,8 +272,6 @@ export const api = app.get(
   defineHandler(() => ({ uptime: Date.now() - startedAt })),
 )
 
-export type AppType = typeof api
-
 export default app
 `,
       })
@@ -299,8 +293,6 @@ export const api = app.get(
   '/ping',
   defineHandler(() => ({ uptime: Date.now() - startedAt })),
 )
-
-export type AppType = typeof api
 
 export default app
 `)

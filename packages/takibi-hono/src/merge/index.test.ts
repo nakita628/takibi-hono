@@ -1014,19 +1014,13 @@ describe('mergeAppFile', () => {
   const appType = 'export type AppType = typeof api'
   const group = "export const pets = app.route('/', petsHandler)"
 
-  it('gives an entry written before AppType the type of the app, below api', () => {
-    expect(mergeAppFile(entry([api]), entry([api, '', appType]))).toBe(entry([api, '', appType]))
+  it('takes away the AppType an entry written before has: the client is typed by api', () => {
+    expect(mergeAppFile(entry([api, '', appType]), entry([api]))).toBe(entry([api]))
   })
 
-  it('writes AppType once when the entry already has it', () => {
-    expect(mergeAppFile(entry([api, '', appType]), entry([api, '', appType]))).toBe(
-      entry([api, '', appType]),
-    )
-  })
-
-  it('swaps AppType with api for the groups of a split app, and back', () => {
+  it('swaps api for the groups of a split app, and back', () => {
     expect(mergeAppFile(entry([api, '', appType]), entry([group]))).toBe(entry([group]))
-    expect(mergeAppFile(entry([group]), entry([api, '', appType]))).toBe(entry([api, '', appType]))
+    expect(mergeAppFile(entry([group]), entry([api]))).toBe(entry([api]))
   })
 
   it("replaces the groups of a split app, keeping middleware and the user's own exports", () => {
@@ -2160,7 +2154,7 @@ describe('mergeInlineAppFile', () => {
     'export const PetSchema = z.object({ name: z.string() })',
     '',
   ]
-  const tail = ['', 'export type AppType = typeof api', '', 'export default app', '']
+  const tail = ['', 'export default app', '']
   const routes =
     "export const api = app.get('/pets', defineHandler({ query: QuerySchema, response: z.array(PetSchema) })(async (c, { query }) => {})).post('/pets', defineHandler({ json: PetSchema })(async (c, { json }) => {})).get('/health', defineHandler(async (c) => {}))"
   const generated = [...head, 'export const app = new Hono()', '', routes, ...tail].join('\n')
@@ -2231,8 +2225,6 @@ describe('mergeInlineAppFile', () => {
       "  .post('/pets', limit, defineHandler({ json: PetSchema })((c, { json }) => json))",
       "  .delete('/gone', defineHandler(() => null))",
       '  .onError(report)',
-      '',
-      'export type AppType = typeof api',
       '',
       'export default app',
       '',
@@ -2308,8 +2300,6 @@ describe('mergeInlineAppFile', () => {
       '  pets.length = 0',
       '}',
       '',
-      'export type AppType = typeof api',
-      '',
       'export default app',
       '',
     ].join('\n')
@@ -2334,16 +2324,9 @@ describe('mergeInlineAppFile', () => {
       ].join('\n'),
     )
     expect(merged.slice(merged.indexOf('export function reset'))).toBe(
-      [
-        'export function reset() {',
-        '  pets.length = 0',
-        '}',
-        '',
-        'export type AppType = typeof api',
-        '',
-        'export default app',
-        '',
-      ].join('\n'),
+      ['export function reset() {', '  pets.length = 0', '}', '', 'export default app', ''].join(
+        '\n',
+      ),
     )
   })
 
@@ -2376,8 +2359,6 @@ describe('mergeInlineAppFile: the entry that registers the handlers', () => {
     '',
     "export const api = app.get('/pets', getPetsHandler).post('/pets', postPetsHandler)",
     '',
-    'export type AppType = typeof api',
-    '',
     'export default app',
     '',
   ].join('\n')
@@ -2398,8 +2379,6 @@ describe('mergeInlineAppFile: the entry that registers the handlers', () => {
       "  .post('/pets', createPet)",
       '  .notFound(missing)',
       '',
-      'export type AppType = typeof api',
-      '',
       'export default app',
       '',
     ].join('\n')
@@ -2416,8 +2395,6 @@ describe('mergeInlineAppFile: the entry that registers the handlers', () => {
         '',
         "export const api = app.get('/pets', auth, getPetsHandler).post('/pets', createPet)",
         '  .notFound(missing)',
-        '',
-        'export type AppType = typeof api',
         '',
         'export default app',
         '',
@@ -2437,8 +2414,6 @@ describe('mergeInlineAppFile: the entry that registers the handlers', () => {
       '',
       "export const api = app.route('/', petsHandler).route('/', usersHandler).route('/admin', admin)",
       '',
-      'export type AppType = typeof api',
-      '',
       'export default app',
       '',
     ].join('\n')
@@ -2453,8 +2428,6 @@ describe('mergeInlineAppFile: the entry that registers the handlers', () => {
         'app.use(logger())',
         '',
         "export const api = app.get('/pets', getPetsHandler).post('/pets', postPetsHandler).route('/admin', admin)",
-        '',
-        'export type AppType = typeof api',
         '',
         'export default app',
         '',

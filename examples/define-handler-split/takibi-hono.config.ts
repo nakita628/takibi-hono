@@ -4,7 +4,7 @@ import { defineConfig } from 'takibi-hono/config'
 // src/handlers is a Hono with the routes of its first path segment, every handler written in
 // its route as `defineHandler({...})(handler)`, validating the request and the response;
 // src/index.ts is `export const app = new Hono()` and mounts them as `api`; the client and
-// rpc are typed by `AppType`.
+// rpc are typed by `api`.
 export default defineConfig({
   input: 'openapi.yaml',
   schema: 'zod',

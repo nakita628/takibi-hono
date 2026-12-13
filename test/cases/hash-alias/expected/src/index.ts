@@ -20,6 +20,4 @@ export const api = app
   .post('/pets/:petId/photos', postPetsPetIdPhotosHandler)
   .get('/2024-01/reports', get202401ReportsHandler)
 
-export type AppType = typeof api
-
 export default app

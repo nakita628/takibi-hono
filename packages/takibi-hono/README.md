@@ -266,8 +266,9 @@ operation that validates nothing is `defineHandler(handler)`.
 
 `defineHandler: {}` is all it takes. The app is `src/index.ts`, written as the Hono guide writes
 one:
-`export const app = new Hono()`, the routes chained as `export const api = app...`, and
-`export type AppType = typeof api`, so the middleware of the app goes between `app` and `api`.
+`export const app = new Hono()`, then the routes chained as `export const api = app...`, so the
+middleware of the app goes between `app` and `api`. The client is created with the type of
+`api`.
 
 ```ts
 // takibi-hono.config.ts
@@ -310,13 +311,27 @@ export const app = new Hono()
 
 export const api = app.post('/pets', postPetsHandler).get('/pets/:petId', getPetsPetIdHandler)
 
-export type AppType = typeof api
-
 export default app
 ```
 
 A route whose first segment is a path parameter (`/{slug}`) is registered after the others, so
 that it does not answer for them.
+
+With [`client`](#full-config), the client is created once with the type of `api`, so that its
+type is worked out when this file is compiled and not again by every file that calls it:
+
+```ts
+// src/client.ts — client: { output: 'src/client.ts' }
+import { hc } from 'hono/client'
+
+import type { api } from '.'
+
+type Client = ReturnType<typeof hc<typeof api>>
+
+const hcWithType = (...args: Parameters<typeof hc>): Client => hc<typeof api>(...args)
+
+export const client = hcWithType('/')
+```
 
 ### Other layouts
 
@@ -361,7 +376,7 @@ src/index.ts` writes.
 ### `split`: a client per group
 
 The type of an app with every route chained on it grows with the app, and a client created
-with it (`hc<AppType>`) makes TypeScript work that whole type out. `split: true` divides the
+with it (`hc<typeof api>`) makes TypeScript work that whole type out. `split: true` divides the
 routes into groups, one per first path segment, as hono-takibi does: the entry exports each
 group under its name in place of `api`, and [`client`](#full-config) writes one client per
 group, each typed by the routes of its group alone.
@@ -436,8 +451,8 @@ The generated app follows Hono's
   exports its handlers and the entry registers them on one instance; with `{ layout: 'split' }`,
   as without `defineHandler`, it has its own `new Hono()` and the app entry mounts it with
   `app.route()`.
-- **RPC** — the routes are chained as `api`, so its type holds every one of them, and the app
-  entry exports it as `AppType`, which the generated client is created with (`hc<AppType>`).
+- **RPC** — the routes are chained as `api`, so its type holds every one of them, and the
+  generated client is created with it (`hc<typeof api>`), as hono-takibi's is.
   A `split` app exports one group per handler file instead.
 - **HEAD** — Hono answers a HEAD request with the GET route of its path, the body left out,
   before any route is matched, so a handler registered for HEAD is never called. No route is
@@ -564,8 +579,6 @@ import { honoHandler } from './handlers'
 const app = new Hono()
 
 export const api = app.route('/', honoHandler)
-
-export type AppType = typeof api
 
 export default app
 ```

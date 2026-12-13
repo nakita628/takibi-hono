@@ -24,8 +24,6 @@ export const api = app
   .get('/2024-01/reports', get202401ReportsHandler)
   .notFound((c) => c.text('custom not found', 404))
 
-export type AppType = typeof api
-
 export default app
 
 export const port = 3000

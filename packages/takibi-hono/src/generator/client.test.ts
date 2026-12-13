@@ -3,11 +3,11 @@ import { describe, expect, it } from 'vite-plus/test'
 import { makeClientCode } from './client.js'
 
 const HEADER = `import{hc}from'hono/client'
-import type{AppType}from'..'`
+import type{api}from'..'`
 
-const TYPED = `type Client=ReturnType<typeof hc<AppType>>
+const TYPED = `type Client=ReturnType<typeof hc<typeof api>>
 
-const hcWithType=(...args:Parameters<typeof hc>):Client=>hc<AppType>(...args)`
+const hcWithType=(...args:Parameters<typeof hc>):Client=>hc<typeof api>(...args)`
 
 describe('makeClientCode', () => {
   it('creates the client for the same origin, with its type declared once', () => {
@@ -88,23 +88,23 @@ ${TYPED}
 export const client=hcWithType(env.API_URL)`)
   })
 
-  it('imports the type of the app under another name when the environment object is called AppType', () => {
+  it('imports the app under another name when the environment object is called api', () => {
     expect(
       makeClientCode({
         appImport: '..',
-        baseUrl: { env: 'URL', import: './config', name: 'AppType' },
+        baseUrl: { env: 'URL', import: './config', name: 'api' },
         basePath: undefined,
         credentials: undefined,
       }),
     ).toBe(`import{hc}from'hono/client'
-import type{AppType as AppTypeApp}from'..'
-import{AppType}from'./config'
+import type{api as apiApp}from'..'
+import{api}from'./config'
 
-type Client=ReturnType<typeof hc<AppTypeApp>>
+type Client=ReturnType<typeof hc<typeof apiApp>>
 
-const hcWithType=(...args:Parameters<typeof hc>):Client=>hc<AppTypeApp>(...args)
+const hcWithType=(...args:Parameters<typeof hc>):Client=>hc<typeof apiApp>(...args)
 
-export const client=hcWithType(AppType.URL)`)
+export const client=hcWithType(api.URL)`)
   })
 
   it('sends every request with the configured credentials', () => {

@@ -9,4 +9,6 @@ export default defineConfig({
   schema: 'zod',
   defineHandler: { layout: 'single' },
   output: '__generated__/define-single/src/handlers',
+  // The client of the app, created once with the type of `api` (`hc<typeof api>`).
+  client: { output: '__generated__/define-single/src/client.ts' },
 })

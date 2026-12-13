@@ -16,6 +16,4 @@ export const api = app
   .route('/', optionalHandler)
   .route('/', requiredHandler)
 
-export type AppType = typeof api
-
 export default app

@@ -221,8 +221,7 @@ The handler files (one per first path segment, plus `webhooks.ts` in hono-openap
 entry are **merged**, not rewritten: `writeHandlers` / `writeApp` read the existing file and
 `mergeHandlerFile` / `mergeAppFile` carry across handler bodies, user imports, non-handler code and
 route JSDoc. `writeHandlers` itself deletes the handler files no route maps to any more, once the handlers of their routes are carried to the file each route moved to (`core/handler-files.ts`), and keeps one that still holds something not carried.
-`mergeAppFile` owns the route exports of the app entry: `api` with `export type AppType = typeof
-api` below it, or with `split` one export per
+`mergeAppFile` owns the route exports of the app entry: `api`, or with `split` one export per
 handler file (`export const pets = app.route('/', petsHandler)`, its name from `nameGroups`).
 Two handler files that would export one name (`user-profiles.ts` and `user_profiles.ts`) are numbered by `nameHandlers` / `nameGroups`: `userProfilesHandler2`, group `userProfiles2`, in filename order (a new file that sorts first takes the unnumbered names). `GROUP_EXPORT` in `merge/index.ts` matches the numbered handlers too.
 The span from the first to the last is replaced, so turning `split` on or off swaps one form for

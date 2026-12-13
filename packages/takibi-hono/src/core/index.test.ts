@@ -211,8 +211,6 @@ const app = new Hono().basePath('/api')
 
 export const api = app.route('/', petsHandler).route('/', usersHandler)
 
-export type AppType = typeof api
-
 export default app
 `)
   })
@@ -341,8 +339,6 @@ const app = new Hono()
 app.use(logger())
 
 export const api = app.route('/', petsHandler).route('/', usersHandler)
-
-export type AppType = typeof api
 
 export default app
 `)
@@ -602,8 +598,6 @@ const app = new Hono()
 
 export const api = app.route('/', usersHandler).route('/', orgIdHandler).route('/', slugHandler)
 
-export type AppType = typeof api
-
 export default app
 `)
     })
@@ -816,7 +810,7 @@ export async function getPets(options?: ClientRequestOptions) {
       expect(read('src/index.ts')).toContain(
         "import { petsHandler, usersHandler } from './handlers/index.ts'",
       )
-      expect(read('src/lib/client.ts')).toContain("import type { AppType } from '../index.ts'")
+      expect(read('src/lib/client.ts')).toContain("import type { api } from '../index.ts'")
       expect(read('src/lib/rpc.ts')).toContain("import { client } from '#/lib/client.ts'")
     })
 
@@ -855,7 +849,7 @@ export async function getPets(options?: ClientRequestOptions) {
       expect(read('src/index.ts')).toContain(
         "import { PetSchema } from '#/components/schemas/index.ts'",
       )
-      expect(read('src/lib/client.ts')).toContain("import type { AppType } from '../index.ts'")
+      expect(read('src/lib/client.ts')).toContain("import type { api } from '../index.ts'")
       expect(fs.existsSync('src/handlers')).toBe(false)
     })
 
@@ -934,8 +928,6 @@ export const api = app
   .get('/pets', getPetsHandler)
   .post('/pets', postPetsHandler)
   .get('/:slug', getSlugHandler)
-
-export type AppType = typeof api
 
 export default app
 `
@@ -1116,8 +1108,6 @@ const app = new Hono().basePath('/api')
 
 export const api = app.route('/', petsHandler).route('/', slugHandler)
 
-export type AppType = typeof api
-
 export default app
 `,
       )
@@ -1149,9 +1139,9 @@ export const petsHandler = new Hono()
       expect(read('src/handlers/pets.ts')).not.toContain('postPetsHandler')
     })
 
-    it('creates the client with AppType, the type of the one app', async () => {
+    it('creates the client with the type of api, the routes of the one app', async () => {
       await runGenerator(hono({ ...config, client: { output: 'src/client.ts', baseUrl: '/' } }))
-      expect(read('src/client.ts')).toContain("import type { AppType } from '.'")
+      expect(read('src/client.ts')).toContain("import type { api } from '.'")
     })
   })
 
@@ -1222,8 +1212,6 @@ import { petsHandler, slugHandler } from './handlers'
 export const app = new Hono().basePath('/api')
 
 export const api = app.route('/', petsHandler).route('/', slugHandler)
-
-export type AppType = typeof api
 
 export default app
 `
@@ -1382,8 +1370,6 @@ export const api = app
     defineHandler({ param: z.object({ slug: z.string() }) })(async (c, { param }) => {}),
   )
 
-export type AppType = typeof api
-
 export default app
 `
 
@@ -1409,8 +1395,8 @@ export default app
           "  /** Adds a pet. */\n  .post(\n    '/pets',\n    logger(),\n    defineHandler({ json: PetSchema })((c, { json }) => {\n      pets.push(json)\n      return c.body(null, 201)\n    }),\n  )",
         )
         .replace(
-          '\nexport type AppType',
-          "  .notFound((c) => c.text('nothing here', 404))\n\nexport type AppType",
+          '\nexport default app',
+          "  .notFound((c) => c.text('nothing here', 404))\n\nexport default app",
         )
       await fsp.writeFile('src/index.ts', edited)
       await runGenerator(hono(config))
@@ -1432,8 +1418,8 @@ export default app
       await fsp.writeFile(
         'src/index.ts',
         APP.replace('(async (c) => {}),', '(() => []),').replace(
-          '\nexport type AppType',
-          "  .notFound((c) => c.text('nothing here', 404))\n\nexport type AppType",
+          '\nexport default app',
+          "  .notFound((c) => c.text('nothing here', 404))\n\nexport default app",
         ),
       )
       await runGenerator(hono({ ...config, split: true }))
@@ -1520,15 +1506,13 @@ export const api = app
     defineHandler({ param: z.object({ slug: z.string() }) })(async (c, { param }) => {}),
   )
 
-export type AppType = typeof api
-
 export default app
 `)
     })
 
     it('creates the client with the type of the app', async () => {
       await runGenerator(hono({ ...config, client: { output: 'src/client.ts', baseUrl: '/' } }))
-      expect(read('src/client.ts')).toContain("import type { AppType } from '.'")
+      expect(read('src/client.ts')).toContain("import type { api } from '.'")
     })
   })
 
@@ -1593,8 +1577,6 @@ export const api = app
   .route('/', rootHandler2)
   .route('/', userProfilesHandler)
   .route('/', userProfilesHandler2)
-
-export type AppType = typeof api
 
 export default app
 `)
@@ -1669,8 +1651,6 @@ import { petsHandler, usersHandler } from './handlers';
 const app = new Hono();
 
 export const api = app.route('/', petsHandler).route('/', usersHandler);
-
-export type AppType = typeof api;
 
 export default app;
 `)

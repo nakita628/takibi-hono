@@ -38,6 +38,4 @@ export const api = app
   .route('/', sharedHandler)
   .route('/', stylesHandler)
 
-export type AppType = typeof api
-
 export default app

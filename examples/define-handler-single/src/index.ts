@@ -103,6 +103,4 @@ export const api = app
   )
   .notFound((c) => c.json({ message: 'no such route' }, 404))
 
-export type AppType = typeof api
-
 export default app

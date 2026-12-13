@@ -611,7 +611,7 @@ function withLeadingComments(source: Source, index: number) {
  *   each handler and the middleware in front of it, and the calls that register no route.
  *   A file whose routes are chained on `app` itself is read the same way.
  * - `app` keeps what the user made of it: its `Env`, the middleware chained on it.
- * - What the generated file declares (the components, `app`, `api`, `AppType`, the default
+ * - What the generated file declares (the components, `app`, `api`, the default
  *   export) stands in for the existing declaration of that name.
  * - Every other statement is the user's and is kept, with the comments above it, in front of
  *   the declaration it stood in front of: `app.use(logger())` between `app` and `api`, where
@@ -962,8 +962,8 @@ export function isCarriedWhole(existingCode: string, codes: readonly string[]) {
   return helpers.every((helper) => helper.names.every((name) => declared.has(name)))
 }
 
-// `export type AppType = typeof api`: the type of the whole app, which the generator writes
-// below `api` and owns with it, so an entry written before it gains it and a split app loses it.
+// `export type AppType = typeof api`: the type of the whole app, which the generator once wrote
+// below `api`. The client is typed by `api` itself now, so an entry that has the line loses it.
 const APP_TYPE = /^export\s+type\s+AppType\s*=\s*typeof\s+api\s*;?[^\S\n]*\n?/mu
 
 export function mergeAppFile(existingCode: string, generatedCode: string) {
@@ -980,11 +980,7 @@ export function mergeAppFile(existingCode: string, generatedCode: string) {
   const betweenImportsAndRoutes = existingCode
     .slice(existingImportText.length, existingFirst.start)
     .replace(APP_TYPE, '')
-  const generatedAfter = generatedCode.slice(generatedLast.end)
-  const appType = APP_TYPE.exec(generatedAfter)?.[0].trim()
-  const routes = `${generatedCode.slice(generatedFirst.start, generatedLast.end)}${
-    appType === undefined ? '' : `\n\n${appType}`
-  }`
+  const routes = generatedCode.slice(generatedFirst.start, generatedLast.end)
   const afterRoutes = existingCode.slice(existingLast.end).replace(APP_TYPE, '')
   const mergedImports = mergeAppImports(
     existingFile,
@@ -1099,7 +1095,7 @@ function mergeImports(existingFile: Source, generatedImports: string, body: stri
     // '../components'` beside the generated `import { PetSchema } from '../components'`).
     const spec = decl.source.value
     const named = decl.specifiers.map(importedName).filter((name) => name !== undefined)
-    // Except the one it does write: the handlers an entry imports for `AppType`.
+    // Except one it does write.
     if (decl.importKind === 'type') {
       return generatedTypeSources.has(spec) &&
         named.every((name) => generatedNamedImports.has(name))

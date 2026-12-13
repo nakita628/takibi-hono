@@ -9,6 +9,4 @@ export const api = app
   .route('/', multipartHandler)
   .route('/', urlencodedHandler)
 
-export type AppType = typeof api
-
 export default app

@@ -5,6 +5,4 @@ const app = new Hono()
 
 export const api = app.route('/', numbersHandler).route('/', typesHandler)
 
-export type AppType = typeof api
-
 export default app

@@ -11,4 +11,6 @@ export default defineConfig({
   basePath: '/api',
   output: '__generated__/define-zod/src/handlers',
   components: { output: '__generated__/define-zod/src/components/index.ts' },
+  // The client of the app, created once with the type of `api` (`hc<typeof api>`).
+  client: { output: '__generated__/define-zod/src/client.ts' },
 })

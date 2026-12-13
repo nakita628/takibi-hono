@@ -1,4 +1,4 @@
-// What `AppType` gives a caller: one client with every route of the app, each route's
+// What the type of `api` gives a caller: one client with every route of the app, each route's
 // response typed by its `defineHandler` response schema. `tsc` (`pnpm check`) holds these lines.
 import type { InferResponseType } from 'hono/client'
 

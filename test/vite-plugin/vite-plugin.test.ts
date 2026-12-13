@@ -49,8 +49,6 @@ const app = new Hono()
 
 export const api = app.route('/', healthHandler).route('/', todosHandler)
 
-export type AppType = typeof api
-
 export default app
 `)
     },

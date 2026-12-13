@@ -1,4 +1,4 @@
-// The app end to end: rpc calls the client typed by `AppType`, which reaches the app of
+// The app end to end: rpc calls the client typed by `api`, which reaches the app of
 // src/index.ts, where the Hono of every handler file is mounted, and the `defineHandler` in
 // each route answers. `fetch` is the app's own `request`, so no server runs.
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vite-plus/test'
