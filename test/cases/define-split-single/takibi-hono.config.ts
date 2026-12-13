@@ -2,7 +2,7 @@ import { defineConfig } from 'takibi-hono/config'
 
 // `split` beside `defineHandler: { layout: 'single' }`: the whole app in src/index.ts, the
 // routes of each first path segment chained on `app` under the name of the group in place of
-// `api`, each with its `defineHandler` written in place. The client is one client per group
+// `api`, the handlers of a group declared in front of its chain. The client is one client per group
 // (`petsClient`), each resolving the routes of its group alone, and rpc calls the client of the
 // group an operation belongs to.
 export default defineConfig({

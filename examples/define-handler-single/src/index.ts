@@ -26,81 +26,77 @@ export type Error = z.infer<typeof ErrorSchema>
 
 export const app = new Hono().basePath('/api')
 
+const getHealthHandler = defineHandler({ response: z.object({ status: z.literal('ok') }) })(
+  async () => ({
+    status: 'ok' as const,
+  }),
+)
+
+const getUsersHandler = defineHandler({
+  query: z.object({
+    limit: z
+      .preprocess(
+        (val) =>
+          typeof val === 'string' && /^-?(?:0|[1-9]\d*)$/.test(val) ? globalThis.Number(val) : val,
+        z.number().int().min(1).max(100),
+      )
+      .default(20)
+      .exactOptional(),
+  }),
+  response: z.array(UserSchema),
+})(async (c, { query }) => store.users().slice(0, query.limit ?? 20))
+
+const postUsersHandler = defineHandler({ json: NewUserSchema, response: UserSchema })(async (
+  c,
+  { json },
+) => {
+  c.status(201)
+  return store.addUser(json.name)
+})
+
+const getUsersUserIdHandler = defineHandler({
+  param: z.object({
+    userId: z.preprocess(
+      (val) =>
+        typeof val === 'string' && /^-?(?:0|[1-9]\d*)$/.test(val) ? globalThis.Number(val) : val,
+      z.number().int().min(1),
+    ),
+  }),
+  response: UserSchema,
+})(async (c, { param }) => {
+  const user = store.user(param.userId)
+  if (!user) throw new HTTPException(404, { res: c.json({ message: 'user not found' }, 404) })
+  return user
+})
+
+const getPostsHandler = defineHandler({
+  query: z.object({
+    authorId: z
+      .preprocess(
+        (val) =>
+          typeof val === 'string' && /^-?(?:0|[1-9]\d*)$/.test(val) ? globalThis.Number(val) : val,
+        z.number().int().min(1),
+      )
+      .exactOptional(),
+  }),
+  response: z.array(PostSchema),
+})(async (c, { query }) => store.posts(query.authorId))
+
+const postPostsHandler = defineHandler({ json: NewPostSchema, response: PostSchema })(async (
+  c,
+  { json },
+) => {
+  c.status(201)
+  return store.addPost(json.authorId, json.title)
+})
+
 export const api = app
-  .get(
-    '/health',
-    defineHandler({ response: z.object({ status: z.literal('ok') }) })(async () => ({
-      status: 'ok' as const,
-    })),
-  )
-  .get(
-    '/users',
-    defineHandler({
-      query: z.object({
-        limit: z
-          .preprocess(
-            (val) =>
-              typeof val === 'string' && /^-?(?:0|[1-9]\d*)$/.test(val)
-                ? globalThis.Number(val)
-                : val,
-            z.number().int().min(1).max(100),
-          )
-          .default(20)
-          .exactOptional(),
-      }),
-      response: z.array(UserSchema),
-    })(async (c, { query }) => store.users().slice(0, query.limit ?? 20)),
-  )
-  .post(
-    '/users',
-    defineHandler({ json: NewUserSchema, response: UserSchema })(async (c, { json }) => {
-      c.status(201)
-      return store.addUser(json.name)
-    }),
-  )
-  .get(
-    '/users/:userId',
-    defineHandler({
-      param: z.object({
-        userId: z.preprocess(
-          (val) =>
-            typeof val === 'string' && /^-?(?:0|[1-9]\d*)$/.test(val)
-              ? globalThis.Number(val)
-              : val,
-          z.number().int().min(1),
-        ),
-      }),
-      response: UserSchema,
-    })(async (c, { param }) => {
-      const user = store.user(param.userId)
-      if (!user) throw new HTTPException(404, { res: c.json({ message: 'user not found' }, 404) })
-      return user
-    }),
-  )
-  .get(
-    '/posts',
-    defineHandler({
-      query: z.object({
-        authorId: z
-          .preprocess(
-            (val) =>
-              typeof val === 'string' && /^-?(?:0|[1-9]\d*)$/.test(val)
-                ? globalThis.Number(val)
-                : val,
-            z.number().int().min(1),
-          )
-          .exactOptional(),
-      }),
-      response: z.array(PostSchema),
-    })(async (c, { query }) => store.posts(query.authorId)),
-  )
-  .post(
-    '/posts',
-    defineHandler({ json: NewPostSchema, response: PostSchema })(async (c, { json }) => {
-      c.status(201)
-      return store.addPost(json.authorId, json.title)
-    }),
-  )
+  .get('/health', getHealthHandler)
+  .get('/users', getUsersHandler)
+  .post('/users', postUsersHandler)
+  .get('/users/:userId', getUsersUserIdHandler)
+  .get('/posts', getPostsHandler)
+  .post('/posts', postPostsHandler)
   .notFound((c) => c.json({ message: 'no such route' }, 404))
 
 export default app

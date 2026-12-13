@@ -10,6 +10,7 @@ import {
   makeAppCode,
   makeHandlerCode,
   makeInlineAppCode,
+  nameOperations,
   nameHandlers,
   nameGroups,
   routeKey,
@@ -71,10 +72,10 @@ function orderRoutes(openapi: OpenAPI) {
 
 /**
  * What the entry of `defineHandler: { layout: 'single' }` binds beside its groups, which no
- * group is named: `app`.
+ * group is named: `app`, and the handlers it declares.
  */
-export function reservedGroupNames(layout: Layout) {
-  return layout.single ? ['app'] : []
+export function reservedGroupNames(openapi: OpenAPI, layout: Layout) {
+  return layout.single ? ['app', ...nameOperations(orderRoutes(openapi)).values()] : []
 }
 
 /**
@@ -84,7 +85,7 @@ export function reservedGroupNames(layout: Layout) {
 function routeGroups(openapi: OpenAPI, layout: Layout, fileOf: ReadonlyMap<string, string>) {
   const groups = collectRoutes(openapi)
   const files = [...groups.keys()].map((group) => fileOf.get(group) ?? group)
-  const groupOf = nameGroups(files, reservedGroupNames(layout))
+  const groupOf = nameGroups(files, reservedGroupNames(openapi, layout))
   return new Map(
     [...groups].flatMap(([group, routes]) =>
       routes.map((route) => [routeKey(route), groupOf(fileOf.get(group) ?? group)] as const),
@@ -99,7 +100,7 @@ function startsAtParameter(route: Route) {
 
 /**
  * The app of `defineHandler`: one file with the one Hono instance, every route chained on it
- * with its `defineHandler({...})(handler)` written in place, and the components above it when
+ * by the handler declared for it (`const getPetsHandler = defineHandler({...})(handler)`), and the components above it when
  * they have no module of their own. The handlers are the user's, so the file is merged
  * (`mergeInlineAppFile`): their bodies, the middleware in the chain and everything else of
  * the user's survive, and the options of each `defineHandler` are the document's again.

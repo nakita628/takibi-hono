@@ -1101,24 +1101,24 @@ export const NotFoundResponse = { description: 'Not found' }
 
 export const app = new Hono()
 
+const getPetsHandler = defineHandler({ response: z.array(PetSchema) })(async (c) => {})
+
+const postPetsHandler = defineHandler({ json: PetSchema })(async (c, { json }) => {})
+
+const getSlugHandler = defineHandler({ param: z.object({ slug: z.string() }) })(async (
+  c,
+  { param },
+) => {})
+
 export const api = app
-  .get(
-    '/pets',
-    defineHandler({ response: z.array(PetSchema) })(async (c) => {}),
-  )
-  .post(
-    '/pets',
-    defineHandler({ json: PetSchema })(async (c, { json }) => {}),
-  )
-  .get(
-    '/:slug',
-    defineHandler({ param: z.object({ slug: z.string() }) })(async (c, { param }) => {}),
-  )
+  .get('/pets', getPetsHandler)
+  .post('/pets', postPetsHandler)
+  .get('/:slug', getSlugHandler)
 
 export default app
 `
 
-    it('writes one app: one Hono instance, each defineHandler in its route, a route at a path parameter last', async () => {
+    it('writes one app: one Hono instance, the handler of each route declared and registered by name, a route at a path parameter last', async () => {
       await runGenerator(hono(config))
       expect(list('src')).toStrictEqual(['index.ts'])
       expect(read('src/index.ts')).toBe(APP)
@@ -1134,11 +1134,12 @@ export default app
           'export const app = new Hono()\n',
           '// The pets, in memory.\nconst pets: Pet[] = []\n\nexport const app = new Hono<{ Variables: { user: string } }>()\n\napp.use(logger())\n',
         )
-        .replace('(async (c) => {}),', '(() => pets),')
+        .replace('(async (c) => {})\n', '(() => pets)\n')
         .replace(
-          "  .post(\n    '/pets',\n    defineHandler({ json: PetSchema })(async (c, { json }) => {}),\n  )",
-          "  /** Adds a pet. */\n  .post(\n    '/pets',\n    logger(),\n    defineHandler({ json: PetSchema })((c, { json }) => {\n      pets.push(json)\n      return c.body(null, 201)\n    }),\n  )",
+          'const postPetsHandler = defineHandler({ json: PetSchema })(async (c, { json }) => {})',
+          '/** Adds a pet. */\nconst postPetsHandler = defineHandler({ json: PetSchema })(logger(), (c, { json }) => {\n  pets.push(json)\n  return c.body(null, 201)\n})',
         )
+        .replace("  .post('/pets', postPetsHandler)", "  .post('/pets', logger(), postPetsHandler)")
         .replace(
           '\nexport default app',
           "  .notFound((c) => c.text('nothing here', 404))\n\nexport default app",
@@ -1162,7 +1163,7 @@ export default app
       await runGenerator(hono(config))
       await fsp.writeFile(
         'src/index.ts',
-        APP.replace('(async (c) => {}),', '(() => []),').replace(
+        APP.replace('(async (c) => {})\n', '(() => [])\n').replace(
           '\nexport default app',
           "  .notFound((c) => c.text('nothing here', 404))\n\nexport default app",
         ),
@@ -1171,22 +1172,18 @@ export default app
       expect(read('src/index.ts').slice(read('src/index.ts').indexOf('export const app'))).toBe(
         `export const app = new Hono()
 
-export const pets = app
-  .get(
-    '/pets',
-    defineHandler({ response: z.array(PetSchema) })(() => []),
-  )
-  .post(
-    '/pets',
-    defineHandler({ json: PetSchema })(async (c, { json }) => {}),
-  )
+const getPetsHandler = defineHandler({ response: z.array(PetSchema) })(() => [])
 
-export const slug = app
-  .get(
-    '/:slug',
-    defineHandler({ param: z.object({ slug: z.string() }) })(async (c, { param }) => {}),
-  )
-  .notFound((c) => c.text('nothing here', 404))
+const postPetsHandler = defineHandler({ json: PetSchema })(async (c, { json }) => {})
+
+export const pets = app.get('/pets', getPetsHandler).post('/pets', postPetsHandler)
+
+const getSlugHandler = defineHandler({ param: z.object({ slug: z.string() }) })(async (
+  c,
+  { param },
+) => {})
+
+export const slug = app.get('/:slug', getSlugHandler).notFound((c) => c.text('nothing here', 404))
 
 export default app
 `,
@@ -1213,7 +1210,9 @@ export default app
       )
       await runGenerator(hono(config))
       expect(read('src/index.ts')).toContain(
-        'defineHandler({ json: PetSchema, response: PetSchema })((c, { json }) => json)',
+        `const postPetsHandler = defineHandler({ json: PetSchema, response: PetSchema })(
+  (c, { json }) => json,
+)`,
       )
     })
 
@@ -1225,6 +1224,62 @@ export default app
       )
       await runGenerator(hono(config))
       expect(read('src/index.ts')).not.toContain("'/:slug'")
+      expect(read('src/index.ts')).not.toContain('getSlugHandler')
+    })
+
+    it('leaves a handler of the user registered in place of the declared one, without the declaration', async () => {
+      await runGenerator(hono(config))
+      await fsp.writeFile(
+        'src/index.ts',
+        APP.replace("  .get('/:slug', getSlugHandler)", "  .get('/:slug', showSlug)").replace(
+          'export const app = new Hono()\n',
+          "import { showSlug } from './slug'\n\nexport const app = new Hono()\n",
+        ),
+      )
+      await runGenerator(hono(config))
+      expect(read('src/index.ts')).toContain("  .get('/:slug', showSlug)")
+      expect(read('src/index.ts')).not.toContain('getSlugHandler')
+    })
+
+    it('declares the handler an app written before had in its route, with what it was given', async () => {
+      await runGenerator(hono(config))
+      await fsp.writeFile(
+        'src/index.ts',
+        `${APP.slice(
+          0,
+          APP.indexOf('const getPetsHandler'),
+        )}const auth = async (_c: unknown, next: () => Promise<void>) => next()
+
+export const api = app
+  .get('/pets', defineHandler({ response: z.array(PetSchema) })(auth, () => []))
+  .post('/pets', defineHandler({ json: PetSchema })(async (c, { json }) => {}))
+  .get('/:slug', (c) => c.text(c.req.param('slug')))
+
+export default app
+`,
+      )
+      await runGenerator(hono(config))
+      expect(read('src/index.ts').slice(read('src/index.ts').indexOf('export const app'))).toBe(
+        `export const app = new Hono()
+
+const auth = async (_c: unknown, next: () => Promise<void>) => next()
+
+const getPetsHandler = defineHandler({ response: z.array(PetSchema) })(auth, () => [])
+
+const postPetsHandler = defineHandler({ json: PetSchema })(async (c, { json }) => {})
+
+const getSlugHandler = defineHandler({ param: z.object({ slug: z.string() }) })((c) =>
+  c.text(c.req.param('slug')),
+)
+
+export const api = app
+  .get('/pets', getPetsHandler)
+  .post('/pets', postPetsHandler)
+  .get('/:slug', getSlugHandler)
+
+export default app
+`,
+      )
     })
 
     it('imports the components from their module when components names one', async () => {
@@ -1237,19 +1292,19 @@ import { PetSchema } from './components'
 
 export const app = new Hono()
 
+const getPetsHandler = defineHandler({ response: z.array(PetSchema) })(async (c) => {})
+
+const postPetsHandler = defineHandler({ json: PetSchema })(async (c, { json }) => {})
+
+const getSlugHandler = defineHandler({ param: z.object({ slug: z.string() }) })(async (
+  c,
+  { param },
+) => {})
+
 export const api = app
-  .get(
-    '/pets',
-    defineHandler({ response: z.array(PetSchema) })(async (c) => {}),
-  )
-  .post(
-    '/pets',
-    defineHandler({ json: PetSchema })(async (c, { json }) => {}),
-  )
-  .get(
-    '/:slug',
-    defineHandler({ param: z.object({ slug: z.string() }) })(async (c, { param }) => {}),
-  )
+  .get('/pets', getPetsHandler)
+  .post('/pets', postPetsHandler)
+  .get('/:slug', getSlugHandler)
 
 export default app
 `)

@@ -76,7 +76,7 @@ export type TakibiHonoConfig = ClientConfig & {
    * beside the handlers directory. `true`, or `layout: 'split'`: each handler file is a Hono
    * with its routes, each handler written in its route, and the entry mounts them
    * (`app.route('/', petsHandler)`). `layout: 'single'`: the whole app in the entry, each
-   * handler in its route, which holds the components too unless `components` says where they
+   * handler declared apart and registered by name, which holds the components too unless `components` says where they
    * go. `output` is the one-shot mode of the CLI, not a key of the config: `single` in the
    * file it names.
    */

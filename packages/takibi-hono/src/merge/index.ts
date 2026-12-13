@@ -365,6 +365,33 @@ function chainOf(node: Node): { readonly root: Node; readonly links: readonly Li
   return { root: inner.root, links: [...inner.links, link] }
 }
 
+/** A handler written in its route: `defineHandler({...})(handler)`, or a bare function. */
+function isWrittenInRoute(node: Node) {
+  return (
+    inlineHandler(node) !== undefined ||
+    node.type === 'ArrowFunctionExpression' ||
+    node.type === 'FunctionExpression'
+  )
+}
+
+/**
+ * What the user gave a handler, to hand to the `defineHandler` of the regenerated one: the
+ * middleware and the handler of `defineHandler({...})(auth, handler)`, or a bare function.
+ * Nothing for the stub, which is regenerated.
+ */
+function givenTo(source: Source, node: Node | undefined) {
+  if (node === undefined || isStubHandler(node)) return undefined
+  const called = inlineHandler(node)
+  if (called !== undefined) return source.code.slice(called.head.end, node.end)
+  return isWrittenInRoute(node) ? `(${textOf(source.code, node)})` : undefined
+}
+
+/** The name a route call registers as its handler, when it is one: `.get('/pets', getPetsHandler)`. */
+function handlerNameOf(route: RouteCall) {
+  const last = route.args.at(-1)
+  return last?.type === 'Identifier' ? last.name : undefined
+}
+
 /**
  * The handler of a regenerated route, with what the user gave the existing one: the options of
  * `defineHandler` are the generated ones (none, when the operation validates nothing any more),
@@ -382,6 +409,11 @@ function mergeHandler(
   const written = inlineHandler(generatedLast)
   const kept = textOf(existing.code, existingLast)
   if (isStubHandler(existingLast)) return textOf(generated.code, generatedLast)
+  // A handler the generated app declares apart (`getPetsHandler`) is registered by its name:
+  // one written in the route is moved to the declaration (`mergeInlineAppFile`).
+  if (generatedLast.type === 'Identifier' && isWrittenInRoute(existingLast)) {
+    return textOf(generated.code, generatedLast)
+  }
   if (written === undefined) return kept
   const head = textOf(generated.code, written.head)
   const called = inlineHandler(existingLast)
@@ -597,6 +629,11 @@ function isChainedOnApp(declaration: { readonly name: string; readonly init: Nod
   return declaration.name !== 'app' && root.type === 'Identifier' && root.name === 'app'
 }
 
+/** The route calls of the chains some declarations start from. */
+function routesOf(inits: readonly { readonly init: Node }[]) {
+  return inits.flatMap((d) => chainOf(d.init).links).flatMap((link) => toRouteCall(link.call))
+}
+
 /** A top-level statement with the comments above it: from the end of the statement before. */
 function withLeadingComments(source: Source, index: number) {
   const { body } = source.program
@@ -608,8 +645,11 @@ function withLeadingComments(source: Source, index: number) {
  * routes chained on it — with the existing file.
  *
  * - `api` is the generated chain with the user's parts of the existing one (`mergeChain`):
- *   each handler and the middleware in front of it, and the calls that register no route.
+ *   the middleware in front of each handler, and the calls that register no route.
  *   A file whose routes are chained on `app` itself is read the same way.
+ * - A handler the generated app declares apart (`const getPetsHandler = defineHandler(...)`)
+ *   keeps what the user gave it, under the options the document has now, and the JSDoc above
+ *   it. One written in its route by an app generated before is moved to its declaration.
  * - `app` keeps what the user made of it: its `Env`, the middleware chained on it.
  * - What the generated file declares (the components, `app`, `api`, the default
  *   export) stands in for the existing declaration of that name.
@@ -664,7 +704,49 @@ export function mergeInlineAppFile(existingCode: string, generatedCode: string) 
           ] as const,
         ]),
   ]
-  const merged = parseSnippet(applyRangeOps(generatedCode, ops))
+  const existingRoutes = new Map(routesOf(routes).map((route) => [routeKeyOf(route), route]))
+  // The handlers the generated app declares apart, each by the route that registers it.
+  const handlerRoutes = new Map(
+    routesOf(generatedChains).flatMap((route) => {
+      const name = handlerNameOf(route)
+      return name === undefined ? [] : [[name, routeKeyOf(route)] as const]
+    }),
+  )
+  const registered = chains.join('\n')
+  const handlerOps = [...handlerRoutes].flatMap(([name, key]) => {
+    const declared = generated.get(name)
+    const written = inlineHandler(declared?.init)
+    if (declared === undefined || written === undefined) return []
+    // The user registered a handler of their own in its place: the declaration has no use.
+    if (chains.length > 0 && !new RegExp(`\\b${name}\\b`, 'u').test(registered)) {
+      return [[declared.statement.start, declared.statement.end, ''] as const]
+    }
+    const own = existing.get(name)
+    // What it was given where it was declared, or in its route by an app written before the
+    // handlers were declared apart.
+    const given =
+      givenTo(existingFile, own?.init) ??
+      givenTo(existingFile, existingRoutes.get(key)?.args.at(-1))
+    const comment = own === undefined ? undefined : commentBefore(existingCode, own.statement.start)
+    return [
+      comment === undefined
+        ? []
+        : [[declared.statement.start, declared.statement.start, `${comment}\n`] as const],
+      given === undefined ? [] : [[written.head.end, declared.init.end, given] as const],
+    ].flat()
+  })
+  const merged = parseSnippet(applyRangeOps(generatedCode, [...ops, ...handlerOps]))
+  // The handler of a route the document no longer has is gone with the route.
+  const dropped = new Set(
+    [...existingRoutes.values()].flatMap((route) => {
+      const name = handlerNameOf(route)
+      return name !== undefined &&
+        !handlerRoutes.has(name) &&
+        inlineHandler(existing.get(name)?.init) !== undefined
+        ? [name]
+        : []
+    }),
+  )
   // What the generated file declares or imports stands in for a declaration of that name.
   const declared = new Set([
     ...merged.program.body.flatMap((statement) => statementNames(merged, statement)),
@@ -681,18 +763,35 @@ export function mergeInlineAppFile(existingCode: string, generatedCode: string) 
   const firstChain = generatedChains[0]?.name
   const { body } = existingFile.program
   // What stood in front of a chain that is gone stays in front of the routes: of the first chain.
+  // In an app written before the handlers were declared apart, what stood in front of a chain
+  // may be what its handlers are given (a middleware): it goes in front of their declarations.
+  const hoisted = ![...handlerRoutes.keys()].some((name) => existing.has(name))
+  const chainNames = new Set(generatedChains.map((d) => d.name))
+  // The first handler declared in front of each chain.
+  const mergedNames = merged.program.body.flatMap((statement) => statementNames(merged, statement))
+  const frontOf = new Map(
+    mergedNames.flatMap((name, index) => {
+      if (!chainNames.has(name)) return []
+      const since = mergedNames.slice(0, index).findLastIndex((n) => chainNames.has(n))
+      const first = mergedNames.slice(since + 1, index).find((n) => handlerRoutes.has(n))
+      return first === undefined ? [] : [[name, first] as const]
+    }),
+  )
   const anchorOf = (index: number) => {
     const name = body
       .slice(index + 1)
       .flatMap((statement) => statementNames(existingFile, statement))
       .find((candidate) => generatedNames.has(candidate))
-    return name !== undefined && gone.has(name) ? (firstChain ?? name) : name
+    const anchor = name !== undefined && gone.has(name) ? (firstChain ?? name) : name
+    return hoisted && anchor !== undefined ? (frontOf.get(anchor) ?? anchor) : anchor
   }
+  // The handlers are the generator's by name, also one it leaves out now.
+  const replaced = new Set([...generatedNames, ...dropped, ...handlerRoutes.keys()])
   const own = Map.groupBy(
     body.flatMap((statement, index) =>
       statement.type === 'ImportDeclaration' ||
       statement.type === 'ExportDefaultDeclaration' ||
-      isRedeclared(statement, generatedNames) ||
+      isRedeclared(statement, replaced) ||
       isFormerDefinition(statement)
         ? []
         : [{ anchor: anchorOf(index), text: withLeadingComments(existingFile, index) }],
