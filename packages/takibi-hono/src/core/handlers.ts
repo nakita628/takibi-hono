@@ -10,6 +10,8 @@ import {
   makeAppCode,
   makeHandlerCode,
   makeInlineAppCode,
+  makeRegisteredAppCode,
+  nameOperations,
   nameHandlers,
   nameGroups,
   routeKey,
@@ -18,7 +20,12 @@ import { withImports } from '../helper/imports.js'
 import { makeLibraryImports } from '../helper/library.js'
 import type { Route } from '../helper/operations.js'
 import { collectRoutes, collectWebhookRoutes } from '../helper/operations.js'
-import { mergeAppFile, mergeHandlerFile, mergeInlineAppFile } from '../merge/index.js'
+import {
+  mergeAppFile,
+  mergeHandlerFile,
+  mergeHandlersFile,
+  mergeInlineAppFile,
+} from '../merge/index.js'
 import { makeBarrel } from '../utils/index.js'
 import { makeAggregateCode } from './components.js'
 import type { HandlerFiles } from './handler-files.js'
@@ -71,10 +78,12 @@ function orderRoutes(openapi: OpenAPI) {
 
 /**
  * What the entry of `defineHandler: { layout: 'single' }` binds beside its groups, which no
- * group is named: `app`.
+ * group is named: `app`, and the handlers it declares.
  */
-export function reservedGroupNames(layout: Layout) {
-  return layout.single ? ['app'] : []
+export function reservedGroupNames(openapi: OpenAPI, layout: Layout) {
+  return layout.single || layout.registered
+    ? ['app', ...nameOperations(orderRoutes(openapi)).values()]
+    : []
 }
 
 /**
@@ -84,7 +93,7 @@ export function reservedGroupNames(layout: Layout) {
 function routeGroups(openapi: OpenAPI, layout: Layout, fileOf: ReadonlyMap<string, string>) {
   const groups = collectRoutes(openapi)
   const files = [...groups.keys()].map((group) => fileOf.get(group) ?? group)
-  const groupOf = nameGroups(files, reservedGroupNames(layout))
+  const groupOf = nameGroups(files, reservedGroupNames(openapi, layout))
   return new Map(
     [...groups].flatMap(([group, routes]) =>
       routes.map((route) => [routeKey(route), groupOf(fileOf.get(group) ?? group)] as const),
@@ -99,7 +108,7 @@ function startsAtParameter(route: Route) {
 
 /**
  * The app of `defineHandler`: one file with the one Hono instance, every route chained on it
- * with its `defineHandler({...})(handler)` written in place, and the components above it when
+ * by the handler declared for it (`const getPetsHandler = defineHandler({...})(handler)`), and the components above it when
  * they have no module of their own. The handlers are the user's, so the file is merged
  * (`mergeInlineAppFile`): their bodies, the middleware in the chain and everything else of
  * the user's survive, and the options of each `defineHandler` are the document's again.
@@ -150,6 +159,7 @@ export function writeHandlers(
       responseRefs: layout.targets.responses !== undefined,
       imports: componentImports(openapi, layout, handlersDir),
       inline: layout.inline,
+      ...(layout.registered && { handlers: nameOperations(orderRoutes(openapi)) }),
     }
     const handlerOf = nameHandlers([...fileOf.values()])
     const { codes, kept } = carryMovedRoutes(
@@ -178,7 +188,12 @@ export function writeHandlers(
     ]
     yield* Effect.forEach(
       files,
-      (file) => writeMerged(path.join(handlersDir, `${file.name}.ts`), file.code, mergeHandlerFile),
+      (file) =>
+        writeMerged(
+          path.join(handlersDir, `${file.name}.ts`),
+          file.code,
+          layout.registered ? mergeHandlersFile : mergeHandlerFile,
+        ),
       { discard: true },
     )
     const names = [...fileOf.values()]
@@ -193,6 +208,27 @@ export function writeHandlers(
     )
     return fileOf
   })
+}
+
+/**
+ * The app entry of `defineHandler: { layout: 'single' }`: the one Hono instance, with every
+ * route registered on it by the handler its handler file exports. The middleware the user put
+ * on the app or in front of a route, and the rest of their code, survive through
+ * `mergeInlineAppFile`.
+ */
+export function writeRegisteredApp(
+  openapi: OpenAPI,
+  config: TakibiHonoConfig,
+  layout: Layout,
+  fileOf: ReadonlyMap<string, string>,
+) {
+  const routes = orderRoutes(openapi)
+  const code = makeRegisteredAppCode(routes, nameOperations(routes), {
+    basePath: config.basePath,
+    ...(config.split === true && { groups: routeGroups(openapi, layout, fileOf) }),
+    handlersImport: `./${path.relative(layout.appDir, layout.handlersDir).replaceAll('\\', '/')}`,
+  })
+  return writeMerged(layout.app, code, mergeInlineAppFile)
 }
 
 /**

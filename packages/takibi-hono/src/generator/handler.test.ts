@@ -621,11 +621,17 @@ export default app2`)
 describe('makeInlineAppCode', () => {
   const context = { lib: 'zod', components: components as never } as const
 
-  it('chains every route on the one app, its defineHandler({...})(handler) written in place', () => {
+  it('declares the handler of every route, and chains the routes on the one app by their names', () => {
     expect(makeInlineAppCode(petRoutes as never, context, { basePath: undefined }))
       .toBe(`export const app=new Hono()
 
-export const api=app.get('/pets/:id',defineHandler({param:z.object({id:z.preprocess((val)=>typeof val==='string'&&/^-?(?:0|[1-9]\\d*)$/.test(val)?globalThis.Number(val):val,z.number().int())}),query:z.object({limit:z.preprocess((val)=>typeof val==='string'&&/^-?(?:0|[1-9]\\d*)$/.test(val)?globalThis.Number(val):val,z.number().int()).exactOptional()}),response:PetSchema})(async(c,{param,query})=>{})).post('/pets',defineHandler({json:PetSchema})(async(c,{json})=>{})).on('TRACE','/pets',defineHandler(async(c)=>{}))
+const getPetsIdHandler=defineHandler({param:z.object({id:z.preprocess((val)=>typeof val==='string'&&/^-?(?:0|[1-9]\\d*)$/.test(val)?globalThis.Number(val):val,z.number().int())}),query:z.object({limit:z.preprocess((val)=>typeof val==='string'&&/^-?(?:0|[1-9]\\d*)$/.test(val)?globalThis.Number(val):val,z.number().int()).exactOptional()}),response:PetSchema})(async(c,{param,query})=>{})
+
+const postPetsHandler=defineHandler({json:PetSchema})(async(c,{json})=>{})
+
+const tracePetsHandler=defineHandler(async(c)=>{})
+
+export const api=app.get('/pets/:id',getPetsIdHandler).post('/pets',postPetsHandler).on('TRACE','/pets',tracePetsHandler)
 
 export default app`)
   })
@@ -634,7 +640,9 @@ export default app`)
     expect(makeInlineAppCode(petRoutes.slice(2) as never, context, { basePath: '/api' }))
       .toBe(`export const app=new Hono().basePath("/api")
 
-export const api=app.on('TRACE','/pets',defineHandler(async(c)=>{}))
+const tracePetsHandler=defineHandler(async(c)=>{})
+
+export const api=app.on('TRACE','/pets',tracePetsHandler)
 
 export default app`)
   })
@@ -677,7 +685,9 @@ export default app`)
       ),
     ).toBe(`export const app=new Hono()
 
-export const api=app.post('/pets',defineHandler({response:z.union([PetSchema,z.object({})])})(async(c)=>{}))
+const postPetsHandler=defineHandler({response:z.union([PetSchema,z.object({})])})(async(c)=>{})
+
+export const api=app.post('/pets',postPetsHandler)
 
 export default app`)
   })
@@ -687,7 +697,9 @@ export default app`)
       'arktype',
       `export const app=new Hono()
 
-export const api=app.put('/items/:id',defineHandler({param:{'~standard':type({id:"string"})['~standard']},query:{'~standard':type({"q?":type("string").pipe((data, ctx) => { const value = /^-?(?:0|[1-9]\\d*)$/.test(data) ? globalThis.Number(data) : globalThis.Number.NaN; return globalThis.Number.isSafeInteger(value) ? value : ctx.error("an integer") })})['~standard']},form:{'~standard':type({"file?":"string"})['~standard']},json:{'~standard':ItemSchema['~standard']}})(async(c,{param,query,form,json})=>{}))
+const putItemsIdHandler=defineHandler({param:{'~standard':type({id:"string"})['~standard']},query:{'~standard':type({"q?":type("string").pipe((data, ctx) => { const value = /^-?(?:0|[1-9]\\d*)$/.test(data) ? globalThis.Number(data) : globalThis.Number.NaN; return globalThis.Number.isSafeInteger(value) ? value : ctx.error("an integer") })})['~standard']},form:{'~standard':type({"file?":"string"})['~standard']},json:{'~standard':ItemSchema['~standard']}})(async(c,{param,query,form,json})=>{})
+
+export const api=app.put('/items/:id',putItemsIdHandler)
 
 export default app`,
     ],
@@ -695,7 +707,9 @@ export default app`,
       'effect',
       `export const app=new Hono()
 
-export const api=app.put('/items/:id',defineHandler({param:Schema.toStandardSchemaV1(Schema.Struct({id:Schema.String})),query:Schema.toStandardSchemaV1(Schema.Struct({q:Schema.optionalKey(Schema.String.check(Schema.isPattern(/^-?(?:0|[1-9]\\d*)$/)).pipe(Schema.decodeTo(Schema.Finite,SchemaTransformation.transform({decode:(input)=>globalThis.Number(input),encode:(output)=>globalThis.String(output)}))).check(Schema.isInt()))})),form:Schema.toStandardSchemaV1(Schema.Struct({file:Schema.optionalKey(Schema.String)})),json:Schema.toStandardSchemaV1(ItemSchema)})(async(c,{param,query,form,json})=>{}))
+const putItemsIdHandler=defineHandler({param:Schema.toStandardSchemaV1(Schema.Struct({id:Schema.String})),query:Schema.toStandardSchemaV1(Schema.Struct({q:Schema.optionalKey(Schema.String.check(Schema.isPattern(/^-?(?:0|[1-9]\\d*)$/)).pipe(Schema.decodeTo(Schema.Finite,SchemaTransformation.transform({decode:(input)=>globalThis.Number(input),encode:(output)=>globalThis.String(output)}))).check(Schema.isInt()))})),form:Schema.toStandardSchemaV1(Schema.Struct({file:Schema.optionalKey(Schema.String)})),json:Schema.toStandardSchemaV1(ItemSchema)})(async(c,{param,query,form,json})=>{})
+
+export const api=app.put('/items/:id',putItemsIdHandler)
 
 export default app`,
     ],

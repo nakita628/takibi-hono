@@ -2386,7 +2386,7 @@ describe('mergeInlineAppFile: the entry that registers the handlers', () => {
     expect(mergeInlineAppFile(existing, generated)).toBe(
       [
         "import { Hono } from 'hono'",
-        "import { getPetsHandler, postPetsHandler } from './handlers'",
+        "import { getPetsHandler } from './handlers'",
         "import { logger } from 'hono/logger'",
         "import { createPet } from './create-pet'",
         '',

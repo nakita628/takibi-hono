@@ -112,8 +112,8 @@ describe('define-merge', () => {
   })
 })
 
-// cases/define-single (`defineHandler: { layout: 'single' }`) is the whole app in src/index.ts
-// with the components, as the one-shot `-o` writes it.
+// cases/define-single (`defineHandler: { layout: 'single' }`): a single Hono instance in
+// src/index.ts, every route registered on it by the handler its handler file exports.
 describe.each([{ name: 'define-single', base: '' }])('$name', ({ name, base }) => {
   it('serves the routes, validated by the defineHandler of each', async () => {
     const listed = await validated(name, `${base}/pets?limit=5`)

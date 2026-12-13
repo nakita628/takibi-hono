@@ -177,15 +177,14 @@ import { defineHandler } from 'hono/handler'
 
 export const app = new Hono()
 
-export const api = app.get(
-  '/ping',
-  defineHandler(async (c) => {}),
-)
+const getPingHandler = defineHandler(async (c) => {})
+
+export const api = app.get('/ping', getPingHandler)
 
 export default app
 `
 
-    it('writes the schemas and the app, every route with its defineHandler, to -o', async () => {
+    it('writes the schemas and the app, every route registered with its defineHandler, to -o', async () => {
       useTmpDir({ 'spec/openapi.yaml': SPEC })
 
       const result = await runCli(['spec/openapi.yaml', '-o', 'src/api.ts'])
@@ -245,10 +244,9 @@ export type Pet = v.InferOutput<typeof PetSchema>
 
 export const app = new Hono()
 
-export const api = app.post(
-  '/pets',
-  defineHandler({ json: PetSchema })(async (c, { json }) => {}),
-)
+const postPetsHandler = defineHandler({ json: PetSchema })(async (c, { json }) => {})
+
+export const api = app.post('/pets', postPetsHandler)
 
 export default app
 `)
@@ -267,10 +265,9 @@ export const app = new Hono()
 
 app.use(logger())
 
-export const api = app.get(
-  '/ping',
-  defineHandler(() => ({ uptime: Date.now() - startedAt })),
-)
+const getPingHandler = defineHandler(() => ({ uptime: Date.now() - startedAt }))
+
+export const api = app.get('/ping', getPingHandler)
 
 export default app
 `,
@@ -289,10 +286,9 @@ export const app = new Hono()
 
 app.use(logger())
 
-export const api = app.get(
-  '/ping',
-  defineHandler(() => ({ uptime: Date.now() - startedAt })),
-)
+const getPingHandler = defineHandler(() => ({ uptime: Date.now() - startedAt }))
+
+export const api = app.get('/ping', getPingHandler)
 
 export default app
 `)
