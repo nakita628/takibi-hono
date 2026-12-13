@@ -7,7 +7,7 @@ import { parseOpenAPI } from '../openapi/index.js'
 import { makeClients } from './client.js'
 import { writeComponents } from './components.js'
 import { resolveHandlerFiles } from './handler-files.js'
-import { writeApp, writeHandlers, writeInlineApp } from './handlers.js'
+import { writeApp, writeHandlers, writeInlineApp, writeRegisteredApp } from './handlers.js'
 import type { TakibiHonoConfig } from './layout.js'
 import { checkPackages, resolveLayout } from './layout.js'
 import { makePackageRoot } from './packages.js'
@@ -57,7 +57,9 @@ function write(
     } else {
       const handlerFiles = yield* resolveHandlerFiles(openapi, config, layout)
       const fileOf = yield* writeHandlers(openapi, config, layout, handlerFiles)
-      yield* writeApp(handlerFiles, config, layout)
+      yield* layout.registered
+        ? writeRegisteredApp(openapi, config, layout, fileOf)
+        : writeApp(handlerFiles, config, layout)
       return yield* makeClients(openapi, config, layout, process.cwd(), fileOf)
     }
     return yield* makeClients(openapi, config, layout, process.cwd())

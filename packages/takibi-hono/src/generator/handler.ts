@@ -24,6 +24,12 @@ type HandlerContext = {
   /** Component identifiers the handler may reference, with their module specifier. */
   readonly imports: readonly ImportEntry[]
   /**
+   * `defineHandler: { layout: 'single' }`: the handler of each route, by {@link routeKey},
+   * which the handler file exports as `defineHandler({...})(handler)` for the app entry to
+   * register, in place of a `new Hono()` of its own.
+   */
+  readonly handlers?: ReadonlyMap<string, string> | undefined
+  /**
    * `defineHandler: { layout: 'split' }`: the handler of each route is written in the route,
    * `defineHandler({...})(handler)`, in place of the validator middleware.
    */
@@ -309,6 +315,31 @@ function makeInlineHandler(route: Route, context: InlineAppContext, adapter: Com
   return `defineHandler({${options.join(',')}})(async(c${input})=>{})`
 }
 
+/**
+ * The app entry of `defineHandler: { layout: 'single' }` (`makeAppDeclarations`): every route
+ * is registered on the one Hono instance by the handler its handler file exports. `routes` are
+ * in the order they are registered.
+ */
+export function makeRegisteredAppCode(
+  routes: readonly Route[],
+  names: ReadonlyMap<string, string>,
+  options: {
+    readonly basePath: string | undefined
+    readonly handlersImport: string
+    readonly groups?: RouteGroups | undefined
+  },
+) {
+  const handlers = routes.map(
+    (route) => names.get(routeKey(route)) ?? toOperationVarName(route.method, route.path),
+  )
+  const calls = routes.map((route, index) =>
+    makeRouteCall(route.method, [`'${route.path}'`, handlers[index] ?? '']),
+  )
+  const imported =
+    handlers.length > 0 ? `import{${handlers.join(',')}}from'${options.handlersImport}'\n` : ''
+  return `import{Hono}from'hono'\n${imported}\n${makeAppDeclarations(options.basePath, routes, calls, options.groups)}`
+}
+
 /** What a `defineHandler` is built from: the library and the schemas it may refer to. */
 export type InlineAppContext = Pick<HandlerContext, 'lib' | 'components'>
 
@@ -415,6 +446,18 @@ export function makeHandlerCode(
   routes: readonly Route[],
   context: HandlerContext,
 ) {
+  const handlers = context.handlers
+  if (handlers !== undefined) {
+    const adapter = makeInlineAdapter(context.lib, { resolver: false })
+    const declarations = routes.map((route) => {
+      const name = handlers.get(routeKey(route)) ?? toOperationVarName(route.method, route.path)
+      return `export const ${name}=${makeInlineHandler(route, context, adapter)}`
+    })
+    return withImports(declarations.join('\n\n'), [
+      ...makeLibraryImports(context.lib).filter((entry) => entry.name !== 'Hono'),
+      ...context.imports,
+    ])
+  }
   if (context.inline === true) {
     const adapter = makeInlineAdapter(context.lib, { resolver: false })
     const calls = routes.map((route) =>

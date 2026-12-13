@@ -409,9 +409,14 @@ function mergeHandler(
   const written = inlineHandler(generatedLast)
   const kept = textOf(existing.code, existingLast)
   if (isStubHandler(existingLast)) return textOf(generated.code, generatedLast)
-  // A handler the generated app declares apart (`getPetsHandler`) is registered by its name:
-  // one written in the route is moved to the declaration (`mergeInlineAppFile`).
-  if (generatedLast.type === 'Identifier' && isWrittenInRoute(existingLast)) {
+  // A handler the generated file declares (`getPetsHandler`) is registered by its name: one
+  // written in the route is moved to the declaration (`mergeInlineAppFile`). One it imports
+  // from a handler file is not: what the user wrote in the route stays there.
+  if (
+    generatedLast.type === 'Identifier' &&
+    isWrittenInRoute(existingLast) &&
+    variableInits(generated).some((d) => d.name === generatedLast.name)
+  ) {
     return textOf(generated.code, generatedLast)
   }
   if (written === undefined) return kept
@@ -735,7 +740,24 @@ export function mergeInlineAppFile(existingCode: string, generatedCode: string) 
       given === undefined ? [] : [[written.head.end, declared.init.end, given] as const],
     ].flat()
   })
-  const merged = parseSnippet(applyRangeOps(generatedCode, [...ops, ...handlerOps]))
+  // A handler the entry imports but no route registers any more — the user kept one of their
+  // own in its place — is not imported.
+  const unused = new Set(
+    chains.length === 0
+      ? []
+      : [...handlerRoutes.keys()].filter(
+          (name) => !generated.has(name) && !new RegExp(`\\b${name}\\b`, 'u').test(registered),
+        ),
+  )
+  const importOps = importDeclarations(generatedFile).flatMap((decl) => {
+    const kept = decl.specifiers.filter((specifier) => !unused.has(specifier.local.name))
+    if (kept.length === decl.specifiers.length) return []
+    const names = kept.map((specifier) => textOf(generatedCode, specifier)).join(', ')
+    const text =
+      kept.length === 0 ? '' : `import { ${names} } from ${textOf(generatedCode, decl.source)}`
+    return [[decl.start, decl.end, text] as const]
+  })
+  const merged = parseSnippet(applyRangeOps(generatedCode, [...ops, ...handlerOps, ...importOps]))
   // The handler of a route the document no longer has is gone with the route.
   const dropped = new Set(
     [...existingRoutes.values()].flatMap((route) => {
@@ -816,6 +838,115 @@ export function mergeInlineAppFile(existingCode: string, generatedCode: string) 
     .replaceAll(/\n{3,}/gu, '\n\n')
     .trim()}\n`
   return restoreRouteComments(assembled, extractRouteInfo(existingFile))
+}
+
+/**
+ * What the existing file gave the handler `name`: `(auth, handler)`, as written. Either the
+ * handler is declared there (`export const getPetsHandler = defineHandler({...})(auth,
+ * handler)`), or the file calls a definition of that name with it, as a handler file written
+ * before the handlers were exports did (`.get('/pets', getPetsHandler(auth, handler))`).
+ * Nothing for the generator's stub.
+ */
+function givenToHandler(existing: Source, name: string) {
+  const declared = variableInits(existing).find((d) => d.name === name)
+  if (declared !== undefined) {
+    const called = inlineHandler(declared.init)
+    return called === undefined || isStubHandler(declared.init)
+      ? undefined
+      : existing.code.slice(called.head.end, declared.init.end)
+  }
+  const [call] = descendantsWhere(
+    existing.program,
+    (node): node is CallExpression =>
+      node.type === 'CallExpression' &&
+      node.callee.type === 'Identifier' &&
+      node.callee.name === name,
+  )
+  return call === undefined || isStubHandler(call)
+    ? undefined
+    : existing.code.slice(call.callee.end, call.end)
+}
+
+/**
+ * Whether a statement of an existing handler file is the generator's, which the generated
+ * file stands in for: a handler it declares now, a handler of an operation the document no
+ * longer has, or the Hono instance a handler file exported before the app entry registered
+ * the routes.
+ */
+function isGeneratedHandler(statement: Statement, generatedNames: ReadonlySet<string>) {
+  const node = statement.type === 'ExportNamedDeclaration' ? statement.declaration : statement
+  if (node?.type !== 'VariableDeclaration') return false
+  return node.declarations.some((d) => {
+    if (d.id.type !== 'Identifier') return false
+    if (generatedNames.has(d.id.name)) return true
+    if (!d.id.name.endsWith('Handler') || d.init === null) return false
+    return (
+      inlineHandler(d.init) !== undefined ||
+      chainOf(d.init).links.some((link) => toRouteCall(link.call).length > 0)
+    )
+  })
+}
+
+/**
+ * Merges a regenerated handler file of `defineHandler: { layout: 'single' }` — one `export const
+ * getPetsHandler = defineHandler({...})(handler)` per route — with the existing file.
+ *
+ * - Each handler keeps what the user gave it (`givenToHandler`): the middleware and the
+ *   handler, under the options the document has now. A stub is regenerated.
+ * - The JSDoc above an existing handler stays above it.
+ * - Every other statement is the user's and is kept above the handlers, except the
+ *   generator's own of an earlier run (`isGeneratedHandler`).
+ * - Imports are reconciled as `mergeHandlerFile` does.
+ * - An existing file that does not parse is kept as it is: its edit is still in progress.
+ */
+export function mergeHandlersFile(existingCode: string, generatedCode: string) {
+  const existingFile = parseSnippet(existingCode)
+  if (existingFile.errors.length > 0) return existingCode
+  const generatedFile = parseSnippet(generatedCode)
+  const generated = variableInits(generatedFile)
+  const existingByName = new Map(variableInits(existingFile).map((d) => [d.name, d]))
+  const ops = generated.flatMap(({ name, init, statement }) => {
+    const written = inlineHandler(init)
+    const given = givenToHandler(existingFile, name)
+    const declared = existingByName.get(name)
+    const comment =
+      declared === undefined ? undefined : commentBefore(existingCode, declared.statement.start)
+    return [
+      ...(comment === undefined
+        ? []
+        : [[statement.start, statement.start, `${comment}\n`] as const]),
+      ...(written === undefined || given === undefined
+        ? []
+        : [[written.head.end, init.end, given] as const]),
+    ]
+  })
+  const merged = applyRangeOps(generatedCode, ops)
+  const generatedNames = new Set(generated.map((d) => d.name))
+  const { body } = existingFile.program
+  const own = body.flatMap((statement, index) =>
+    statement.type === 'ImportDeclaration' || isGeneratedHandler(statement, generatedNames)
+      ? []
+      : [existingCode.slice(body[index - 1]?.end ?? 0, statement.end).trim()],
+  )
+  const generatedImportText = extractImportSection(parseSnippet(merged))
+  const code = [...own, merged.slice(generatedImportText.length).trim()].join('\n\n')
+  // An import of a name the file declares now (a definition it called) is gone with the call.
+  const stale = importDeclarations(existingFile).filter(
+    (decl) =>
+      decl.specifiers.length > 0 &&
+      decl.specifiers.every((specifier) => generatedNames.has(specifier.local.name)),
+  )
+  const imported = parseSnippet(
+    applyRangeOps(
+      existingCode,
+      stale.map((decl) => [decl.start, decl.end, ''] as const),
+    ),
+  )
+  const imports = mergeImports(imported, generatedImportText, code)
+  return `${[imports, '', code]
+    .join('\n')
+    .replaceAll(/\n{3,}/gu, '\n\n')
+    .trim()}\n`
 }
 
 /** A route as the merge knows it: `method:path`. */
@@ -1079,6 +1210,9 @@ function mergeImports(existingFile: Source, generatedImports: string, body: stri
   const generatedTypeSources = new Set(
     generatedDecls.filter((d) => d.importKind === 'type').map((d) => d.source.value),
   )
+  const generatedLocals = new Set(
+    generatedDecls.flatMap((d) => d.specifiers.map((specifier) => specifier.local.name)),
+  )
   const userImports = importDeclarations(existingFile).flatMap((decl) => {
     // The generator hardly writes `import type`, so a type-only import is the user's even
     // when it names a module the generator imports from (`import type { Pet } from
@@ -1091,6 +1225,16 @@ function mergeImports(existingFile: Source, generatedImports: string, body: stri
         named.every((name) => generatedNamedImports.has(name))
         ? []
         : [textOf(existingFile.code, decl)]
+    }
+    // A namespace or default import the generated file no longer has, which the user's code
+    // still reads (`import * as z from 'zod'` beside a handler kept in its route).
+    if (
+      named.length === 0 &&
+      decl.specifiers.length > 0 &&
+      decl.specifiers.every((specifier) => !generatedLocals.has(specifier.local.name)) &&
+      isReferenced(decl, body)
+    ) {
+      return [textOf(existingFile.code, decl)]
     }
     if (
       HANDLER_IMPORT_SOURCES.has(spec) ||
