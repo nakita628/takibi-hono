@@ -1,7 +1,6 @@
-import { Hono } from 'hono'
-import { getHandler } from '#/routes.ts'
+import { defineHandler } from 'hono/handler'
+import * as z from 'zod'
 
-export const rootHandler = new Hono().get(
-  '/',
-  getHandler(async (c) => {}),
-)
+export const getHandler = defineHandler({ response: z.object({ status: z.literal('ok') }) })(async (
+  c,
+) => {})

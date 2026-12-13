@@ -90,8 +90,8 @@ export function writeComponents(openapi: OpenAPI, config: TakibiHonoConfig, layo
   const prologue = declarations.length > 0 ? makeSchemasPrologue(schemaOptions) : ''
 
   if (layout.aggregate) {
-    // The definitions file holds the components: the definitions writer writes them together.
-    if (layout.aggregate === layout.definitions?.output) return Effect.void
+    // The app of `defineHandler` holds the components: its writer writes them together.
+    if (layout.single && layout.aggregate === layout.app) return Effect.void
     const { parts } = makeAggregateCode(openapi, config, layout)
     if (parts.length === 0) return Effect.void
     return emitFiles([

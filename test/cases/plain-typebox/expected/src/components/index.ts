@@ -43,6 +43,7 @@ export const LimitParamsSchema = Codec(
 )
   .Decode((value) => globalThis.Number(value))
   .Encode((value) => globalThis.String(value))
+
 export const RequestIdParamsSchema = Type.String()
 
 export const TotalCountHeaderSchema = Type.Integer()
@@ -58,4 +59,5 @@ export const NotFoundResponse = {
   description: 'Not found',
   content: { 'application/json': { schema: ErrorSchema } },
 }
+
 export const BadRequestResponse = { description: 'Bad request' }

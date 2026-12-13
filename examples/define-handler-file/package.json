@@ -3,7 +3,7 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "generate": "takibi-hono openapi.yaml -o src/routes.ts",
+    "generate": "takibi-hono openapi.yaml -o src/app.ts",
     "dev": "vite --host",
     "check": "tsc -p tsconfig.json",
     "test": "vp test run"

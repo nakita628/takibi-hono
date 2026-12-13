@@ -65,6 +65,7 @@ export const UserIdParamsSchema = resolver(
     ),
   ),
 )
+
 export const PageParamsSchema = resolver(
   v.pipe(
     v.optional(
@@ -102,6 +103,7 @@ export const UserFoundResponse = {
     },
   },
 }
+
 export const NotFoundResponse = { description: 'Not found' }
 
 export const AdminExample = {

@@ -1,7 +1,6 @@
-import { Hono } from 'hono'
-import { get202401ReportsHandler } from '../routes'
+import { defineHandler } from 'hono/handler'
+import * as v from 'valibot'
 
-export const _202401Handler = new Hono().get(
-  '/2024-01/reports',
-  get202401ReportsHandler(async (c) => {}),
-)
+export const get202401ReportsHandler = defineHandler({ response: v.array(v.string()) })(async (
+  c,
+) => {})

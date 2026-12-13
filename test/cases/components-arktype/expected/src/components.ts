@@ -58,6 +58,7 @@ export const UserSchema = type({
 export type User = typeof UserSchema.infer
 
 export const UserIdParamsSchema = resolver(type('string.uuid'))
+
 export const PageParamsSchema = resolver(
   type('string')
     .pipe((data, ctx) => {
@@ -88,6 +89,7 @@ export const UserFoundResponse = {
     },
   },
 }
+
 export const NotFoundResponse = { description: 'Not found' }
 
 export const AdminExample = {

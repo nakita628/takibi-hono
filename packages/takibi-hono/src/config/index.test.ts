@@ -135,41 +135,43 @@ describe('parseConfig', () => {
   })
 
   it.each([
-    [{ output: 'src/routes.ts' }, { output: 'src/routes.ts' }],
-    [{ output: 'src/routes' }, { output: 'src/routes/index.ts' }],
-    [
-      { output: 'src/routes.ts', template: true },
-      { output: 'src/routes.ts', template: true },
-    ],
-    [
-      { output: 'src/routes', split: true, package: '@acme/routes', template: true },
-      { output: 'src/routes', split: true, package: '@acme/routes', template: true },
-    ],
-  ])('accepts defineHandler %j, as a component kind with template', async (value, decoded) => {
-    expect(await parse({ ...base, defineHandler: value })).toStrictEqual({
-      ...base,
-      defineHandler: decoded,
-    })
-  })
+    ['handlers', 'handlers'],
+    ['inline', 'inline'],
+    [{ output: 'src/app.ts' }, { output: 'src/app.ts' }],
+    [{ output: 'src/app' }, { output: 'src/app/index.ts' }],
+  ])(
+    'accepts defineHandler %j: handler files on one app, or the app in one file',
+    async (value, decoded) => {
+      expect(await parse({ ...base, defineHandler: value })).toStrictEqual({
+        ...base,
+        defineHandler: decoded,
+      })
+    },
+  )
 
   it.each([
     ['client', { client: { output: 'src/client.ts' } }],
     ['type', { type: { output: 'src/types.ts' } }],
     ['docs', { docs: { output: 'docs/api.md' } }],
-  ])('asks for defineHandler.template when %s needs the app entry', async (key, extra) => {
-    const error = await parseError({
-      ...base,
-      defineHandler: { output: 'src/routes.ts' },
-      ...extra,
-    })
-    expect(error).toStrictEqual(
-      new ConfigError({
-        message: `Invalid config: ${key} needs the app entry: set defineHandler.template, which writes it along with the handlers.`,
-      }),
-    )
+  ])('takes %s beside defineHandler, whose file is the app entry', async (_, extra) => {
+    const config = await parse({ ...base, defineHandler: { output: 'src/app.ts' }, ...extra })
+    expect(config.defineHandler).toStrictEqual({ output: 'src/app.ts' })
   })
 
-  it('takes docs with curl without the app entry', async () => {
+  it.each(['handlers', 'inline'])(
+    'takes output, the directory of the handler files, beside defineHandler %s',
+    async (defineHandler) => {
+      const config = { ...base, defineHandler, output: 'src/server/handlers' }
+      expect(await parse(config)).toStrictEqual(config)
+    },
+  )
+
+  it('takes split beside defineHandler inline, whose handler files are Hono instances', async () => {
+    const config = { ...base, defineHandler: 'inline', split: true }
+    expect(await parse(config)).toStrictEqual(config)
+  })
+
+  it('takes docs with curl', async () => {
     const config = {
       ...base,
       defineHandler: { output: 'src/routes.ts' },
@@ -183,6 +185,16 @@ describe('parseConfig', () => {
       'defineHandler with openapi',
       { ...base, defineHandler: { output: 'src/routes.ts' }, openapi: true },
       'Invalid config: defineHandler cannot be combined with openapi: hono-openapi reads the validators in front of a handler, and defineHandler validates inside it.',
+    ],
+    [
+      'defineHandler.output with output',
+      { ...base, defineHandler: { output: 'src/routes.ts' }, output: 'src/handlers' },
+      'Invalid config: output is the directory of the handler files, which defineHandler.output does not write: its routes and their handlers are in that one file.',
+    ],
+    [
+      'defineHandler handlers with split',
+      { ...base, defineHandler: 'handlers', split: true },
+      "Invalid config: split exports the Hono instance of each handler file, which only defineHandler: 'inline' writes: the other forms register every route on one instance.",
     ],
     [
       'defineHandler with typebox',

@@ -39,6 +39,7 @@ export const UserSchema = z
 export type User = z.infer<typeof UserSchema>
 
 export const UserIdParamsSchema = resolver(z.uuid())
+
 export const PageParamsSchema = resolver(
   z
     .preprocess(
@@ -68,6 +69,7 @@ export const UserFoundResponse = {
     },
   },
 }
+
 export const NotFoundResponse = { description: 'Not found' }
 
 export const AdminExample = {

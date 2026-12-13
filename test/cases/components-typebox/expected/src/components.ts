@@ -95,6 +95,7 @@ export const UserSchema = Type.Object(
 export type User = Static<typeof UserSchema>
 
 export const UserIdParamsSchema = resolver(toStandardSchemaV1(Type.String({ format: 'uuid' })))
+
 export const PageParamsSchema = resolver(
   toStandardSchemaV1(
     Type.Optional(
@@ -134,6 +135,7 @@ export const UserFoundResponse = {
     },
   },
 }
+
 export const NotFoundResponse = { description: 'Not found' }
 
 export const AdminExample = {

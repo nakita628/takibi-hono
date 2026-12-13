@@ -53,6 +53,7 @@ export const LimitParamsSchema = resolver(
     })
     .to('number.integer >= 1 & number.integer <= 100'),
 )
+
 export const RequestIdParamsSchema = resolver(type('string'))
 
 export const TotalCountHeaderSchema = resolver(type('number.integer'))
@@ -68,4 +69,5 @@ export const NotFoundResponse = {
   description: 'Not found',
   content: { 'application/json': { schema: resolver(ErrorSchema) } },
 }
+
 export const BadRequestResponse = { description: 'Bad request' }

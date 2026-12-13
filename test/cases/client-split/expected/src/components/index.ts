@@ -29,6 +29,7 @@ export const LimitParamsSchema = resolver(
     z.number().int().min(1).max(100),
   ),
 )
+
 export const RequestIdParamsSchema = resolver(z.string())
 
 export const TotalCountHeaderSchema = resolver(z.int())
@@ -44,4 +45,5 @@ export const NotFoundResponse = {
   description: 'Not found',
   content: { 'application/json': { schema: resolver(ErrorSchema) } },
 }
+
 export const BadRequestResponse = { description: 'Bad request' }

@@ -1,7 +1,0 @@
-export * from './deletePetsPetId'
-export * from './get'
-export * from './get202401Reports'
-export * from './getPets'
-export * from './getPetsPetId'
-export * from './postPets'
-export * from './postPetsPetIdPhotos'

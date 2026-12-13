@@ -80,6 +80,7 @@ export const LimitParamsSchema = resolver(
       .Encode((value) => globalThis.String(value)),
   ),
 )
+
 export const RequestIdParamsSchema = resolver(toStandardSchemaV1(Type.String()))
 
 export const TotalCountHeaderSchema = resolver(toStandardSchemaV1(Type.Integer()))
@@ -95,4 +96,5 @@ export const NotFoundResponse = {
   description: 'Not found',
   content: { 'application/json': { schema: resolver(toStandardSchemaV1(ErrorSchema)) } },
 }
+
 export const BadRequestResponse = { description: 'Bad request' }

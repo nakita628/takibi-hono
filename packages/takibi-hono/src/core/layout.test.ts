@@ -70,48 +70,65 @@ describe('resolveLayout', () => {
   })
 })
 
+/** What `defineHandler` decides of a layout. */
+function flags(layout: ReturnType<typeof resolveLayout>) {
+  return {
+    single: layout.single,
+    inline: layout.inline,
+    registered: layout.registered,
+    app: layout.app,
+    handlersDir: layout.handlersDir,
+    aggregate: layout.aggregate,
+  }
+}
+
 describe('resolveLayout: defineHandler', () => {
-  it('has no definitions without defineHandler, and scaffolds', () => {
-    const layout = resolveLayout(base)
-    expect(layout.definitions).toBe(undefined)
-    expect(layout.scaffold).toBe(true)
-  })
-
-  it('shares the definitions file with the components, and stands alone without template', () => {
-    const layout = resolveLayout({ ...base, defineHandler: { output: 'src/routes.ts' } })
-    expect(layout.definitions).toStrictEqual({
-      output: 'src/routes.ts',
-      split: false,
-      exportTypes: false,
-      package: undefined,
+  it.each([
+    [
+      'without defineHandler: handler files the entry mounts',
+      {},
+      { single: false, inline: false, registered: false, app: 'src/server/index.ts' },
+    ],
+    [
+      'inline: handler files with each handler in its route, which the entry mounts',
+      { defineHandler: 'inline' },
+      { single: false, inline: true, registered: false, app: 'src/server/index.ts' },
+    ],
+    [
+      'handlers: handler files of handlers, which the entry registers',
+      { defineHandler: 'handlers' },
+      { single: false, inline: false, registered: true, app: 'src/server/index.ts' },
+    ],
+  ] as const)('%s', (_, config, expected) => {
+    const layout = resolveLayout({ ...base, ...config, output: 'src/server/handlers' })
+    expect(flags(layout)).toStrictEqual({
+      ...expected,
+      handlersDir: 'src/server/handlers',
+      aggregate: 'src/components/index.ts',
     })
-    expect(layout.aggregate).toBe('src/routes.ts')
-    expect(layout.targets.schemas?.output).toBe('src/routes.ts')
-    expect(layout.scaffold).toBe(false)
   })
 
-  it('keeps the components apart when components names a module, and scaffolds with template', () => {
+  it('makes the file of defineHandler.output the whole app, which holds the components', () => {
+    const layout = resolveLayout({ ...base, defineHandler: { output: 'src/server/app.ts' } })
+    expect(flags(layout)).toStrictEqual({
+      single: true,
+      inline: false,
+      registered: false,
+      app: 'src/server/app.ts',
+      handlersDir: 'src/handlers',
+      aggregate: 'src/server/app.ts',
+    })
+    expect(layout.targets.schemas?.output).toBe('src/server/app.ts')
+  })
+
+  it('keeps the components apart when components names a module', () => {
     const layout = resolveLayout({
       ...base,
-      defineHandler: { output: 'src/routes.ts', template: true },
+      defineHandler: { output: 'src/app.ts' },
       components: { output: 'src/components.ts' },
     })
+    expect(layout.app).toBe('src/app.ts')
     expect(layout.aggregate).toBe('src/components.ts')
-    expect(layout.scaffold).toBe(true)
-  })
-
-  it('takes a split target of their own, as a component kind, with the components apart', () => {
-    const layout = resolveLayout({
-      ...base,
-      defineHandler: { output: 'packages/routes/src', split: true, package: '@acme/routes' },
-    })
-    expect(layout.definitions).toStrictEqual({
-      output: 'packages/routes/src',
-      split: true,
-      exportTypes: false,
-      package: '@acme/routes',
-    })
-    expect(layout.aggregate).toBe('src/components/index.ts')
   })
 })
 

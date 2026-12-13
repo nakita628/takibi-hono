@@ -547,34 +547,6 @@ paths:
       expect(read('src/handlers/user-profiles.ts')).toContain('const broken = (')
     })
 
-    it('reserves the export of a renamed file against the definitions', async () => {
-      await fsp.writeFile(
-        'comments.yaml',
-        `openapi: 3.1.0
-info: { title: Comments, version: 1.0.0 }
-paths:
-  /postcomments:
-    get:
-      responses:
-        '200': { description: ok }
-  /comments:
-    post:
-      responses:
-        '200': { description: ok }
-`,
-      )
-      const withDefinitions = {
-        input: 'comments.yaml',
-        schema: 'zod',
-        defineHandler: { output: 'src/routes.ts', template: true },
-      } as const
-      await runGenerator(hono(withDefinitions))
-      await fsp.rename('src/handlers/postcomments.ts', 'src/handlers/postComments.ts')
-      await runGenerator(hono(withDefinitions))
-      expect(read('src/handlers/postComments.ts')).toContain('export const postCommentsHandler')
-      expect(read('src/routes.ts')).not.toMatch(/export const postCommentsHandler\b/u)
-    })
-
     it('does not give the root a file named root', async () => {
       await fsp.writeFile(
         'root.yaml',
@@ -827,7 +799,6 @@ export async function getPets(options?: ClientRequestOptions) {
       input: 'openapi.yaml',
       schema: 'zod',
       pathAlias: '#/',
-      defineHandler: { output: 'src/routes.ts', template: true },
       components: { schemas: { output: 'src/components/schemas', split: true } },
       client: { output: 'src/lib/client.ts', baseUrl: '/' },
       rpc: { output: 'src/lib/rpc.ts' },
@@ -836,14 +807,11 @@ export async function getPets(options?: ClientRequestOptions) {
     it('names every generated file an import refers to by its file, as Node resolves it', async () => {
       await runGenerator(hono(config))
       expect(read('src/components/schemas/index.ts')).toBe("export * from './pet.ts'\n")
-      expect(read('src/routes.ts')).toContain(
-        "import { PetSchema } from '#/components/schemas/index.ts'",
-      )
       expect(read('src/handlers/index.ts')).toBe(
         "export * from './pets.ts'\nexport * from './users.ts'\n",
       )
       expect(read('src/handlers/pets.ts')).toContain(
-        "import { getPetsHandler, postPetsHandler } from '#/routes.ts'",
+        "import { PetSchema } from '#/components/schemas/index.ts'",
       )
       expect(read('src/index.ts')).toContain(
         "import { petsHandler, usersHandler } from './handlers/index.ts'",
@@ -856,34 +824,612 @@ export async function getPets(options?: ClientRequestOptions) {
       await runGenerator(hono(config))
       await fsp.writeFile(
         'src/handlers/users.ts',
-        read('src/handlers/users.ts').replace(
-          'async (c, { param }) => {}',
-          '(c, { param }) => param.id',
-        ),
+        read('src/handlers/users.ts').replace('(c) => {}', "(c) => c.req.valid('param').id"),
       )
-      const files = ['src/index.ts', 'src/routes.ts', 'src/handlers/pets.ts', 'src/lib/rpc.ts']
+      const files = ['src/index.ts', 'src/handlers/pets.ts', 'src/lib/rpc.ts']
       const before = files.map(read)
       await runGenerator(hono(config))
       expect(files.map(read)).toStrictEqual(before)
-      expect(read('src/handlers/users.ts')).toContain('(c, { param }) => param.id')
-      expect(read('src/handlers/users.ts')).toContain("from '#/routes.ts'")
+      expect(read('src/handlers/users.ts')).toContain("(c) => c.req.valid('param').id")
     })
 
     it('completes the imports of a project generated without the alias', async () => {
       const { pathAlias: _, ...relative } = config
       await runGenerator(hono(relative))
-      expect(read('src/handlers/pets.ts')).toContain("from '../routes'")
+      expect(read('src/handlers/pets.ts')).toContain("from '../components/schemas'")
       await runGenerator(hono(config))
-      expect(read('src/handlers/pets.ts')).toContain("from '#/routes.ts'")
-      expect(read('src/handlers/pets.ts')).not.toContain("from '../routes'")
+      expect(read('src/handlers/pets.ts')).toContain("from '#/components/schemas/index.ts'")
+      expect(read('src/handlers/pets.ts')).not.toContain("from '../components/schemas'")
     })
 
     it('leaves the specifiers as they are under an alias of the tsconfig', async () => {
       await runGenerator(hono({ ...config, pathAlias: '@/' }))
-      expect(read('src/handlers/pets.ts')).toContain("from '@/routes'")
+      expect(read('src/handlers/pets.ts')).toContain("from '@/components/schemas'")
       expect(read('src/handlers/index.ts')).toBe(
         "export * from './pets'\nexport * from './users'\n",
       )
+    })
+
+    it('completes the imports of the app of defineHandler, and of its client', async () => {
+      await runGenerator(hono({ ...config, defineHandler: { output: 'src/app.ts' } }))
+      expect(read('src/app.ts')).toContain(
+        "import { PetSchema } from '#/components/schemas/index.ts'",
+      )
+      expect(read('src/lib/client.ts')).toContain("import type { AppType } from '#/app.ts'")
+      expect(fs.existsSync('src/handlers')).toBe(false)
+    })
+
+    it('completes the imports of the entry and the handler files of defineHandler handlers', async () => {
+      await runGenerator(hono({ ...config, defineHandler: 'handlers' }))
+      expect(read('src/index.ts')).toContain("} from './handlers/index.ts'")
+      expect(read('src/handlers/index.ts')).toBe(
+        "export * from './pets.ts'\nexport * from './users.ts'\n",
+      )
+      expect(read('src/handlers/pets.ts')).toContain(
+        "import { PetSchema } from '#/components/schemas/index.ts'",
+      )
+    })
+  })
+
+  describe('defineHandler handlers', () => {
+    const config = {
+      input: 'slugs.yaml',
+      schema: 'zod',
+      defineHandler: 'handlers',
+      basePath: '/api',
+    } as const
+
+    beforeEach(async () => {
+      await fsp.writeFile(
+        'slugs.yaml',
+        `openapi: 3.1.0
+info: { title: Slugs, version: 1.0.0 }
+paths:
+  /{slug}:
+    get:
+      parameters:
+        - { name: slug, in: path, required: true, schema: { type: string } }
+      responses: { '200': { description: ok } }
+  /pets:
+    get:
+      responses:
+        '200':
+          description: ok
+          content:
+            application/json:
+              schema: { type: array, items: { $ref: '#/components/schemas/Pet' } }
+    post:
+      requestBody:
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/Pet' }
+      responses: { '201': { $ref: '#/components/responses/Created' } }
+    head:
+      responses: { '200': { description: ok } }
+components:
+  schemas:
+    Pet: { type: object, required: [name], properties: { name: { type: string } } }
+  responses:
+    Created: { description: created }
+    NotFound: { description: Not found }
+`,
+      )
+    })
+
+    const PETS = `import { defineHandler } from 'hono/handler'
+import * as z from 'zod'
+import { PetSchema } from '../components'
+
+export const getPetsHandler = defineHandler({ response: z.array(PetSchema) })(async (c) => {})
+
+export const postPetsHandler = defineHandler({ json: PetSchema })(async (c, { json }) => {})
+`
+
+    const ENTRY = `import { Hono } from 'hono'
+import { getPetsHandler, postPetsHandler, getSlugHandler } from './handlers'
+
+export const app = new Hono().basePath('/api')
+
+export const api = app
+  .get('/pets', getPetsHandler)
+  .post('/pets', postPetsHandler)
+  .get('/:slug', getSlugHandler)
+
+export type AppType = typeof api
+
+export default app
+`
+
+    it('writes the one Hono instance in the entry, every route registered on it, and the handlers each handler file exports', async () => {
+      await runGenerator(hono(config))
+      expect(list('src')).toStrictEqual([
+        'components/index.ts',
+        'handlers/index.ts',
+        'handlers/pets.ts',
+        'handlers/slug.ts',
+        'index.ts',
+      ])
+      expect(read('src/index.ts')).toBe(ENTRY)
+      expect(read('src/handlers/index.ts')).toBe("export * from './pets'\nexport * from './slug'\n")
+      expect(read('src/handlers/pets.ts')).toBe(PETS)
+      expect(read('src/handlers/slug.ts')).toBe(`import { defineHandler } from 'hono/handler'
+import * as z from 'zod'
+
+export const getSlugHandler = defineHandler({ param: z.object({ slug: z.string() }) })(async (
+  c,
+  { param },
+) => {})
+`)
+    })
+
+    it('writes the same files when it runs again', async () => {
+      await runGenerator(hono(config))
+      await runGenerator(hono(config))
+      expect(read('src/index.ts')).toBe(ENTRY)
+      expect(read('src/handlers/pets.ts')).toBe(PETS)
+    })
+
+    it('keeps what each handler is given, under the options the document has now', async () => {
+      await runGenerator(hono(config))
+      await fsp.writeFile(
+        'src/handlers/pets.ts',
+        PETS.replace(
+          "import { PetSchema } from '../components'\n",
+          "import { PetSchema } from '../components'\nimport { auth } from '../auth'\n\nconst loader = defineHandler(() => [])\n",
+        )
+          .replace('(async (c) => {})', '(auth, () => [])')
+          .replace(
+            'export const postPetsHandler',
+            '/** Adds a pet. */\nexport const postPetsHandler',
+          )
+          .replace('(async (c, { json }) => {})', '((c, { json }) => json)'),
+      )
+      await fsp.writeFile(
+        'slugs.yaml',
+        read('slugs.yaml').replace(
+          "responses: { '201': { $ref: '#/components/responses/Created' } }",
+          `responses:
+        '201':
+          description: created
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Pet' }`,
+        ),
+      )
+      await runGenerator(hono(config))
+      expect(read('src/handlers/pets.ts')).toBe(`import { defineHandler } from 'hono/handler'
+import * as z from 'zod'
+import { PetSchema } from '../components'
+import { auth } from '../auth'
+
+const loader = defineHandler(() => [])
+
+export const getPetsHandler = defineHandler({ response: z.array(PetSchema) })(auth, () => [])
+
+/** Adds a pet. */
+export const postPetsHandler = defineHandler({ json: PetSchema, response: PetSchema })(
+  (c, { json }) => json,
+)
+`)
+    })
+
+    it('keeps the middleware of the app and of a route in the entry, and the code beside the app', async () => {
+      await runGenerator(hono(config))
+      const withMiddleware = ENTRY.replace(
+        "import { Hono } from 'hono'\n",
+        "import { Hono } from 'hono'\nimport { logger } from 'hono/logger'\n",
+      )
+        .replace(
+          "new Hono().basePath('/api')\n",
+          "new Hono<{ Variables: { user: string } }>().basePath('/api')\n\napp.use(logger())\n",
+        )
+        .replace("  .post('/pets', postPetsHandler)", "  .post('/pets', logger(), postPetsHandler)")
+        .replace(
+          "  .get('/:slug', getSlugHandler)\n",
+          "  .get('/:slug', getSlugHandler)\n  .notFound((c) => c.text('nothing here', 404))\n",
+        )
+      const edited = `${withMiddleware}\nexport const port = 3000\n`
+      await fsp.writeFile('src/index.ts', edited)
+      await runGenerator(hono(config))
+      expect(read('src/index.ts')).toBe(
+        edited
+          .replace("import { logger } from 'hono/logger'\n", '')
+          .replace(
+            "} from './handlers'\n",
+            "} from './handlers'\nimport { logger } from 'hono/logger'\n",
+          ),
+      )
+    })
+
+    it('takes over an entry that mounted a Hono instance per handler file, and the handlers of those files', async () => {
+      await runGenerator(hono(config))
+      await fsp.writeFile(
+        'src/index.ts',
+        `import { Hono } from 'hono'
+import { petsHandler, slugHandler } from './handlers'
+
+const app = new Hono().basePath('/api')
+
+export const api = app.route('/', petsHandler).route('/', slugHandler)
+
+export type AppType = typeof api
+
+export default app
+`,
+      )
+      await fsp.writeFile(
+        'src/handlers/pets.ts',
+        `import { Hono } from 'hono'
+import { getPetsHandler, postPetsHandler } from '../routes'
+
+export const petsHandler = new Hono()
+  .get('/pets', getPetsHandler(async () => []))
+  .post('/pets', postPetsHandler(async (c, { json }) => {}))
+`,
+      )
+      await runGenerator(hono(config))
+      expect(read('src/index.ts')).toBe(ENTRY)
+      expect(read('src/handlers/pets.ts')).toBe(
+        PETS.replace('(async (c) => {})', '(async () => [])'),
+      )
+    })
+
+    it('drops the route and the handler of an operation the document no longer has', async () => {
+      await runGenerator(hono(config))
+      await fsp.writeFile(
+        'slugs.yaml',
+        read('slugs.yaml').replace(/ {4}post:[\s\S]*? {4}head:/u, '    head:'),
+      )
+      await runGenerator(hono(config))
+      expect(read('src/index.ts')).not.toContain('postPetsHandler')
+      expect(read('src/handlers/pets.ts')).not.toContain('postPetsHandler')
+    })
+
+    it('creates the client with AppType, the type of the one app', async () => {
+      await runGenerator(hono({ ...config, client: { output: 'src/client.ts', baseUrl: '/' } }))
+      expect(read('src/client.ts')).toContain("import type { AppType } from '.'")
+    })
+  })
+
+  describe('defineHandler inline', () => {
+    const config = {
+      input: 'slugs.yaml',
+      schema: 'zod',
+      defineHandler: 'inline',
+      basePath: '/api',
+    } as const
+
+    beforeEach(async () => {
+      await fsp.writeFile(
+        'slugs.yaml',
+        `openapi: 3.1.0
+info: { title: Slugs, version: 1.0.0 }
+paths:
+  /{slug}:
+    get:
+      parameters:
+        - { name: slug, in: path, required: true, schema: { type: string } }
+      responses: { '200': { description: ok } }
+  /pets:
+    get:
+      responses:
+        '200':
+          description: ok
+          content:
+            application/json:
+              schema: { type: array, items: { $ref: '#/components/schemas/Pet' } }
+    post:
+      requestBody:
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/Pet' }
+      responses: { '201': { $ref: '#/components/responses/Created' } }
+    head:
+      responses: { '200': { description: ok } }
+components:
+  schemas:
+    Pet: { type: object, required: [name], properties: { name: { type: string } } }
+  responses:
+    Created: { description: created }
+    NotFound: { description: Not found }
+`,
+      )
+    })
+
+    const PETS = `import { Hono } from 'hono'
+import { defineHandler } from 'hono/handler'
+import * as z from 'zod'
+import { PetSchema } from '../components'
+
+export const petsHandler = new Hono()
+  .get(
+    '/pets',
+    defineHandler({ response: z.array(PetSchema) })(async (c) => {}),
+  )
+  .post(
+    '/pets',
+    defineHandler({ json: PetSchema })(async (c, { json }) => {}),
+  )
+`
+
+    const ENTRY = `import { Hono } from 'hono'
+import { petsHandler, slugHandler } from './handlers'
+
+export const app = new Hono().basePath('/api')
+
+export const api = app.route('/', petsHandler).route('/', slugHandler)
+
+export type AppType = typeof api
+
+export default app
+`
+
+    it('writes handler files that are a Hono with each handler in its route, and the entry that mounts them', async () => {
+      await runGenerator(hono(config))
+      expect(list('src')).toStrictEqual([
+        'components/index.ts',
+        'handlers/index.ts',
+        'handlers/pets.ts',
+        'handlers/slug.ts',
+        'index.ts',
+      ])
+      expect(read('src/index.ts')).toBe(ENTRY)
+      expect(read('src/handlers/pets.ts')).toBe(PETS)
+    })
+
+    it('keeps what each defineHandler is called with under the options the document has now, and the middleware of the app', async () => {
+      await runGenerator(hono(config))
+      await fsp.writeFile(
+        'src/handlers/pets.ts',
+        PETS.replace(
+          "import { PetSchema } from '../components'\n",
+          "import { PetSchema } from '../components'\nimport { auth } from '../auth'\n\nconst loader = defineHandler(() => [])\n",
+        )
+          .replace('(async (c) => {})', '(auth, () => [])')
+          .replace('  .post(', '  /** Adds a pet. */\n  .post(')
+          .replace('(async (c, { json }) => {})', '((c, { json }) => json)'),
+      )
+      await fsp.writeFile(
+        'src/index.ts',
+        ENTRY.replace('\nexport const api', '\napp.use(logger())\n\nexport const api'),
+      )
+      await fsp.writeFile(
+        'slugs.yaml',
+        read('slugs.yaml').replace(
+          "responses: { '201': { $ref: '#/components/responses/Created' } }",
+          `responses:
+        '201':
+          description: created
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Pet' }`,
+        ),
+      )
+      await runGenerator(hono(config))
+      expect(read('src/handlers/pets.ts')).toBe(`import { Hono } from 'hono'
+import { defineHandler } from 'hono/handler'
+import * as z from 'zod'
+import { PetSchema } from '../components'
+import { auth } from '../auth'
+
+const loader = defineHandler(() => [])
+
+export const petsHandler = new Hono()
+  .get(
+    '/pets',
+    defineHandler({ response: z.array(PetSchema) })(auth, () => []),
+  )
+  /** Adds a pet. */
+  .post(
+    '/pets',
+    defineHandler({ json: PetSchema, response: PetSchema })((c, { json }) => json),
+  )
+`)
+      expect(read('src/index.ts')).toBe(
+        ENTRY.replace('\nexport const api', '\napp.use(logger())\n\nexport const api'),
+      )
+    })
+
+    it('exports a group per handler file under split', async () => {
+      await runGenerator(hono({ ...config, split: true }))
+      expect(read('src/index.ts')).toBe(`import { Hono } from 'hono'
+import { petsHandler, slugHandler } from './handlers'
+
+export const app = new Hono().basePath('/api')
+
+export const pets = app.route('/', petsHandler)
+
+export const slug = app.route('/', slugHandler)
+
+export default app
+`)
+    })
+  })
+
+  describe('defineHandler: { output }', () => {
+    const config = {
+      input: 'slugs.yaml',
+      schema: 'zod',
+      defineHandler: { output: 'src/app.ts' },
+    } as const
+
+    beforeEach(async () => {
+      await fsp.writeFile(
+        'slugs.yaml',
+        `openapi: 3.1.0
+info: { title: Slugs, version: 1.0.0 }
+paths:
+  /{slug}:
+    get:
+      parameters:
+        - { name: slug, in: path, required: true, schema: { type: string } }
+      responses: { '200': { description: ok } }
+  /pets:
+    get:
+      responses:
+        '200':
+          description: ok
+          content:
+            application/json:
+              schema: { type: array, items: { $ref: '#/components/schemas/Pet' } }
+    post:
+      requestBody:
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/Pet' }
+      responses: { '201': { $ref: '#/components/responses/Created' } }
+    head:
+      responses: { '200': { description: ok } }
+components:
+  schemas:
+    Pet: { type: object, required: [name], properties: { name: { type: string } } }
+  responses:
+    Created: { description: created }
+    NotFound: { description: Not found }
+`,
+      )
+    })
+
+    const APP = `import { Hono } from 'hono'
+import { defineHandler } from 'hono/handler'
+import * as z from 'zod'
+
+export const PetSchema = z.object({ name: z.string() })
+
+export type Pet = z.infer<typeof PetSchema>
+
+export const CreatedResponse = { description: 'created' }
+
+export const NotFoundResponse = { description: 'Not found' }
+
+export const app = new Hono()
+
+export const api = app
+  .get(
+    '/pets',
+    defineHandler({ response: z.array(PetSchema) })(async (c) => {}),
+  )
+  .post(
+    '/pets',
+    defineHandler({ json: PetSchema })(async (c, { json }) => {}),
+  )
+  .get(
+    '/:slug',
+    defineHandler({ param: z.object({ slug: z.string() }) })(async (c, { param }) => {}),
+  )
+
+export type AppType = typeof api
+
+export default app
+`
+
+    it('writes one app: one Hono instance, each defineHandler in its route, a route at a path parameter last', async () => {
+      await runGenerator(hono(config))
+      expect(list('src')).toStrictEqual(['app.ts'])
+      expect(read('src/app.ts')).toBe(APP)
+    })
+
+    it('keeps the handlers, the middleware and the code of the user when it runs again', async () => {
+      await runGenerator(hono(config))
+      const edited = APP.replace(
+        "import { Hono } from 'hono'",
+        "import { Hono } from 'hono'\nimport { logger } from 'hono/logger'",
+      )
+        .replace(
+          'export const app = new Hono()\n',
+          '// The pets, in memory.\nconst pets: Pet[] = []\n\nexport const app = new Hono<{ Variables: { user: string } }>()\n\napp.use(logger())\n',
+        )
+        .replace('(async (c) => {}))', '(() => pets))')
+        .replace(
+          "  .post(\n    '/pets',\n    defineHandler({ json: PetSchema })(async (c, { json }) => {}),\n  )",
+          "  /** Adds a pet. */\n  .post(\n    '/pets',\n    logger(),\n    defineHandler({ json: PetSchema })((c, { json }) => {\n      pets.push(json)\n      return c.body(null, 201)\n    }),\n  )",
+        )
+        .replace(
+          '\nexport type AppType',
+          "  .notFound((c) => c.text('nothing here', 404))\n\nexport type AppType",
+        )
+      await fsp.writeFile('src/app.ts', edited)
+      await runGenerator(hono(config))
+      expect(read('src/app.ts')).toBe(
+        edited
+          .replace(
+            "import * as z from 'zod'\n",
+            "import * as z from 'zod'\nimport { logger } from 'hono/logger'\n",
+          )
+          .replace(
+            "import { Hono } from 'hono'\nimport { logger } from 'hono/logger'",
+            "import { Hono } from 'hono'",
+          ),
+      )
+    })
+
+    it('writes the options of a defineHandler again from the document, around the handler', async () => {
+      await runGenerator(hono(config))
+      await fsp.writeFile(
+        'src/app.ts',
+        APP.replace('(async (c, { json }) => {})', '((c, { json }) => json)'),
+      )
+      await fsp.writeFile(
+        'slugs.yaml',
+        read('slugs.yaml').replace(
+          "responses: { '201': { $ref: '#/components/responses/Created' } }",
+          `responses:
+        '201':
+          description: created
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Pet' }`,
+        ),
+      )
+      await runGenerator(hono(config))
+      expect(read('src/app.ts')).toContain(
+        'defineHandler({ json: PetSchema, response: PetSchema })((c, { json }) => json)',
+      )
+    })
+
+    it('drops the route of an operation the document no longer has', async () => {
+      await runGenerator(hono(config))
+      await fsp.writeFile(
+        'slugs.yaml',
+        read('slugs.yaml').replace(/ {2}\/\{slug\}:[\s\S]*? {2}\/pets:/u, '  /pets:'),
+      )
+      await runGenerator(hono(config))
+      expect(read('src/app.ts')).not.toContain("'/:slug'")
+    })
+
+    it('imports the components from their module when components names one', async () => {
+      await runGenerator(hono({ ...config, components: { output: 'src/components.ts' } }))
+      expect(list('src')).toStrictEqual(['app.ts', 'components.ts'])
+      expect(read('src/app.ts')).toBe(`import { Hono } from 'hono'
+import { defineHandler } from 'hono/handler'
+import * as z from 'zod'
+import { PetSchema } from './components'
+
+export const app = new Hono()
+
+export const api = app
+  .get(
+    '/pets',
+    defineHandler({ response: z.array(PetSchema) })(async (c) => {}),
+  )
+  .post(
+    '/pets',
+    defineHandler({ json: PetSchema })(async (c, { json }) => {}),
+  )
+  .get(
+    '/:slug',
+    defineHandler({ param: z.object({ slug: z.string() }) })(async (c, { param }) => {}),
+  )
+
+export type AppType = typeof api
+
+export default app
+`)
+    })
+
+    it('creates the client with the type of the app', async () => {
+      await runGenerator(hono({ ...config, client: { output: 'src/client.ts', baseUrl: '/' } }))
+      expect(read('src/client.ts')).toContain("import type { AppType } from './app'")
     })
   })
 
@@ -973,216 +1519,6 @@ export const userProfilesHandler2 = new Hono().get(
   sValidator('param', z.object({ user_profiles: z.string() })),
   (c) => c.text('snake'),
 )
-`)
-    })
-
-    it('numbers the export past the definitions of defineHandler, which keep their names', async () => {
-      await fsp.writeFile(
-        'definitions.yaml',
-        `openapi: 3.1.0
-info: { title: Definitions, version: 1.0.0 }
-paths:
-  /pets:
-    get: { responses: { '200': { description: ok } } }
-  /{get_pets}:
-    get:
-      parameters:
-        - { name: get_pets, in: path, required: true, schema: { type: string } }
-      responses: { '200': { description: ok } }
-  /get-pets:
-    get: { responses: { '200': { description: ok } } }
-`,
-      )
-      await runGenerator(
-        hono({
-          input: 'definitions.yaml',
-          schema: 'zod',
-          defineHandler: { output: 'src/definitions.ts', template: true },
-        }),
-      )
-      expect(read('src/definitions.ts')).toBe(`import { defineHandler } from 'hono/handler'
-import * as z from 'zod'
-
-export const getPetsHandler2 = defineHandler({})
-
-export const getGetPetsHandler = defineHandler({ param: z.object({ get_pets: z.string() }) })
-
-export const getGetPetsHandler2 = defineHandler({})
-`)
-      expect(read('src/handlers/{get_pets}.ts')).toBe(`import { Hono } from 'hono'
-import { getGetPetsHandler } from '../definitions'
-
-export const getPetsHandler3 = new Hono().get(
-  '/:get_pets',
-  getGetPetsHandler(async (c, { param }) => {}),
-)
-`)
-      expect(read('src/handlers/pets.ts')).toBe(`import { Hono } from 'hono'
-import { getPetsHandler2 } from '../definitions'
-
-export const petsHandler = new Hono().get(
-  '/pets',
-  getPetsHandler2(async (c) => {}),
-)
-`)
-      expect(read('src/index.ts')).toBe(`import { Hono } from 'hono'
-import { getPetsHandler, petsHandler, getPetsHandler3 } from './handlers'
-
-const app = new Hono()
-
-export const api = app
-  .route('/', getPetsHandler)
-  .route('/', petsHandler)
-  .route('/', getPetsHandler3)
-
-export type AppType = typeof api
-
-export default app
-`)
-    })
-
-    it('numbers the group of a split app, in the app entry, the client and rpc', async () => {
-      await runGenerator(
-        hono({
-          ...config,
-          split: true,
-          client: { output: 'src/client.ts', baseUrl: '/' },
-          rpc: { output: 'src/rpc.ts' },
-        }),
-      )
-      expect(read('src/index.ts')).toBe(`import { Hono } from 'hono'
-import { rootHandler, rootHandler2, userProfilesHandler, userProfilesHandler2 } from './handlers'
-
-const app = new Hono()
-
-export const __root = app.route('/', rootHandler)
-
-export const root = app.route('/', rootHandler2)
-
-export const userProfiles = app.route('/', userProfilesHandler)
-
-export const userProfiles2 = app.route('/', userProfilesHandler2)
-
-export default app
-`)
-      expect(read('src/client.ts')).toBe(`import { hc } from 'hono/client'
-import type { __root, root, userProfiles, userProfiles2 } from '.'
-
-type __RootClient = ReturnType<typeof hc<typeof __root>>
-
-const hc__RootWithType = (...args: Parameters<typeof hc>): __RootClient =>
-  hc<typeof __root>(...args)
-
-export const __rootClient = hc__RootWithType('/')
-
-type RootClient = ReturnType<typeof hc<typeof root>>
-
-const hcRootWithType = (...args: Parameters<typeof hc>): RootClient => hc<typeof root>(...args)
-
-export const rootClient = hcRootWithType('/')
-
-type UserProfilesClient = ReturnType<typeof hc<typeof userProfiles>>
-
-const hcUserProfilesWithType = (...args: Parameters<typeof hc>): UserProfilesClient =>
-  hc<typeof userProfiles>(...args)
-
-export const userProfilesClient = hcUserProfilesWithType('/')
-
-type UserProfiles2Client = ReturnType<typeof hc<typeof userProfiles2>>
-
-const hcUserProfiles2WithType = (...args: Parameters<typeof hc>): UserProfiles2Client =>
-  hc<typeof userProfiles2>(...args)
-
-export const userProfiles2Client = hcUserProfiles2WithType('/')
-`)
-      // hono-takibi numbers the functions in document order and the groups are numbered in
-      // file name order, so `getUserProfiles` (`/{user_profiles}`) calls `userProfiles2Client`.
-      expect(read('src/rpc.ts'))
-        .toBe(`import type { InferRequestType, ClientRequestOptions } from 'hono/client'
-import { userProfiles2Client, userProfilesClient, __rootClient, rootClient } from './client'
-
-export async function getUserProfiles(
-  args: InferRequestType<(typeof userProfiles2Client)[':user_profiles']['$get']>,
-  options?: ClientRequestOptions,
-) {
-  return await userProfiles2Client[':user_profiles'].$get(args, options)
-}
-
-export async function getUserProfiles2(options?: ClientRequestOptions) {
-  return await userProfilesClient['user-profiles'].$get(undefined, options)
-}
-
-export async function get(options?: ClientRequestOptions) {
-  return await __rootClient.index.$get(undefined, options)
-}
-
-export async function getRoot(options?: ClientRequestOptions) {
-  return await rootClient.root.$get(undefined, options)
-}
-`)
-    })
-
-    it('swaps the numbered groups for api when split is turned on and off', async () => {
-      const api = `import { Hono } from 'hono'
-import { rootHandler, rootHandler2, userProfilesHandler, userProfilesHandler2 } from './handlers'
-
-const app = new Hono()
-
-export const api = app
-  .route('/', rootHandler)
-  .route('/', rootHandler2)
-  .route('/', userProfilesHandler)
-  .route('/', userProfilesHandler2)
-
-export type AppType = typeof api
-
-export default app
-`
-      await runGenerator(hono(config))
-      await runGenerator(hono({ ...config, split: true }))
-      expect(read('src/index.ts')).toBe(`import { Hono } from 'hono'
-import { rootHandler, rootHandler2, userProfilesHandler, userProfilesHandler2 } from './handlers'
-
-const app = new Hono()
-
-export const __root = app.route('/', rootHandler)
-
-export const root = app.route('/', rootHandler2)
-
-export const userProfiles = app.route('/', userProfilesHandler)
-
-export const userProfiles2 = app.route('/', userProfilesHandler2)
-
-export default app
-`)
-      await runGenerator(hono(config))
-      expect(read('src/index.ts')).toBe(api)
-    })
-
-    it('drops the numbered group of a deleted path from a split app', async () => {
-      await runGenerator(hono({ ...config, split: true }))
-      await fsp.writeFile(
-        'profiles.yaml',
-        `openapi: 3.1.0
-info: { title: Profiles, version: 1.0.0 }
-paths:
-  /user-profiles:
-    get: { responses: { '200': { description: ok } } }
-  /:
-    get: { responses: { '200': { description: ok } } }
-`,
-      )
-      await runGenerator(hono({ ...config, split: true }))
-      expect(read('src/index.ts')).toBe(`import { Hono } from 'hono'
-import { rootHandler, userProfilesHandler } from './handlers'
-
-const app = new Hono()
-
-export const __root = app.route('/', rootHandler)
-
-export const userProfiles = app.route('/', userProfilesHandler)
-
-export default app
 `)
     })
   })

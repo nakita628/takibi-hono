@@ -36,6 +36,7 @@ export const LimitParamsSchema = v.pipe(
   v.minValue(1),
   v.maxValue(100),
 )
+
 export const RequestIdParamsSchema = v.string()
 
 export const TotalCountHeaderSchema = v.pipe(v.number(), v.integer())
@@ -51,4 +52,5 @@ export const NotFoundResponse = {
   description: 'Not found',
   content: { 'application/json': { schema: ErrorSchema } },
 }
+
 export const BadRequestResponse = { description: 'Bad request' }

@@ -35,10 +35,10 @@ describe('hash-alias: fully specified imports', () => {
   })
 
   it('imports under the alias inside the app directory, and the barrels by index.ts', () => {
-    expect(localSpecifiers(path.join(root, 'src/handlers/pets.ts'))).toStrictEqual(['#/routes.ts'])
-    expect(localSpecifiers(path.join(root, 'src/routes.ts'))).toStrictEqual([
+    expect(localSpecifiers(path.join(root, 'src/handlers/pets.ts'))).toStrictEqual([
       '#/components/schemas/index.ts',
     ])
+    expect(localSpecifiers(path.join(root, 'src/handlers/index.ts'))).toContain('./pets.ts')
     expect(localSpecifiers(path.join(root, 'src/index.ts'))).toStrictEqual(['./handlers/index.ts'])
     expect(localSpecifiers(path.join(root, 'src/lib/client.ts'))).toStrictEqual(['../index.ts'])
     expect(localSpecifiers(path.join(root, 'src/lib/rpc.ts'))).toStrictEqual(['#/lib/client.ts'])
@@ -47,7 +47,7 @@ describe('hash-alias: fully specified imports', () => {
 
 describe('hash-alias: runs on Node from the sources', () => {
   // Node strips the types and resolves every `#` and relative import itself.
-  it('GET /api/pets answers from the handler, through the definitions under the alias', () => {
+  it('GET /api/pets answers from the handler its file exports, registered in the entry', () => {
     const script = [
       `const { default: app } = await import(${JSON.stringify(path.join(root, 'src/index.ts'))})`,
       `const response = await app.request('/api/pets?limit=5')`,
@@ -58,7 +58,11 @@ describe('hash-alias: runs on Node from the sources', () => {
       ['--experimental-strip-types', '--input-type=module', '--eval', script],
       { encoding: 'utf8' },
     )
-    expect(result.status).toBe(0)
+    // What Node wrote is compared too, so that a failure says why.
+    expect({
+      status: result.status,
+      error: result.status === 0 ? '' : result.stderr,
+    }).toStrictEqual({ status: 0, error: '' })
     expect(JSON.parse(result.stdout)).toStrictEqual({
       status: 200,
       body: { query: { limit: 5 }, header: {}, cookie: {} },

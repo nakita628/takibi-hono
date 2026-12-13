@@ -2,8 +2,9 @@ import { describe, expect, it } from 'vite-plus/test'
 
 import {
   makeAppCode,
-  makeDefinitionsCode,
   makeHandlerCode,
+  makeInlineAppCode,
+  makeRegisteredAppCode,
   nameGroups,
   nameHandlers,
   nameOperations,
@@ -432,20 +433,6 @@ describe('nameHandlers', () => {
   })
 })
 
-describe('nameHandlers beside defineHandler definitions', () => {
-  it('numbers a handler file past the definitions, which keep their names', () => {
-    const routes = [{ method: 'get', path: '/pets', parameters: [], operation: { responses: {} } }]
-    const fileNames = ['pets', 'get-pets', 'get_pets']
-    const definitions = [...nameOperations(routes as never, fileNames).values()]
-    expect(definitions).toStrictEqual(['getPetsHandler2'])
-    expect([...fileNames].sort().map(nameHandlers(fileNames, definitions))).toStrictEqual([
-      'getPetsHandler',
-      'getPetsHandler3',
-      'petsHandler',
-    ])
-  })
-})
-
 describe('nameGroups', () => {
   it.each([
     ['users', 'users'],
@@ -635,46 +622,29 @@ export default app2`)
   })
 })
 
-describe('toOperationVarName', () => {
-  it.each([
-    ['post', '/posts', 'postPostsHandler'],
-    ['get', '/users/:id', 'getUsersIdHandler'],
-    ['get', '/', 'getHandler'],
-    ['get', '/pets/', 'getPetsIndexHandler'],
-    ['delete', '/2024-01/reports', 'delete202401ReportsHandler'],
-  ])('%s %s → %s', (method, path, expected) => {
-    expect(toOperationVarName(method, path)).toBe(expected)
+describe('makeInlineAppCode', () => {
+  const context = { lib: 'zod', components: components as never } as const
+
+  it('chains every route on the one app, its defineHandler({...})(handler) written in place', () => {
+    expect(makeInlineAppCode(petRoutes as never, context, { basePath: undefined }))
+      .toBe(`export const app=new Hono()
+
+export const api=app.get('/pets/:id',defineHandler({param:z.object({id:z.preprocess((val)=>typeof val==='string'&&/^-?(?:0|[1-9]\\d*)$/.test(val)?globalThis.Number(val):val,z.number().int())}),query:z.object({limit:z.preprocess((val)=>typeof val==='string'&&/^-?(?:0|[1-9]\\d*)$/.test(val)?globalThis.Number(val):val,z.number().int()).exactOptional()}),response:PetSchema})(async(c,{param,query})=>{})).post('/pets',defineHandler({json:PetSchema})(async(c,{json})=>{})).on('TRACE','/pets',defineHandler(async(c)=>{}))
+
+export type AppType=typeof api
+
+export default app`)
   })
-})
 
-describe('nameOperations', () => {
-  it('names each route by method and path, numbering a name that is taken', () => {
-    const routes = [
-      { method: 'post', path: '/comments', parameters: [], operation: { responses: {} } },
-      { method: 'post', path: '/comments/', parameters: [], operation: { responses: {} } },
-    ]
-    expect([...nameOperations(routes as never, ['post-comments']).values()]).toStrictEqual([
-      'postCommentsHandler2',
-      'postCommentsIndexHandler',
-    ])
-  })
-})
+  it('creates the app under basePath', () => {
+    expect(makeInlineAppCode(petRoutes.slice(2) as never, context, { basePath: '/api' }))
+      .toBe(`export const app=new Hono().basePath("/api")
 
-describe('makeDefinitionsCode', () => {
-  const context = { lib: 'zod', components: components as never, imports: petImports } as const
+export const api=app.on('TRACE','/pets',defineHandler(async(c)=>{}))
 
-  it('declares one defineHandler({...}) per route, importing the schemas it refers to', () => {
-    const names = nameOperations(petRoutes as never, [])
-    expect(makeDefinitionsCode(petRoutes as never, names, context))
-      .toBe(`import{defineHandler}from'hono/handler'
-import*as z from'zod'
-import{PetSchema}from'../components'
+export type AppType=typeof api
 
-export const getPetsIdHandler=defineHandler({param:z.object({id:z.preprocess((val)=>typeof val==='string'&&/^-?(?:0|[1-9]\\d*)$/.test(val)?globalThis.Number(val):val,z.number().int())}),query:z.object({limit:z.preprocess((val)=>typeof val==='string'&&/^-?(?:0|[1-9]\\d*)$/.test(val)?globalThis.Number(val):val,z.number().int()).exactOptional()}),response:PetSchema})
-
-export const postPetsHandler=defineHandler({json:PetSchema})
-
-export const tracePetsHandler=defineHandler({})`)
+export default app`)
   })
 
   it('validates the response with the JSON of the success responses, anyOf when they differ', () => {
@@ -708,69 +678,174 @@ export const tracePetsHandler=defineHandler({})`)
       },
     }
     expect(
-      makeDefinitionsCode([route] as never, nameOperations([route] as never, []), {
-        ...context,
-        components: { ...components, responses } as never,
-      }),
-    ).toBe(`import{defineHandler}from'hono/handler'
-import*as z from'zod'
-import{PetSchema}from'../components'
+      makeInlineAppCode(
+        [route] as never,
+        { ...context, components: { ...components, responses } as never },
+        { basePath: undefined },
+      ),
+    ).toBe(`export const app=new Hono()
 
-export const postPetsHandler=defineHandler({response:z.union([PetSchema,z.object({})])})`)
+export const api=app.post('/pets',defineHandler({response:z.union([PetSchema,z.object({})])})(async(c)=>{}))
+
+export type AppType=typeof api
+
+export default app`)
   })
 
   it.each([
     [
       'arktype',
-      `import{defineHandler}from'hono/handler'
-import{type}from'arktype'
-import{ItemSchema}from'../components'
+      `export const app=new Hono()
 
-export const putItemsIdHandler=defineHandler({param:{'~standard':type({id:"string"})['~standard']},query:{'~standard':type({"q?":type("string").pipe((data, ctx) => { const value = /^-?(?:0|[1-9]\\d*)$/.test(data) ? globalThis.Number(data) : globalThis.Number.NaN; return globalThis.Number.isSafeInteger(value) ? value : ctx.error("an integer") })})['~standard']},form:{'~standard':type({"file?":"string"})['~standard']},json:{'~standard':ItemSchema['~standard']}})`,
+export const api=app.put('/items/:id',defineHandler({param:{'~standard':type({id:"string"})['~standard']},query:{'~standard':type({"q?":type("string").pipe((data, ctx) => { const value = /^-?(?:0|[1-9]\\d*)$/.test(data) ? globalThis.Number(data) : globalThis.Number.NaN; return globalThis.Number.isSafeInteger(value) ? value : ctx.error("an integer") })})['~standard']},form:{'~standard':type({"file?":"string"})['~standard']},json:{'~standard':ItemSchema['~standard']}})(async(c,{param,query,form,json})=>{}))
+
+export type AppType=typeof api
+
+export default app`,
     ],
     [
       'effect',
-      `import{defineHandler}from'hono/handler'
-import{Schema,SchemaTransformation}from'effect'
-import{ItemSchema}from'../components'
+      `export const app=new Hono()
 
-export const putItemsIdHandler=defineHandler({param:Schema.toStandardSchemaV1(Schema.Struct({id:Schema.String})),query:Schema.toStandardSchemaV1(Schema.Struct({q:Schema.optionalKey(Schema.String.check(Schema.isPattern(/^-?(?:0|[1-9]\\d*)$/)).pipe(Schema.decodeTo(Schema.Finite,SchemaTransformation.transform({decode:(input)=>globalThis.Number(input),encode:(output)=>globalThis.String(output)}))).check(Schema.isInt()))})),form:Schema.toStandardSchemaV1(Schema.Struct({file:Schema.optionalKey(Schema.String)})),json:Schema.toStandardSchemaV1(ItemSchema)})`,
+export const api=app.put('/items/:id',defineHandler({param:Schema.toStandardSchemaV1(Schema.Struct({id:Schema.String})),query:Schema.toStandardSchemaV1(Schema.Struct({q:Schema.optionalKey(Schema.String.check(Schema.isPattern(/^-?(?:0|[1-9]\\d*)$/)).pipe(Schema.decodeTo(Schema.Finite,SchemaTransformation.transform({decode:(input)=>globalThis.Number(input),encode:(output)=>globalThis.String(output)}))).check(Schema.isInt()))})),form:Schema.toStandardSchemaV1(Schema.Struct({file:Schema.optionalKey(Schema.String)})),json:Schema.toStandardSchemaV1(ItemSchema)})(async(c,{param,query,form,json})=>{}))
+
+export type AppType=typeof api
+
+export default app`,
     ],
   ] as const)('%s: each option is handed over as a Standard Schema', (lib, expected) => {
     expect(
-      makeDefinitionsCode([itemRoute] as never, nameOperations([itemRoute] as never, []), {
-        lib,
-        components: undefined,
-        imports: [{ name: 'ItemSchema', from: '../components' }],
-      }),
+      makeInlineAppCode(
+        [itemRoute] as never,
+        { lib, components: undefined },
+        { basePath: undefined },
+      ),
     ).toBe(expected)
   })
 
   it('refuses typebox, which has no Standard Schema interface', () => {
     expect(() =>
-      makeDefinitionsCode(petRoutes as never, nameOperations(petRoutes as never, []), {
-        ...context,
-        lib: 'typebox',
-      }),
+      makeInlineAppCode(
+        petRoutes as never,
+        { ...context, lib: 'typebox' },
+        { basePath: undefined },
+      ),
     ).toThrow('defineHandler takes Standard Schema validators, which typebox has none of')
   })
 })
 
-describe('makeHandlerCode with defineHandler', () => {
-  it('calls each definition with the stub handler, which takes the validated targets apart', () => {
-    const names = nameOperations(petRoutes as never, ['pets'])
+describe('toOperationVarName', () => {
+  it.each([
+    ['post', '/posts', 'postPostsHandler'],
+    ['get', '/users/:id', 'getUsersIdHandler'],
+    ['get', '/', 'getHandler'],
+    ['get', '/pets/', 'getPetsIndexHandler'],
+    ['delete', '/2024-01/reports', 'delete202401ReportsHandler'],
+  ])('%s %s → %s', (method, path, expected) => {
+    expect(toOperationVarName(method, path)).toBe(expected)
+  })
+})
+
+describe('nameOperations', () => {
+  it('names each route by method and path, numbering a name an earlier route has', () => {
+    const routes = [
+      { method: 'post', path: '/user-profiles', parameters: [], operation: { responses: {} } },
+      { method: 'post', path: '/user_profiles', parameters: [], operation: { responses: {} } },
+    ]
+    expect([...nameOperations(routes as never)]).toStrictEqual([
+      ['post /user-profiles', 'postUserProfilesHandler'],
+      ['post /user_profiles', 'postUserProfilesHandler2'],
+    ])
+  })
+})
+
+describe('makeHandlerCode with the handlers of defineHandler handlers', () => {
+  it('exports the handler of each route, its defineHandler({...})(handler), a blank line between them', () => {
+    const routes = petRoutes.slice(1)
     expect(
-      makeHandlerCode('petsHandler', petRoutes as never, {
+      makeHandlerCode('petsHandler', routes as never, {
         lib: 'zod',
         openapi: false,
         components: components as never,
         responseRefs: false,
         imports: petImports,
-        defineHandler: { from: '../routes', names },
+        handlers: nameOperations(routes as never),
+      }),
+    ).toBe(`import{defineHandler}from'hono/handler'
+import{PetSchema}from'../components'
+
+export const postPetsHandler=defineHandler({json:PetSchema})(async(c,{json})=>{})
+
+export const tracePetsHandler=defineHandler(async(c)=>{})`)
+  })
+})
+
+describe('makeHandlerCode with defineHandler inline', () => {
+  it('chains the routes on the Hono of the file, each defineHandler({...})(handler) in its route', () => {
+    expect(
+      makeHandlerCode('petsHandler', petRoutes.slice(1) as never, {
+        lib: 'zod',
+        openapi: false,
+        components: components as never,
+        responseRefs: false,
+        imports: petImports,
+        inline: true,
       }),
     ).toBe(`import{Hono}from'hono'
-import{getPetsIdHandler,postPetsHandler,tracePetsHandler}from'../routes'
+import{defineHandler}from'hono/handler'
+import{PetSchema}from'../components'
 
-export const petsHandler=new Hono().get('/pets/:id',getPetsIdHandler(async(c,{param,query})=>{})).post('/pets',postPetsHandler(async(c,{json})=>{})).on('TRACE','/pets',tracePetsHandler(async(c)=>{}))`)
+export const petsHandler=new Hono().post('/pets',defineHandler({json:PetSchema})(async(c,{json})=>{})).on('TRACE','/pets',defineHandler(async(c)=>{}))`)
+  })
+})
+
+describe('makeAppCode with the app exported', () => {
+  it('declares export const app, as defineHandler writes an app', () => {
+    expect(
+      makeAppCode(['pets'], { basePath: '/api', handlersImport: './handlers', exportApp: true }),
+    ).toBe(`import{Hono}from'hono'
+import{petsHandler}from'./handlers'
+
+export const app=new Hono().basePath("/api")
+
+export const api=app.route('/',petsHandler)
+
+export type AppType=typeof api
+
+export default app`)
+  })
+})
+
+describe('makeRegisteredAppCode', () => {
+  it('registers every route on the one Hono instance, by the handler its handler file exports', () => {
+    expect(
+      makeRegisteredAppCode(petRoutes as never, nameOperations(petRoutes as never), {
+        basePath: '/api',
+        handlersImport: './handlers',
+      }),
+    ).toBe(`import{Hono}from'hono'
+import{getPetsIdHandler,postPetsHandler,tracePetsHandler}from'./handlers'
+
+export const app=new Hono().basePath("/api")
+
+export const api=app.get('/pets/:id',getPetsIdHandler).post('/pets',postPetsHandler).on('TRACE','/pets',tracePetsHandler)
+
+export type AppType=typeof api
+
+export default app`)
+  })
+
+  it('is the bare app of a document without operations', () => {
+    expect(
+      makeRegisteredAppCode([], new Map(), { basePath: undefined, handlersImport: './handlers' }),
+    ).toBe(`import{Hono}from'hono'
+
+export const app=new Hono()
+
+export const api=app
+
+export type AppType=typeof api
+
+export default app`)
   })
 })

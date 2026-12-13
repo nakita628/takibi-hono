@@ -3,7 +3,7 @@
 // HTTPException the handler throws.
 import { describe, expect, it } from 'vite-plus/test'
 
-import app from '.'
+import app from './app'
 
 const json = (body: unknown): RequestInit => ({
   method: 'POST',

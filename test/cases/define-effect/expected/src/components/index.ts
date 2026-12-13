@@ -42,6 +42,7 @@ export const LimitParamsSchema = Schema.String.check(Schema.isPattern(/^-?(?:0|[
     ),
   )
   .check(Schema.isInt(), Schema.isGreaterThanOrEqualTo(1), Schema.isLessThanOrEqualTo(100))
+
 export const RequestIdParamsSchema = Schema.String
 
 export const TotalCountHeaderSchema = Schema.Number.check(Schema.isInt())
@@ -57,4 +58,5 @@ export const NotFoundResponse = {
   description: 'Not found',
   content: { 'application/json': { schema: ErrorSchema } },
 }
+
 export const BadRequestResponse = { description: 'Bad request' }

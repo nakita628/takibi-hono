@@ -311,10 +311,13 @@ const ConfigSchema = Schema.Struct({
   schema: Schema.Literals(['zod', 'valibot', 'typebox', 'arktype', 'effect']),
   openapi: Schema.optionalKey(Schema.Boolean),
   defineHandler: Schema.optionalKey(
-    splitUnion({ template: Schema.optionalKey(Schema.Boolean) }),
+    Schema.Union([
+      Schema.Literals(['handlers', 'inline']),
+      Schema.Struct({ output: FileOutputSchema }),
+    ]),
   ).annotate({
     description:
-      "Hono's `defineHandler` (hono/handler, Hono 5), laid out as hono-takibi lays out its routes. `output` takes the definitions, one `<method><Path>Handler = defineHandler({...})` per operation (`postPetsHandler`) validating the request targets and the response: a file, which also holds the components unless `components` says where they go, or a directory with one file per definition (`split`); `package` names it for the files of other packages. With `template`, the handler files calling the definitions and the app entry are written too, as hono-takibi's template; without it, the definitions stand alone. Not combined with `openapi`, whose validators are middleware in front of the handler, nor with `schema: 'typebox'`, which has no Standard Schema interface.",
+      "Hono's `defineHandler` (hono/handler, Hono 5), as Hono's best practices write an app: every handler is a `defineHandler({...})(handler)` that validates the request targets and the response, in place of the validator middleware. `'inline'`: each handler file of `output` is a Hono with the routes of its first path segment, each handler written in its route (`export const petsHandler = new Hono().get('/pets', defineHandler({...})(handler))`), and `index.ts` beside the directory mounts them (`export const app = new Hono()`, `export const api = app.route('/', petsHandler)`). `'handlers'`: each handler file exports the handlers of its routes (`export const getPetsHandler = defineHandler({...})(handler)`), and `index.ts` registers them on its one Hono instance (`export const api = app.get('/pets', getPetsHandler)`). `{ output }`: the whole app in that one file, each handler in its route, which holds the components too unless `components` says where they go; it is what the one-shot `-o` writes. The handlers are yours: a regeneration keeps what each `defineHandler` is called with and rewrites its options from the document. Not combined with `openapi`, whose validators are middleware in front of the handler, nor with `schema: 'typebox'`, which has no Standard Schema interface. `split` goes with `'inline'` alone, and `output`, the directory of the handler files, with `'inline'` and `'handlers'`.",
   }),
   format: Schema.optionalKey(
     Schema.declare<FormatConfig>(
@@ -366,17 +369,24 @@ const ConfigSchema = Schema.Struct({
       { message: 'a generator that calls the client needs the client block' },
     ),
     Schema.makeFilter(
-      (config) => {
-        const define = config.defineHandler
-        if (define === undefined || define.template === true) return true
-        const needsApp = (['client', 'type'] as const).find((key) => config[key] !== undefined)
-        const docs = config.docs !== undefined && !config.docs.curl ? 'docs' : undefined
-        const missing = needsApp ?? docs
-        return missing === undefined
-          ? true
-          : `${missing} needs the app entry: set defineHandler.template, which writes it along with the handlers.`
+      (config) =>
+        config.defineHandler === undefined ||
+        typeof config.defineHandler === 'string' ||
+        config.output === undefined,
+      {
+        message:
+          'output is the directory of the handler files, which defineHandler.output does not write: its routes and their handlers are in that one file.',
       },
-      { message: 'a generator that imports the app entry needs defineHandler.template' },
+    ),
+    Schema.makeFilter(
+      (config) =>
+        config.defineHandler === undefined ||
+        config.defineHandler === 'inline' ||
+        config.split !== true,
+      {
+        message:
+          "split exports the Hono instance of each handler file, which only defineHandler: 'inline' writes: the other forms register every route on one instance.",
+      },
     ),
     Schema.makeFilter((config) => config.defineHandler === undefined || config.openapi !== true, {
       message:

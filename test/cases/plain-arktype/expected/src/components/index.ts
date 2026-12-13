@@ -38,6 +38,7 @@ export const LimitParamsSchema = type('string')
     return globalThis.Number.isSafeInteger(value) ? value : ctx.error('an integer')
   })
   .to('number.integer >= 1 & number.integer <= 100')
+
 export const RequestIdParamsSchema = type('string')
 
 export const TotalCountHeaderSchema = type('number.integer')
@@ -53,4 +54,5 @@ export const NotFoundResponse = {
   description: 'Not found',
   content: { 'application/json': { schema: ErrorSchema } },
 }
+
 export const BadRequestResponse = { description: 'Bad request' }

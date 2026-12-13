@@ -1,7 +1,6 @@
-import { Hono } from 'hono'
-import { getHandler } from '../routes'
+import { defineHandler } from 'hono/handler'
+import * as v from 'valibot'
 
-export const rootHandler = new Hono().get(
-  '/',
-  getHandler(async (c) => {}),
-)
+export const getHandler = defineHandler({ response: v.object({ status: v.literal('ok') }) })(async (
+  c,
+) => {})

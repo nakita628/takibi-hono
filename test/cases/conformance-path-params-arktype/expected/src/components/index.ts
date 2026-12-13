@@ -26,6 +26,7 @@ export const EchoResponse = {
     'application/json': { schema: resolver(type({ valueType: 'string', valueText: 'string' })) },
   },
 }
+
 export const FieldsResponse = {
   description: 'The runtime typeof and the verbatim value of each path parameter, by name.',
   content: {

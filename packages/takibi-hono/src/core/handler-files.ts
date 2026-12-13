@@ -34,7 +34,7 @@ function looseName(name: string) {
  * files were written lowercased, before kebab case, keeps them. No file is taken twice.
  *
  * `reserved` are the files of the handlers directory that are no group's (the barrel `index`,
- * `webhooks`, the definitions), which `existing` does not list. A group of such a name
+ * `webhooks`), which `existing` does not list. A group of such a name
  * (`/index`, or `/_index` and `/{index}` in kebab case) is written to that name behind `__`
  * (`__index.ts`, which still exports `indexHandler`) rather than over the reserved file.
  */
@@ -80,38 +80,16 @@ export function parameterFiles(files: HandlerFiles) {
     .map(([group]) => files.fileOf.get(group) ?? group)
 }
 
-/** The groups with no handlers directory read: each group is its own file. */
-export function plainHandlerFiles(openapi: OpenAPI): HandlerFiles {
-  const groups = collectRoutes(openapi)
-  return {
-    groups,
-    fileOf: new Map([...groups.keys()].map((group) => [group, group])),
-    existing: new Map(),
-  }
-}
-
 /** Reads the handlers directory and works out the file of every group. */
 export function resolveHandlerFiles(openapi: OpenAPI, config: TakibiHonoConfig, layout: Layout) {
   return Effect.gen(function* () {
-    const { handlersDir, definitions } = layout
+    const { handlersDir } = layout
     const groups = collectRoutes(openapi)
     const webhooks = config.openapi === true && collectWebhookRoutes(openapi).length > 0
-    // A definitions file written into the handlers directory is not a handler file.
-    const definitionsFile =
-      definitions !== undefined &&
-      !definitions.split &&
-      path.dirname(definitions.output) === handlersDir
-        ? path.basename(definitions.output)
-        : undefined
     const entries = yield* readdir(handlersDir)
     const names = entries
       .filter((entry) => entry.endsWith('.ts'))
-      .filter(
-        (entry) =>
-          entry !== 'index.ts' &&
-          entry !== definitionsFile &&
-          !(webhooks && entry === 'webhooks.ts'),
-      )
+      .filter((entry) => entry !== 'index.ts' && !(webhooks && entry === 'webhooks.ts'))
       .map((entry) => entry.slice(0, -'.ts'.length))
       .toSorted()
     const codes = yield* Effect.forEach(names, (name) =>
@@ -122,7 +100,6 @@ export function resolveHandlerFiles(openapi: OpenAPI, config: TakibiHonoConfig, 
       fileOf: matchHandlerFiles([...groups.keys()], names, [
         'index',
         ...(webhooks ? ['webhooks'] : []),
-        ...(definitionsFile === undefined ? [] : [definitionsFile.slice(0, -'.ts'.length)]),
       ]),
       existing: new Map(codes.flatMap(([name, code]) => (code === null ? [] : [[name, code]]))),
     }
