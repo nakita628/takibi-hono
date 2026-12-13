@@ -64,6 +64,16 @@ const CHAIN_METHODS: ReadonlySet<string> = new Set([
   'patch',
 ])
 
+/**
+ * `text` as a single-quoted string literal, the quote the formatter writes: a path is the
+ * document's to spell, and may hold a quote (`/Packages(Id='{id}')`) or a backslash.
+ */
+function quote(text: string) {
+  return `'${JSON.stringify(text)
+    .slice(1, -1)
+    .replaceAll("'", String.raw`\'`)}'`
+}
+
 function makeRouteCall(method: string, args: readonly string[]) {
   if (CHAIN_METHODS.has(method)) return `.${method}(${args.join(',')})`
   return `.on(${[`'${method.toUpperCase()}'`, ...args].join(',')})`
@@ -333,7 +343,7 @@ export function makeRegisteredAppCode(
     (route) => names.get(routeKey(route)) ?? toOperationVarName(route.method, route.path),
   )
   const calls = routes.map((route, index) =>
-    makeRouteCall(route.method, [`'${route.path}'`, handlers[index] ?? '']),
+    makeRouteCall(route.method, [quote(route.path), handlers[index] ?? '']),
   )
   const imported =
     handlers.length > 0 ? `import{${handlers.join(',')}}from'${options.handlersImport}'\n` : ''
@@ -371,7 +381,7 @@ export function makeInlineAppCode(
   const nameOf = (route: Route) =>
     names.get(routeKey(route)) ?? toOperationVarName(route.method, route.path)
   const calls = routes.map((route) =>
-    makeRouteCall(route.method, [`'${route.path}'`, nameOf(route)]),
+    makeRouteCall(route.method, [quote(route.path), nameOf(route)]),
   )
   const handlers = routes.map(
     (route) => `const ${nameOf(route)}=${makeInlineHandler(route, context, adapter)}`,
@@ -462,7 +472,7 @@ export function makeHandlerCode(
   if (context.inline === true) {
     const adapter = makeInlineAdapter(context.lib, { resolver: false })
     const calls = routes.map((route) =>
-      makeRouteCall(route.method, [`'${route.path}'`, makeInlineHandler(route, context, adapter)]),
+      makeRouteCall(route.method, [quote(route.path), makeInlineHandler(route, context, adapter)]),
     )
     return withImports(`export const ${varName}=new Hono()${calls.join('')}`, [
       ...makeLibraryImports(context.lib),
@@ -480,7 +490,7 @@ export function makeHandlerCode(
     : { name: library.validator.entry.name, wrap: library.validator.wrap }
   const calls = routes.map((route) =>
     makeRouteCall(route.method, [
-      `'${route.path}'`,
+      quote(route.path),
       ...(context.openapi
         ? [
             makeDescribeRoute(route.operation, adapter, {

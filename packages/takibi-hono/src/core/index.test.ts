@@ -913,6 +913,65 @@ export const thingHandler = new Hono().get('/thing', (c) => {})
     })
   })
 
+  describe('a path with a quote', () => {
+    const QUOTED = `openapi: 3.0.0
+info: { title: Quoted, version: '1' }
+paths:
+  /Packages(Id='{id}'):
+    get:
+      operationId: getPackage
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+      responses:
+        '200': { description: OK }
+`
+
+    it('writes the route with its quote, and keeps its handler on the next run', async () => {
+      await fsp.writeFile('quoted.yaml', QUOTED)
+      const config = { input: 'quoted.yaml', schema: 'zod' } as const
+      await runGenerator(hono(config))
+      const file = 'src/handlers/packages-id-id.ts'
+      expect(read(file)).toBe(`import { Hono } from 'hono'
+import { sValidator } from '@hono/standard-validator'
+import * as z from 'zod'
+
+export const packagesIdIdHandler = new Hono().get(
+  "/Packages(Id=':id')",
+  sValidator('param', z.object({ id: z.string() })),
+  (c) => {},
+)
+`)
+      await fsp.writeFile(file, read(file).replace('(c) => {}', "(c) => c.text('kept')"))
+      await runGenerator(hono(config))
+      expect(read(file)).toBe(`import { Hono } from 'hono'
+import { sValidator } from '@hono/standard-validator'
+import * as z from 'zod'
+
+export const packagesIdIdHandler = new Hono().get(
+  "/Packages(Id=':id')",
+  sValidator('param', z.object({ id: z.string() })),
+  (c) => c.text('kept'),
+)
+`)
+    })
+
+    it('registers the route by its handler on the app of layout: single', async () => {
+      await fsp.writeFile('quoted.yaml', QUOTED)
+      await runGenerator(
+        hono({ input: 'quoted.yaml', schema: 'zod', defineHandler: { layout: 'single' } }),
+      )
+      expect(read('src/index.ts')).toBe(`import { Hono } from 'hono'
+import { getPackagesIdIdHandler } from './handlers'
+
+export const app = new Hono()
+
+export const api = app.get("/Packages(Id=':id')", getPackagesIdIdHandler)
+
+export default app
+`)
+    })
+  })
+
   describe('a HEAD operation', () => {
     it('writes no route for it: Hono answers HEAD with the GET route of the path', async () => {
       await fsp.writeFile(

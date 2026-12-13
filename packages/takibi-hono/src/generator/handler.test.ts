@@ -326,6 +326,32 @@ export const limitsHandler=new Hono().get('/limits',sValidator('header',z.object
   )
 })
 
+describe('makeHandlerCode: a path the document spells with a quote', () => {
+  const routes = [
+    {
+      method: 'get',
+      path: "/Packages(Id=':id')",
+      parameters: [],
+      operation: { responses: {} },
+    },
+    { method: 'trace', path: String.raw`/a\b`, parameters: [], operation: { responses: {} } },
+  ]
+
+  it('escapes the quote and the backslash inside the string of the route', () => {
+    expect(
+      makeHandlerCode('packagesHandler', routes as never, {
+        lib: 'zod',
+        openapi: false,
+        components: undefined,
+        responseRefs: false,
+        imports: [],
+      }),
+    ).toBe(String.raw`import{Hono}from'hono'
+
+export const packagesHandler=new Hono().get('/Packages(Id=\':id\')',(c)=>{}).on('TRACE','/a\\b',(c)=>{})`)
+  })
+})
+
 describe('makeHandlerCode: the TypeBox Standard Schema bridge', () => {
   it('declares toStandardSchemaV1 below the imports, typed by the encoded and decoded types', () => {
     expect(
