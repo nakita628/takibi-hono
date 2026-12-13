@@ -379,12 +379,13 @@ export type DefinitionsContext = Omit<HandlerContext, 'defineHandler' | 'respons
  */
 function nameDefinitionFiles(names: readonly string[]) {
   const settle = (files: ReadonlyMap<string, string>): ReadonlyMap<string, string> => {
-    const fileNames = [...files.values()]
-    const shared = new Set(fileNames.filter((fileName, i) => fileNames.indexOf(fileName) !== i))
+    const counts = new Map<string, number>()
+    for (const file of files.values()) counts.set(file, (counts.get(file) ?? 0) + 1)
+    const shared = (file: string) => (counts.get(file) ?? 0) > 1
     // Of the definitions that share a file, at most one is in the file of its own name.
-    return shared.size === 0
+    return counts.size === files.size
       ? files
-      : settle(new Map([...files].map(([name, file]) => [name, shared.has(file) ? name : file])))
+      : settle(new Map([...files].map(([name, file]) => [name, shared(file) ? name : file])))
   }
   return settle(new Map(names.map((name) => [name, name.replace(/Handler(\d*)$/u, '$1')])))
 }
