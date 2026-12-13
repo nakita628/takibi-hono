@@ -1,6 +1,6 @@
 // The clients and rpc of a split app, against the app they are typed by: cases/client-split
 // (`split: true`, each handler file a Hono the entry mounts as its group) and
-// cases/define-split (`defineHandler: 'handlers'` with `split`, the routes of each group
+// cases/define-split (`defineHandler: true` with `split`, the routes of each group
 // chained on the one instance).
 //
 // Each group has a client of its own, but every group is registered on the one app, so a call

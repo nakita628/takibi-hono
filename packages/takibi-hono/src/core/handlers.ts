@@ -77,7 +77,7 @@ function orderRoutes(openapi: OpenAPI) {
 }
 
 /**
- * What the entry of a one-instance app (`defineHandler: 'handlers'` or `{ output }`) binds
+ * What the entry of a one-instance app (`defineHandler: true` or `{ output }`) binds
  * beside its groups, which no group is named: `app`, and the handlers it imports.
  */
 export function reservedGroupNames(openapi: OpenAPI, layout: Layout) {
@@ -211,7 +211,7 @@ export function writeHandlers(
 }
 
 /**
- * The app entry of `defineHandler: 'handlers'`: the one Hono instance, with every route registered
+ * The app entry of `defineHandler: true`: the one Hono instance, with every route registered
  * on it by the handler its handler file exports. The middleware the user put on the app or in
  * front of a route, and the rest of their code, survive through `mergeInlineAppFile`.
  */

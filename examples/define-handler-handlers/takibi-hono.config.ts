@@ -1,6 +1,6 @@
 import { defineConfig } from 'takibi-hono/config'
 
-// `defineHandler: 'handlers'` with `split`, as Hono's best practices write an app: src/index.ts
+// `defineHandler: true` with `split`, as Hono's best practices write an app: src/index.ts
 // is the one Hono instance, `export const app = new Hono()`, with every route registered on
 // it; each handler file of src/handlers exports the handlers of its routes,
 // `defineHandler({...})(handler)`, validating the request and the response.
@@ -12,7 +12,7 @@ import { defineConfig } from 'takibi-hono/config'
 export default defineConfig({
   input: 'openapi.yaml',
   schema: 'zod',
-  defineHandler: 'handlers',
+  defineHandler: true,
   split: true,
   basePath: '/api',
   output: 'src/handlers',

@@ -767,7 +767,7 @@ function isGeneratedHandler(statement: Statement, generatedNames: ReadonlySet<st
 }
 
 /**
- * Merges a regenerated handler file of `defineHandler: 'handlers'` — one `export const
+ * Merges a regenerated handler file of `defineHandler: true` — one `export const
  * getPetsHandler = defineHandler({...})(handler)` per route — with the existing file.
  *
  * - Each handler keeps what the user gave it (`givenToHandler`): the middleware and the

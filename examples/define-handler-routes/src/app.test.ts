@@ -20,7 +20,7 @@ afterAll(() => {
   vi.unstubAllGlobals()
 })
 
-describe('define-handler-inline', () => {
+describe('define-handler-routes', () => {
   it('answers every operation through the client', async () => {
     expect(await getHealth()).toStrictEqual({ status: 'ok' })
     expect(await getUsers({ query: {} })).toStrictEqual([{ id: 1, name: 'Ada' }])

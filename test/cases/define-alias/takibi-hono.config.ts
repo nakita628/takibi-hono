@@ -1,11 +1,11 @@
 import { defineConfig } from 'takibi-hono/config'
 
-// `defineHandler: 'handlers'` beside components split by kind, imported under the path alias of the
+// `defineHandler: true` beside components split by kind, imported under the path alias of the
 // tsconfig, with the client and the rpc functions of its `AppType`.
 export default defineConfig({
   input: 'specs/petstore.yaml',
   schema: 'zod',
-  defineHandler: 'handlers',
+  defineHandler: true,
   basePath: '/api',
   pathAlias: '@/',
   output: '__generated__/define-alias/src/handlers',

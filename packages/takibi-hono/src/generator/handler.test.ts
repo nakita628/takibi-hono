@@ -751,7 +751,7 @@ describe('nameOperations', () => {
   })
 })
 
-describe('makeHandlerCode with the handlers of defineHandler handlers', () => {
+describe('makeHandlerCode with the handlers of defineHandler: true', () => {
   it('exports the handler of each route, its defineHandler({...})(handler), a blank line between them', () => {
     const routes = petRoutes.slice(1)
     expect(

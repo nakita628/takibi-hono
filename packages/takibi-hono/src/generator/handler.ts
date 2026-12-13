@@ -24,13 +24,13 @@ type HandlerContext = {
   /** Component identifiers the handler may reference, with their module specifier. */
   readonly imports: readonly ImportEntry[]
   /**
-   * `defineHandler: 'handlers'`: the handler of each route, by {@link routeKey}, which the handler
+   * `defineHandler: true`: the handler of each route, by {@link routeKey}, which the handler
    * file exports as `defineHandler({...})(handler)` for the app entry to register, in place
    * of a `new Hono()` of its own.
    */
   readonly handlers?: ReadonlyMap<string, string> | undefined
   /**
-   * `defineHandler: 'inline'`: the handler of each route is written in the route,
+   * `defineHandler: { layout: 'routes' }`: the handler of each route is written in the route,
    * `defineHandler({...})(handler)`, in place of the validator middleware.
    */
   readonly inline?: boolean | undefined
@@ -319,7 +319,7 @@ function makeInlineHandler(route: Route, context: InlineAppContext, adapter: Com
 export type InlineAppContext = Pick<HandlerContext, 'lib' | 'components'>
 
 /**
- * The app of `defineHandler: 'inline'`, without imports (`makeAppDeclarations`): every route is
+ * The app of `defineHandler: { layout: 'routes' }`, without imports (`makeAppDeclarations`): every route is
  * chained on the one Hono instance with its `defineHandler({...})(handler)` written in the
  * route.
  */
@@ -394,7 +394,7 @@ export function nameOperations(routes: readonly Route[]) {
 }
 
 /**
- * The app entry of `defineHandler: 'handlers'` (`makeAppDeclarations`): every route is
+ * The app entry of `defineHandler: true` (`makeAppDeclarations`): every route is
  * registered on the one Hono instance by the handler its handler file exports. `routes` are
  * in the order they are registered.
  */
@@ -421,7 +421,7 @@ export function makeRegisteredAppCode(
 /**
  * The routes of one handler file. Without `handlers`, a `new Hono()` route chain the app
  * entry mounts, every handler body a `(c)=>{}` stub for the merge to fill. With them
- * (`defineHandler: 'handlers'`), the handler of each route, `export const
+ * (`defineHandler: true`), the handler of each route, `export const
  * getPetsHandler=defineHandler({...})(handler)`, which the app entry registers on the one
  * Hono instance; `varName` is not declared.
  */

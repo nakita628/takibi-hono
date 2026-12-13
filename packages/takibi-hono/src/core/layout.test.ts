@@ -90,13 +90,18 @@ describe('resolveLayout: defineHandler', () => {
       { single: false, inline: false, registered: false, app: 'src/server/index.ts' },
     ],
     [
-      'inline: handler files with each handler in its route, which the entry mounts',
-      { defineHandler: 'inline' },
+      'layout handlers, the same as true',
+      { defineHandler: { layout: 'handlers' } },
+      { single: false, inline: false, registered: true, app: 'src/server/index.ts' },
+    ],
+    [
+      'layout routes: handler files with each handler in its route, which the entry mounts',
+      { defineHandler: { layout: 'routes' } },
       { single: false, inline: true, registered: false, app: 'src/server/index.ts' },
     ],
     [
-      'handlers: handler files of handlers, which the entry registers',
-      { defineHandler: 'handlers' },
+      'true: handler files of handlers, which the entry registers',
+      { defineHandler: true },
       { single: false, inline: false, registered: true, app: 'src/server/index.ts' },
     ],
   ] as const)('%s', (_, config, expected) => {

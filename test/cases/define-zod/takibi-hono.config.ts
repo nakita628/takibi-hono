@@ -7,7 +7,7 @@ import { defineConfig } from 'takibi-hono/config'
 export default defineConfig({
   input: 'specs/petstore.yaml',
   schema: 'zod',
-  defineHandler: 'handlers',
+  defineHandler: true,
   basePath: '/api',
   output: '__generated__/define-zod/src/handlers',
   components: { output: '__generated__/define-zod/src/components/index.ts' },

@@ -859,8 +859,8 @@ export async function getPets(options?: ClientRequestOptions) {
       expect(fs.existsSync('src/handlers')).toBe(false)
     })
 
-    it('completes the imports of the entry and the handler files of defineHandler handlers', async () => {
-      await runGenerator(hono({ ...config, defineHandler: 'handlers' }))
+    it('completes the imports of the entry and the handler files of defineHandler: true', async () => {
+      await runGenerator(hono({ ...config, defineHandler: true }))
       expect(read('src/index.ts')).toContain("} from './handlers/index.ts'")
       expect(read('src/handlers/index.ts')).toBe(
         "export * from './pets.ts'\nexport * from './users.ts'\n",
@@ -871,11 +871,11 @@ export async function getPets(options?: ClientRequestOptions) {
     })
   })
 
-  describe('defineHandler handlers', () => {
+  describe('defineHandler: true', () => {
     const config = {
       input: 'slugs.yaml',
       schema: 'zod',
-      defineHandler: 'handlers',
+      defineHandler: true,
       basePath: '/api',
     } as const
 
@@ -1155,11 +1155,11 @@ export const petsHandler = new Hono()
     })
   })
 
-  describe('defineHandler inline', () => {
+  describe("defineHandler: { layout: 'routes' }", () => {
     const config = {
       input: 'slugs.yaml',
       schema: 'zod',
-      defineHandler: 'inline',
+      defineHandler: { layout: 'routes' },
       basePath: '/api',
     } as const
 

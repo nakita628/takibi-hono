@@ -135,8 +135,10 @@ describe('parseConfig', () => {
   })
 
   it.each([
-    ['handlers', 'handlers'],
-    ['inline', 'inline'],
+    [true, true],
+    [{}, {}],
+    [{ layout: 'handlers' }, { layout: 'handlers' }],
+    [{ layout: 'routes' }, { layout: 'routes' }],
     [{ output: 'src/app.ts' }, { output: 'src/app.ts' }],
     [{ output: 'src/app' }, { output: 'src/app/index.ts' }],
   ])(
@@ -158,15 +160,15 @@ describe('parseConfig', () => {
     expect(config.defineHandler).toStrictEqual({ output: 'src/app.ts' })
   })
 
-  it.each(['handlers', 'inline'])(
-    'takes output, the directory of the handler files, beside defineHandler %s',
+  it.each([true, { layout: 'routes' }])(
+    'takes output, the directory of the handler files, beside defineHandler %j',
     async (defineHandler) => {
       const config = { ...base, defineHandler, output: 'src/server/handlers' }
       expect(await parse(config)).toStrictEqual(config)
     },
   )
 
-  it.each(['inline', 'handlers', { output: 'src/app.ts' }])(
+  it.each([{ layout: 'routes' }, true, { output: 'src/app.ts' }])(
     'takes split beside defineHandler %j, the routes divided into groups',
     async (defineHandler) => {
       const config = { ...base, defineHandler, split: true }
