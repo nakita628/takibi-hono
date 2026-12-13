@@ -601,7 +601,8 @@ export function nameGroups(fileNames: readonly string[], taken: readonly string[
  * routes are still registered on the one app. The app is bound as `app`, unless a group takes
  * that name.
  *
- * The handlers are registered in the order of their file names, those of `last` after the
+ * The handlers are registered in the order they are given, which is the order of the document
+ * as hono-takibi has it, those of `last` after the
  * others: Hono answers with the first registered route that matches, and a file whose routes
  * start at a path parameter (`/{slug}`) would answer for every file registered after it.
  */
@@ -617,14 +618,13 @@ export function makeAppCode(
     readonly exportApp?: boolean | undefined
   },
 ) {
-  const sorted = handlerFileNames.toSorted()
   const last = new Set(options.last)
   const files = [
-    ...sorted.filter((file) => !last.has(file)),
-    ...sorted.filter((file) => last.has(file)),
+    ...handlerFileNames.filter((file) => !last.has(file)),
+    ...handlerFileNames.filter((file) => last.has(file)),
   ]
-  const handlerOf = nameHandlers(sorted)
-  const groupOf = nameGroups(sorted)
+  const handlerOf = nameHandlers(handlerFileNames)
+  const groupOf = nameGroups(handlerFileNames)
   const names = files.map(handlerOf)
   const app = options.split === true ? freeName('app', files.map(groupOf)) : 'app'
   const created = options.basePath
@@ -636,5 +636,5 @@ export function makeAppCode(
           .map((file) => `export const ${groupOf(file)}=${app}.route('/',${handlerOf(file)})`)
           .join('\n\n')
       : `export const api=app${names.map((name) => `.route('/',${name})`).join('')}`
-  return `import{Hono}from'hono'\nimport{${sorted.map(handlerOf).join(',')}}from'${options.handlersImport}'\n\n${options.exportApp === true ? 'export ' : ''}const ${app}=${created}\n\n${routes}\n\nexport default ${app}`
+  return `import{Hono}from'hono'\nimport{${files.map(handlerOf).join(',')}}from'${options.handlersImport}'\n\n${options.exportApp === true ? 'export ' : ''}const ${app}=${created}\n\n${routes}\n\nexport default ${app}`
 }

@@ -556,7 +556,7 @@ paths:
 `,
       )
       await fsp.mkdir('src/handlers', { recursive: true })
-      await fsp.writeFile('src/handlers/root.ts', 'export const rootHandler = 1\n')
+      await fsp.writeFile('src/handlers/root.ts', 'export const __rootHandler = 1\n')
       await runGenerator(hono({ input: 'root.yaml', schema: 'zod' }))
       expect(list('src/handlers')).toStrictEqual(['__root.ts', 'index.ts'])
     })
@@ -592,11 +592,11 @@ paths:
       expect(list('src/handlers')).toStrictEqual(['index.ts', 'org-id.ts', 'slug.ts', 'users.ts'])
       expect(read('src/handlers/org-id.ts')).toContain("(c) => c.text('org')")
       expect(read('src/index.ts')).toBe(`import { Hono } from 'hono'
-import { orgIdHandler, slugHandler, usersHandler } from './handlers'
+import { usersHandler, slugHandler, orgIdHandler } from './handlers'
 
 const app = new Hono()
 
-export const api = app.route('/', usersHandler).route('/', orgIdHandler).route('/', slugHandler)
+export const api = app.route('/', usersHandler).route('/', slugHandler).route('/', orgIdHandler)
 
 export default app
 `)
@@ -639,8 +639,8 @@ export const tenantHandler = new Hono().get('/tenant', (c) => {})
       expect(read('src/index.ts')).toContain(`export const api = app
   .route('/', tenantHandler)
   .route('/', zebraHandler)
-  .route('/', orgHandler)
   .route('/', tenantHandler2)
+  .route('/', orgHandler)
 `)
     })
 
@@ -671,10 +671,10 @@ paths:
       expect(read('src/handlers/__index.ts')).toContain('export const indexHandler = new Hono()')
       expect(read('src/handlers/__index.ts')).toContain("(c) => c.text('docs')")
       expect(read('src/handlers/index.ts')).toBe(
-        "export * from './__index'\nexport * from './pets'\n",
+        "export * from './pets'\nexport * from './__index'\n",
       )
       expect(read('src/index.ts')).toContain(
-        "import { indexHandler, petsHandler } from './handlers'",
+        "import { petsHandler, indexHandler } from './handlers'",
       )
 
       await runGenerator(hono(index))
@@ -942,7 +942,7 @@ export default app
         'index.ts',
       ])
       expect(read('src/index.ts')).toBe(ENTRY)
-      expect(read('src/handlers/index.ts')).toBe("export * from './pets'\nexport * from './slug'\n")
+      expect(read('src/handlers/index.ts')).toBe("export * from './slug'\nexport * from './pets'\n")
       expect(read('src/handlers/pets.ts')).toBe(PETS)
       expect(read('src/handlers/slug.ts')).toBe(`import { defineHandler } from 'hono/handler'
 import * as z from 'zod'
@@ -1565,17 +1565,17 @@ export const userProfilesHandler2 = new Hono().get(
 `)
       expect(read('src/handlers/root.ts')).toBe(`import { Hono } from 'hono'
 
-export const rootHandler2 = new Hono().get('/root', (c) => {})
+export const rootHandler = new Hono().get('/root', (c) => {})
 `)
       expect(read('src/index.ts')).toBe(`import { Hono } from 'hono'
-import { rootHandler, rootHandler2, userProfilesHandler, userProfilesHandler2 } from './handlers'
+import { userProfilesHandler, __rootHandler, rootHandler, userProfilesHandler2 } from './handlers'
 
 const app = new Hono()
 
 export const api = app
-  .route('/', rootHandler)
-  .route('/', rootHandler2)
   .route('/', userProfilesHandler)
+  .route('/', __rootHandler)
+  .route('/', rootHandler)
   .route('/', userProfilesHandler2)
 
 export default app

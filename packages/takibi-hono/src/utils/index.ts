@@ -33,12 +33,9 @@ export function freeName(base: string, taken: Iterable<string>) {
   return names.has(base) ? free(2) : base
 }
 
-/** The `index.ts` of a split directory: one `export * from` per file, sorted by file name. */
+/** The `index.ts` of a directory: one `export * from` per file, in the order given. */
 export function makeBarrel(fileNames: readonly string[]) {
-  return fileNames
-    .toSorted()
-    .map((name) => `export*from'./${name}'`)
-    .join('\n')
+  return fileNames.map((name) => `export*from'./${name}'`).join('\n')
 }
 
 /** `books` to `Books`, and `__root` to `__Root`: the letter is what is capitalized. */
@@ -68,12 +65,13 @@ export function toOperationVarName(method: string, path: string) {
 
 /**
  * `users` → `usersHandler`, `real-time-events` → `realTimeEventsHandler`, `__root` →
- * `rootHandler`: what is no letter or digit is a word break, and a word keeps its case (a file
+ * `__rootHandler` as hono-takibi names it: what is no letter or digit is a word break, and a word keeps its case (a file
  * renamed by hand to `realTimeEvents.ts` exports `realTimeEventsHandler`), but for a leading
  * capital or acronym, which is lowercased (`APIKeys` → `apiKeysHandler`, `URLs` → `urlsHandler`).
  */
 export function toHandlerVarName(fileName: string) {
-  const [first = '', ...rest] = (fileName === '__root' ? 'root' : fileName)
+  if (fileName === '__root') return '__rootHandler'
+  const [first = '', ...rest] = fileName
     .replaceAll(/[^A-Za-z0-9]+/gu, ' ')
     .trim()
     .split(' ')

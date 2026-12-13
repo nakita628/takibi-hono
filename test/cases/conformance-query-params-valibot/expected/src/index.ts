@@ -1,41 +1,41 @@
 import { Hono } from 'hono'
 import {
+  paramsHandler,
+  literalsHandler,
+  optionalHandler,
+  defaultsHandler,
+  requiredHandler,
+  limitsHandler,
+  stylesHandler,
+  objectsHandler,
+  sharedHandler,
+  openHandler,
+  isoHandler,
+  inheritedHandler,
   absentHandler,
+  refsHandler,
   combinatorsHandler,
   contentHandler,
-  defaultsHandler,
-  inheritedHandler,
-  isoHandler,
-  limitsHandler,
-  literalsHandler,
-  objectsHandler,
-  openHandler,
-  optionalHandler,
-  paramsHandler,
-  refsHandler,
-  requiredHandler,
-  sharedHandler,
-  stylesHandler,
 } from './handlers'
 
 const app = new Hono()
 
 export const api = app
+  .route('/', paramsHandler)
+  .route('/', literalsHandler)
+  .route('/', optionalHandler)
+  .route('/', defaultsHandler)
+  .route('/', requiredHandler)
+  .route('/', limitsHandler)
+  .route('/', stylesHandler)
+  .route('/', objectsHandler)
+  .route('/', sharedHandler)
+  .route('/', openHandler)
+  .route('/', isoHandler)
+  .route('/', inheritedHandler)
   .route('/', absentHandler)
+  .route('/', refsHandler)
   .route('/', combinatorsHandler)
   .route('/', contentHandler)
-  .route('/', defaultsHandler)
-  .route('/', inheritedHandler)
-  .route('/', isoHandler)
-  .route('/', limitsHandler)
-  .route('/', literalsHandler)
-  .route('/', objectsHandler)
-  .route('/', openHandler)
-  .route('/', optionalHandler)
-  .route('/', paramsHandler)
-  .route('/', refsHandler)
-  .route('/', requiredHandler)
-  .route('/', sharedHandler)
-  .route('/', stylesHandler)
 
 export default app

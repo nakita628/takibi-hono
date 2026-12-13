@@ -51,9 +51,9 @@ describe('freeName', () => {
 })
 
 describe('makeBarrel', () => {
-  it('re-exports every file, sorted by name', () => {
+  it('re-exports every file, in the order given', () => {
     expect(makeBarrel(['users', '__root', 'pets'])).toBe(
-      "export*from'./__root'\nexport*from'./pets'\nexport*from'./users'",
+      "export*from'./users'\nexport*from'./__root'\nexport*from'./pets'",
     )
   })
 
@@ -90,7 +90,7 @@ describe('toHandlerVarName', () => {
     ['users', 'usersHandler'],
     ['real-time-events', 'realTimeEventsHandler'],
     ['realTimeEvents', 'realTimeEventsHandler'],
-    ['__root', 'rootHandler'],
+    ['__root', '__rootHandler'],
     ['APIKeys', 'apiKeysHandler'],
     ['URLs', 'urlsHandler'],
     ['2024-01', '_202401Handler'],

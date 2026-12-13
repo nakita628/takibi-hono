@@ -1,8 +1,8 @@
 import { Hono } from 'hono'
-import { _202401Handler, rootHandler, petsHandler } from './handlers'
+import { __rootHandler, petsHandler, _202401Handler } from './handlers'
 
 const app = new Hono()
 
-export const api = app.route('/', _202401Handler).route('/', rootHandler).route('/', petsHandler)
+export const api = app.route('/', __rootHandler).route('/', petsHandler).route('/', _202401Handler)
 
 export default app

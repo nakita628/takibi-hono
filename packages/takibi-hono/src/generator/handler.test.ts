@@ -392,7 +392,7 @@ export const todosHandler=new Hono().get('/todos',describeRoute({operationId:"To
 describe('nameHandlers', () => {
   it.each([
     ['users', 'usersHandler'],
-    ['__root', 'rootHandler'],
+    ['__root', '__rootHandler'],
     ['user-profiles', 'userProfilesHandler'],
     ['2010-04-01', '_20100401Handler'],
     ['realTimeEvents', 'realTimeEventsHandler'],
@@ -413,7 +413,7 @@ describe('nameHandlers', () => {
     ],
     [
       ['root', '__root'],
-      ['rootHandler', 'rootHandler2'],
+      ['__rootHandler', 'rootHandler'],
     ],
     [
       ['userProfiles', 'user-profiles', 'pets'],
@@ -478,43 +478,43 @@ describe('nameGroups', () => {
 })
 
 describe('makeAppCode', () => {
-  it('routes every handler, sorted by file name, under the base path', () => {
+  it('routes every handler, in the order given, under the base path', () => {
     expect(
-      makeAppCode(['users', '__root', 'pets'], { basePath: '/api', handlersImport: './handlers' }),
+      makeAppCode(['__root', 'pets', 'users'], { basePath: '/api', handlersImport: './handlers' }),
     ).toBe(`import{Hono}from'hono'
-import{rootHandler,petsHandler,usersHandler}from'./handlers'
+import{__rootHandler,petsHandler,usersHandler}from'./handlers'
 
 const app=new Hono().basePath("/api")
 
-export const api=app.route('/',rootHandler).route('/',petsHandler).route('/',usersHandler)
+export const api=app.route('/',__rootHandler).route('/',petsHandler).route('/',usersHandler)
 
 export default app`)
   })
 
   it('registers the files of a first-segment parameter after the others', () => {
     expect(
-      makeAppCode(['users', 'org-id', '__root', 'slug'], {
+      makeAppCode(['__root', 'org-id', 'slug', 'users'], {
         basePath: undefined,
         handlersImport: './handlers',
         last: ['slug', 'org-id'],
       }),
     ).toBe(`import{Hono}from'hono'
-import{rootHandler,orgIdHandler,slugHandler,usersHandler}from'./handlers'
+import{__rootHandler,usersHandler,orgIdHandler,slugHandler}from'./handlers'
 
 const app=new Hono()
 
-export const api=app.route('/',rootHandler).route('/',usersHandler).route('/',orgIdHandler).route('/',slugHandler)
+export const api=app.route('/',__rootHandler).route('/',usersHandler).route('/',orgIdHandler).route('/',slugHandler)
 
 export default app`)
     expect(
-      makeAppCode(['users', 'slug'], {
+      makeAppCode(['slug', 'users'], {
         basePath: undefined,
         handlersImport: './handlers',
         split: true,
         last: ['slug'],
       }),
     ).toBe(`import{Hono}from'hono'
-import{slugHandler,usersHandler}from'./handlers'
+import{usersHandler,slugHandler}from'./handlers'
 
 const app=new Hono()
 
@@ -527,17 +527,17 @@ export default app`)
 
   it('exports each handler file as a group with split, all on the one app', () => {
     expect(
-      makeAppCode(['users', '__root', 'user-profiles'], {
+      makeAppCode(['__root', 'user-profiles', 'users'], {
         basePath: '/api',
         handlersImport: './handlers',
         split: true,
       }),
     ).toBe(`import{Hono}from'hono'
-import{rootHandler,userProfilesHandler,usersHandler}from'./handlers'
+import{__rootHandler,userProfilesHandler,usersHandler}from'./handlers'
 
 const app=new Hono().basePath("/api")
 
-export const __root=app.route('/',rootHandler)
+export const __root=app.route('/',__rootHandler)
 
 export const userProfiles=app.route('/',userProfilesHandler)
 
@@ -548,7 +548,7 @@ export default app`)
 
   it('gives two handler files of one name distinct exports', () => {
     expect(
-      makeAppCode(['user_profiles', 'user-profiles'], {
+      makeAppCode(['user-profiles', 'user_profiles'], {
         basePath: undefined,
         handlersImport: './handlers',
       }),
@@ -564,7 +564,7 @@ export default app`)
 
   it('gives two handler files of one name distinct groups in a split app', () => {
     expect(
-      makeAppCode(['user_profiles', 'user-profiles'], {
+      makeAppCode(['user-profiles', 'user_profiles'], {
         basePath: undefined,
         handlersImport: './handlers',
         split: true,
@@ -583,7 +583,7 @@ export default app`)
 
   it('exports a group for handler files with no ASCII letter or digit in a split app', () => {
     expect(
-      makeAppCode(['日本語', '中文'], {
+      makeAppCode(['中文', '日本語'], {
         basePath: undefined,
         handlersImport: './handlers',
         split: true,

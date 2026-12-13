@@ -412,8 +412,8 @@ divided is the type. `{}` and `{ layout: 'single' }` chain the routes of each gr
 itself;
 `{ layout: 'split' }`, and an app without `defineHandler`, mount each handler file as its group
 (`export const pets = app.route('/', petsHandler)`). `rpc` and the hooks call the client of the
-group an operation belongs to. The root (`/`) is the group `__root`, and a group never takes a
-name the entry binds itself (`/app` is `app2`).
+group an operation belongs to. The groups are exported in the order of the document, the root
+(`/`) as `__root`, and a group never takes a name the entry binds itself (`/app` is `app2`).
 
 Turning `split` on or off keeps what is yours: the handlers move with their routes, a
 middleware stays in front of the routes it was in front of, and one behind the last route
@@ -503,9 +503,9 @@ When regenerating, takibi-hono **preserves your hand-written code**:
 
 Route metadata (describeRoute, validators) is updated from the spec. New routes are added with a stub `(c) => {}`. Deleted routes are removed.
 
-A handler file is found by its name with case, `-` and `_` ignored, so a file renamed from `realtimeevents.ts` to `real-time-events.ts` or `realTimeEvents.ts` keeps its handlers; its export, `split` group and client take the new name (`realTimeEventsHandler`). Two handler files whose names read as the same export (`user-profiles.ts` and `user_profiles.ts`, `__root.ts` and `root.ts`) get distinct ones: the first by filename keeps the name and the next is numbered (`userProfilesHandler` and `userProfilesHandler2`), as are its `split` group and client (`userProfiles2`, `userProfiles2Client`). The numbers follow the filenames, so adding a path whose file sorts first (`/` beside an existing `/root`, or `/user-profiles` beside an existing `/{user_profiles}`) moves the unnumbered names to the new file: code importing `userProfilesHandler` or `userProfilesClient` then gets the other file's. A route that moves to another handler file takes its handler with it, along with the imports and helpers that handler uses: a project whose files were written before kebab-case naming can have its paths regrouped and a file renamed (`/user_profiles` and `/user-profiles` become one group, so the numbered export and `split` client of the second go away, and `{org_id}.ts` becomes `org-id.ts`). A handler file no route maps to any more is deleted only when nothing of it would be lost; one that still holds a helper that was not carried is kept for you to remove.
+A handler file is found by its name with case, `-` and `_` ignored, so a file renamed from `realtimeevents.ts` to `real-time-events.ts` or `realTimeEvents.ts` keeps its handlers; its export, `split` group and client take the new name (`realTimeEventsHandler`). Two handler files whose names read as the same export (`user-profiles.ts` and `user_profiles.ts`) get distinct ones: the first by filename keeps the name and the next is numbered (`userProfilesHandler` and `userProfilesHandler2`), as are its `split` group and client (`userProfiles2`, `userProfiles2Client`). The numbers follow the filenames, so adding a path whose file sorts first (`/user-profiles` beside an existing `/{user_profiles}`) moves the unnumbered names to the new file: code importing `userProfilesHandler` or `userProfilesClient` then gets the other file's. A route that moves to another handler file takes its handler with it, along with the imports and helpers that handler uses: a project whose files were written before kebab-case naming can have its paths regrouped and a file renamed (`/user_profiles` and `/user-profiles` become one group, so the numbered export and `split` client of the second go away, and `{org_id}.ts` becomes `org-id.ts`). A handler file no route maps to any more is deleted only when nothing of it would be lost; one that still holds a helper that was not carried is kept for you to remove.
 
-A group never takes the name of a file of the handlers directory that is no group's: `/index` (and `/_index` or `/{index}`) is written to `__index.ts`, not over the barrel, and still exports `indexHandler`; `webhooks.ts` is kept the same way. The app entry registers the handler files in the order of their names, those with a route that starts at a path parameter (`/{slug}`) after the others, so that such a route does not answer for the static ones. For the same reason a first segment that is a parameter does not share the file of a static segment of its name: `/{user}` beside `/user` keeps `{user}.ts`.
+A group never takes the name of a file of the handlers directory that is no group's: `/index` (and `/_index` or `/{index}`) is written to `__index.ts`, not over the barrel, and still exports `indexHandler`; `webhooks.ts` is kept the same way. The root (`/`) is `__root.ts`, which exports `__rootHandler`, as hono-takibi names it. The app entry registers the handler files in the order of the document, those with a route that starts at a path parameter (`/{slug}`) after the others, so that such a route does not answer for the static ones. For the same reason a first segment that is a parameter does not share the file of a static segment of its name: `/{user}` beside `/user` keeps `{user}.ts`.
 
 ## Example
 
@@ -565,11 +565,6 @@ export const honoHandler = new Hono().get(
 )
 ```
 
-TypeBox has no Standard Schema interface, which hono-openapi's `resolver` and `validator`
-take. With `schema: 'typebox'`, a module that uses them declares `toStandardSchemaV1`: it
-compiles the schema, gives the validator the `~standard` that checks and decodes a value, and
-types it by the schema's encoded and decoded types, so the handler keeps the request types.
-
 ```ts
 // src/index.ts
 import { Hono } from 'hono'
@@ -588,6 +583,13 @@ You write your logic in the handler body. On the next regeneration, your code is
 ```ts
 ;(c) => c.json({ message: 'Takibi Hono🔥' })
 ```
+
+### `schema: 'typebox'`
+
+TypeBox has no Standard Schema interface, which hono-openapi's `resolver` and `validator`
+take. With `schema: 'typebox'`, a module that uses them declares `toStandardSchemaV1`: it
+compiles the schema, gives the validator the `~standard` that checks and decodes a value, and
+types it by the schema's encoded and decoded types, so the handler keeps the request types.
 
 ## License
 

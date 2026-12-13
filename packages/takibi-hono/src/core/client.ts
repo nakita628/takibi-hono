@@ -12,6 +12,7 @@ import { completeSpecifier, ImportStyle } from '../file/specifier.js'
 import { makeClientCode } from '../generator/client.js'
 import { nameGroups } from '../generator/handler.js'
 import { collectRoutes, nameHandlerFiles } from '../helper/operations.js'
+import type { Route } from '../helper/operations.js'
 import { reservedGroupNames } from './handlers.js'
 import type { ClientOptions, HookLibrary, Layout, Target, TakibiHonoConfig } from './layout.js'
 import { HOOK_LIBRARIES, makeSpecifier, targetModule } from './layout.js'
@@ -102,11 +103,18 @@ function clientSpecifier(layout: Layout, key: string, output: string) {
 /** The handler file of each group, as `writeHandlers` answers it; a group missing from it is its own file. */
 type HandlerFiles = ReadonlyMap<string, string>
 
-/** The handler file of every group of the document, sorted as the app entry exports them. */
+/** Whether a group starts at a path parameter: the app entry registers, and so exports, it last. */
+function isLast(routes: readonly Route[]) {
+  return routes.some((route) => route.path.split('/').find(Boolean)?.startsWith(':') === true)
+}
+
+/** The handler file of every group of the document, in the order the app entry exports them. */
 function groupFiles(openapi: OpenAPI, config: TakibiHonoConfig, handlerFiles: HandlerFiles) {
-  return [...collectRoutes(openapi).keys()]
-    .map((group) => handlerFiles.get(group) ?? group)
-    .toSorted()
+  const groups = [...collectRoutes(openapi)]
+  return [
+    ...groups.filter(([, routes]) => !isLast(routes)),
+    ...groups.filter(([, routes]) => isLast(routes)),
+  ].map(([group]) => handlerFiles.get(group) ?? group)
 }
 
 /**

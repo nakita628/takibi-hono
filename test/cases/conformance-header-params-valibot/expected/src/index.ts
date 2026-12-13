@@ -1,12 +1,12 @@
 import { Hono } from 'hono'
-import { defaultsHandler, headersHandler, optionalHandler, requiredHandler } from './handlers'
+import { headersHandler, optionalHandler, defaultsHandler, requiredHandler } from './handlers'
 
 const app = new Hono()
 
 export const api = app
-  .route('/', defaultsHandler)
   .route('/', headersHandler)
   .route('/', optionalHandler)
+  .route('/', defaultsHandler)
   .route('/', requiredHandler)
 
 export default app

@@ -32,7 +32,7 @@ function placeEntries(
     const file = path.join(target.output, `${entry.fileName}.ts`)
     return { path: file, code: module(entry.code, file) }
   })
-  const barrel = makeBarrel(entries.map((entry) => entry.fileName))
+  const barrel = makeBarrel(entries.map((entry) => entry.fileName).toSorted())
   return [...files, { path: path.join(target.output, 'index.ts'), code: barrel }]
 }
 

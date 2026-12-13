@@ -757,14 +757,15 @@ describe('mergeHandlerFile', () => {
   })
 
   it('merges handler file with no existing imports', () => {
-    const existing = ["export const rootHandler=new Hono().get('/',(c)=>c.text('hello'))", ''].join(
-      '\n',
-    )
+    const existing = [
+      "export const __rootHandler=new Hono().get('/',(c)=>c.text('hello'))",
+      '',
+    ].join('\n')
 
     const generated = [
       "import{Hono}from'hono'",
       '',
-      "export const rootHandler=new Hono().get('/',(c)=>{})",
+      "export const __rootHandler=new Hono().get('/',(c)=>{})",
       '',
     ].join('\n')
 
@@ -773,7 +774,7 @@ describe('mergeHandlerFile', () => {
       [
         "import{Hono}from'hono'",
         '',
-        "export const rootHandler=new Hono().get('/',(c)=>c.text('hello'))",
+        "export const __rootHandler=new Hono().get('/',(c)=>c.text('hello'))",
         '',
       ].join('\n'),
     )
@@ -1266,11 +1267,11 @@ describe('mergeAppFile', () => {
   it('preserves user code after api statement (openAPIRouteHandler)', () => {
     const existing = [
       "import { Hono } from 'hono'",
-      "import { rootHandler, petsHandler } from './handlers'",
+      "import { __rootHandler, petsHandler } from './handlers'",
       '',
       'const app = new Hono()',
       '',
-      "export const api = app.route('/', rootHandler).route('/', petsHandler)",
+      "export const api = app.route('/', __rootHandler).route('/', petsHandler)",
       '',
       'app.get(',
       "  '/openapi',",
@@ -1291,11 +1292,11 @@ describe('mergeAppFile', () => {
 
     const generated = [
       "import{Hono}from'hono'",
-      "import{rootHandler,petsHandler}from'./handlers'",
+      "import{__rootHandler,petsHandler}from'./handlers'",
       '',
       'const app=new Hono()',
       '',
-      "export const api=app.route('/',rootHandler).route('/',petsHandler)",
+      "export const api=app.route('/',__rootHandler).route('/',petsHandler)",
       '',
       'export default app',
     ].join('\n')
@@ -1305,11 +1306,11 @@ describe('mergeAppFile', () => {
     expect(result).toBe(
       [
         "import{Hono}from'hono'",
-        "import{rootHandler,petsHandler}from'./handlers'",
+        "import{__rootHandler,petsHandler}from'./handlers'",
         '',
         'const app = new Hono()',
         '',
-        "export const api=app.route('/',rootHandler).route('/',petsHandler)",
+        "export const api=app.route('/',__rootHandler).route('/',petsHandler)",
         '',
         'app.get(',
         "  '/openapi',",
@@ -1333,11 +1334,11 @@ describe('mergeAppFile', () => {
   it('preserves user code after api when new handler is added', () => {
     const existing = [
       "import { Hono } from 'hono'",
-      "import { rootHandler } from './handlers'",
+      "import { __rootHandler } from './handlers'",
       '',
       'const app = new Hono()',
       '',
-      "export const api = app.route('/', rootHandler)",
+      "export const api = app.route('/', __rootHandler)",
       '',
       "app.get('/openapi', openAPIRouteHandler(app, {}))",
       '',
@@ -1347,11 +1348,11 @@ describe('mergeAppFile', () => {
 
     const generated = [
       "import{Hono}from'hono'",
-      "import{rootHandler,petsHandler}from'./handlers'",
+      "import{__rootHandler,petsHandler}from'./handlers'",
       '',
       'const app=new Hono()',
       '',
-      "export const api=app.route('/',rootHandler).route('/',petsHandler)",
+      "export const api=app.route('/',__rootHandler).route('/',petsHandler)",
       '',
       'export default app',
     ].join('\n')
@@ -1360,11 +1361,11 @@ describe('mergeAppFile', () => {
     expect(result).toBe(
       [
         "import{Hono}from'hono'",
-        "import{rootHandler,petsHandler}from'./handlers'",
+        "import{__rootHandler,petsHandler}from'./handlers'",
         '',
         'const app = new Hono()',
         '',
-        "export const api=app.route('/',rootHandler).route('/',petsHandler)",
+        "export const api=app.route('/',__rootHandler).route('/',petsHandler)",
         '',
         "app.get('/openapi', openAPIRouteHandler(app, {}))",
         '',
@@ -1377,12 +1378,12 @@ describe('mergeAppFile', () => {
   it('preserves user imports in app file', () => {
     const existing = [
       "import { Hono } from 'hono'",
-      "import { rootHandler, petsHandler } from './handlers'",
+      "import { __rootHandler, petsHandler } from './handlers'",
       "import { openAPIRouteHandler } from 'hono-openapi'",
       '',
       'const app = new Hono()',
       '',
-      "export const api = app.route('/', rootHandler).route('/', petsHandler)",
+      "export const api = app.route('/', __rootHandler).route('/', petsHandler)",
       '',
       "app.get('/openapi', openAPIRouteHandler(app, {}))",
       '',
@@ -1392,11 +1393,11 @@ describe('mergeAppFile', () => {
 
     const generated = [
       "import{Hono}from'hono'",
-      "import{rootHandler,petsHandler}from'./handlers'",
+      "import{__rootHandler,petsHandler}from'./handlers'",
       '',
       'const app=new Hono()',
       '',
-      "export const api=app.route('/',rootHandler).route('/',petsHandler)",
+      "export const api=app.route('/',__rootHandler).route('/',petsHandler)",
       '',
       'export default app',
     ].join('\n')
@@ -1405,12 +1406,12 @@ describe('mergeAppFile', () => {
     expect(result).toBe(
       [
         "import{Hono}from'hono'",
-        "import{rootHandler,petsHandler}from'./handlers'",
+        "import{__rootHandler,petsHandler}from'./handlers'",
         "import { openAPIRouteHandler } from 'hono-openapi'",
         '',
         'const app = new Hono()',
         '',
-        "export const api=app.route('/',rootHandler).route('/',petsHandler)",
+        "export const api=app.route('/',__rootHandler).route('/',petsHandler)",
         '',
         "app.get('/openapi', openAPIRouteHandler(app, {}))",
         '',
