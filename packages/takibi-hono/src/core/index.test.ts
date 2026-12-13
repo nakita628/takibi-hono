@@ -492,9 +492,9 @@ paths:
       await runGenerator(hono(movedKebab))
       expect(list('src/handlers')).toStrictEqual([
         'index.ts',
-        'org-id.ts',
         'user-profiles.ts',
         'userprofiles.ts',
+        '{org_id}.ts',
       ])
       const kebabFile = read('src/handlers/user-profiles.ts')
       expect(kebabFile).toContain("import { greet } from '../greet'")
@@ -504,7 +504,47 @@ paths:
       expect(kebabFile).toContain("(c) => c.text('b')")
       expect(kebabFile).toContain('(c) => c.text(C)')
       expect(read('src/handlers/userprofiles.ts')).not.toContain("'/userProfiles'")
-      expect(read('src/handlers/org-id.ts')).toContain("(c) => c.text('org')")
+      expect(read('src/handlers/{org_id}.ts')).toContain("(c) => c.text('org')")
+    })
+
+    it('keeps the file of a group whose name differs from it in what is no letter or digit', async () => {
+      await fsp.writeFile(
+        'named.yaml',
+        `openapi: 3.1.0
+info: { title: Named, version: 1.0.0 }
+paths:
+  /v1.0/items:
+    get: { responses: { '200': { description: ok } } }
+  /.well-known/config:
+    get: { responses: { '200': { description: ok } } }
+  /{org_id}/items:
+    get:
+      parameters:
+        - { name: org_id, in: path, required: true, schema: { type: string } }
+      responses: { '200': { description: ok } }
+`,
+      )
+      await writeLegacy({
+        'v1.0': ".get('/v1.0/items', (c) => {})",
+        '.well-known': ".get('/.well-known/config', (c) => {})",
+        '{org_id}': ".get('/:org_id/items', (c) => {})",
+      })
+      await fill('src/handlers/v1.0.ts', "'/v1.0/items'", "(c) => c.text('v1')")
+
+      await runGenerator(hono({ input: 'named.yaml', schema: 'zod' }))
+      expect(list('src/handlers')).toStrictEqual([
+        '.well-known.ts',
+        'index.ts',
+        'v1.0.ts',
+        '{org_id}.ts',
+      ])
+      expect(read('src/handlers/index.ts')).toBe(
+        "export * from './v1.0'\nexport * from './.well-known'\nexport * from './{org_id}'\n",
+      )
+      expect(read('src/handlers/v1.0.ts')).toBe(`import { Hono } from 'hono'
+
+export const v10Handler = new Hono().get('/v1.0/items', (c) => c.text('v1'))
+`)
     })
 
     it('keeps a file no group takes while something of it is not carried', async () => {
@@ -589,8 +629,13 @@ paths:
       })
       await fill('src/handlers/{org_id}.ts', "'/:org_id/items'", "(c) => c.text('org')")
       await runGenerator(hono(slug))
-      expect(list('src/handlers')).toStrictEqual(['index.ts', 'org-id.ts', 'slug.ts', 'users.ts'])
-      expect(read('src/handlers/org-id.ts')).toContain("(c) => c.text('org')")
+      expect(list('src/handlers')).toStrictEqual([
+        'index.ts',
+        'users.ts',
+        '{org_id}.ts',
+        '{slug}.ts',
+      ])
+      expect(read('src/handlers/{org_id}.ts')).toContain("(c) => c.text('org')")
       expect(read('src/index.ts')).toBe(`import { Hono } from 'hono'
 import { usersHandler, slugHandler, orgIdHandler } from './handlers'
 
@@ -660,11 +705,8 @@ paths:
 `,
       )
       const index = { input: 'index.yaml', schema: 'zod' } as const
-      await writeLegacy({
-        pets: ".get('/pets', (c) => {})",
-        '{index}': ".get('/:index/docs', (c) => {})",
-      })
-      await fill('src/handlers/{index}.ts', "'/:index/docs'", "(c) => c.text('docs')")
+      await runGenerator(hono(index))
+      await fill('src/handlers/__index.ts', "'/:index/docs'", "(c) => c.text('docs')")
 
       await runGenerator(hono(index))
       expect(list('src/handlers')).toStrictEqual(['__index.ts', 'index.ts', 'pets.ts'])

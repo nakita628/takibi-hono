@@ -84,11 +84,15 @@ export function toHandlerVarName(fileName: string) {
 }
 
 /**
- * A handler file name with its case, `-` and `_` ignored: `real-time-events` as
- * `realtimeevents`. The root keeps its own name, so that it never takes `root.ts`.
+ * A handler file name with its case and everything that is no letter or digit ignored:
+ * `real-time-events` as `realtimeevents`, `v1.0` as `v10`, `{user_id}` as `userid`. The root
+ * keeps its own name, so that it never takes `root.ts`, and so does a name with no letter or
+ * digit, which would read as every other such name.
  */
 export function looseName(name: string) {
-  return name === '__root' ? name : name.replaceAll(/[-_]/gu, '').toLowerCase()
+  if (name === '__root') return name
+  const loose = name.replaceAll(/[^\p{L}\p{N}]/gu, '').toLowerCase()
+  return loose === '' ? name : loose
 }
 
 /** `name`, behind as many more `_` as it takes to be none of `used`. */

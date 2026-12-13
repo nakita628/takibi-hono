@@ -91,7 +91,13 @@ describe('looseName', () => {
     ['real-time-events', 'realtimeevents'],
     ['user_profiles', 'userprofiles'],
     ['realTimeEvents', 'realtimeevents'],
+    ['v1.0', 'v10'],
+    ['v1-0', 'v10'],
+    ['{user_id}', 'userid'],
+    ['.well-known', 'wellknown'],
+    ['商品-v2', '商品v2'],
     ['__root', '__root'],
+    ['-', '-'],
   ])('%s → %s', (name, expected) => {
     expect(looseName(name)).toBe(expected)
   })

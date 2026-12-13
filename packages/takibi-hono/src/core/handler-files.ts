@@ -22,9 +22,10 @@ export type HandlerFiles = {
 
 /**
  * The file of each group: the file named as the group when there is one, else an existing file
- * whose name matches once case, `-` and `_` are ignored (`realtimeevents.ts` for
- * `real-time-events`, or a file renamed by hand), else the group's own name. A project whose
- * files were written lowercased, before kebab case, keeps them. No file is taken twice.
+ * whose name matches once case and what is no letter or digit are ignored (`realtimeevents.ts`
+ * for `real-time-events`, `v1.0.ts` for `v1-0`, `{org_id}.ts` for `org-id`, or a file renamed
+ * by hand), else the group's own name. A project whose files were written lowercased, before
+ * kebab case, keeps them. No file is taken twice.
  *
  * `reserved` are the files of the handlers directory that are no group's (the barrel `index`,
  * `webhooks`), which `existing` does not list. A group of such a name
@@ -99,7 +100,7 @@ export function resolveHandlerFiles(openapi: OpenAPI, config: TakibiHonoConfig, 
  * Carries into the generated code of each group (`generated`) the handlers its routes have in
  * other existing files, found by method and path: a project whose files were written before
  * kebab case can have a route move to another file (`/user_profiles` and `/user-profiles` are one group in kebab case,
- * `/userProfiles` and `/userprofiles` two, `{org_id}.ts` becomes `org-id.ts`). The imports and
+ * `/userProfiles` and `/userprofiles` two). The imports and
  * helpers the handlers use come with them (`mergeRouteBodies`).
  *
  * Answers the code of each group and the files no group takes that must not be deleted: one
