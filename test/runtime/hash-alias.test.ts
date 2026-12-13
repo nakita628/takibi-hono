@@ -1,5 +1,5 @@
-// A `#` pathAlias (cases/hash-alias: the petstore with `pathAlias: '#/'`, and seed/package.json
-// mapping `#/*` to `src/*`). package.json `imports` is what Node resolves, and Node neither
+// A `#` pathAlias (cases/hash-alias: the petstore with `pathAlias: '#src/'`, and seed/package.json
+// mapping `#src/*` to `src/*`). package.json `imports` is what Node resolves, and Node neither
 // searches for an extension nor resolves a directory to its index.ts, so the generated files
 // import one another fully specified. The case's type check (under `nodenext`) proves that tsc
 // resolves them; this file checks the specifiers, and that Node runs the app straight from the
@@ -36,12 +36,12 @@ describe('hash-alias: fully specified imports', () => {
 
   it('imports under the alias inside the app directory, and the barrels by index.ts', () => {
     expect(localSpecifiers(path.join(root, 'src/handlers/pets.ts'))).toStrictEqual([
-      '#/components/schemas/index.ts',
+      '#src/components/schemas/index.ts',
     ])
     expect(localSpecifiers(path.join(root, 'src/handlers/index.ts'))).toContain('./pets.ts')
     expect(localSpecifiers(path.join(root, 'src/index.ts'))).toStrictEqual(['./handlers/index.ts'])
     expect(localSpecifiers(path.join(root, 'src/lib/client.ts'))).toStrictEqual(['../index.ts'])
-    expect(localSpecifiers(path.join(root, 'src/lib/rpc.ts'))).toStrictEqual(['#/lib/client.ts'])
+    expect(localSpecifiers(path.join(root, 'src/lib/rpc.ts'))).toStrictEqual(['#src/lib/client.ts'])
   })
 })
 

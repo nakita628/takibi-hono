@@ -431,6 +431,9 @@ import { PetSchema } from '#/components/index.ts'
 export * from './pets.ts'
 ```
 
+Node 22 takes no specifier that starts with `#/` (`ERR_INVALID_MODULE_SPECIFIER`); for an app
+that runs there, name the alias (`#src/` with `"imports": { "#src/*": "./src/*" }`).
+
 tsc takes the extensions with `"allowImportingTsExtensions": true` (and `"module": "nodenext"`
 to resolve `imports`). An import of yours in a handler file or the app entry that names a
 TypeScript module without its extension is completed the same way.

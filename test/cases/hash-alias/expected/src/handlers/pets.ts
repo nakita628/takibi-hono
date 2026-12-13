@@ -1,6 +1,6 @@
 import { defineHandler } from 'hono/handler'
 import * as z from 'zod'
-import { TagSchema, PetSchema, NewPetSchema } from '#/components/schemas/index.ts'
+import { TagSchema, PetSchema, NewPetSchema } from '#src/components/schemas/index.ts'
 
 export const getPetsHandler = defineHandler({
   query: z.object({
