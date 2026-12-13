@@ -2,7 +2,7 @@ import path from 'node:path'
 
 import { Effect } from 'effect'
 import type { OpenAPI } from 'oas-truth'
-import { makeSchemaIdentifiers, toIdentifierPascalCase } from 'oas-truth'
+import { makeSchemaIdentifiers } from 'oas-truth'
 
 import { emit } from '../emit/index.js'
 import { readFile, unlink } from '../file/index.js'
@@ -58,8 +58,8 @@ function componentImports(openapi: OpenAPI, layout: Layout, fromDir: string) {
         }))
       : []),
     ...(responses
-      ? Object.keys(components?.responses ?? {}).map((name) => ({
-          name: `${toIdentifierPascalCase(name)}Response`,
+      ? [...makeSchemaIdentifiers(components?.responses ?? {}).values()].map((ident) => ({
+          name: `${ident}Response`,
           from: makeSpecifier(layout, fromDir, responses),
         }))
       : []),

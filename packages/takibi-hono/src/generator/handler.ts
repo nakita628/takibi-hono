@@ -200,6 +200,8 @@ function makeDescribeRoute(
   options: {
     readonly responseRefs: boolean
     readonly identifiers: ReadonlyMap<string, string>
+    /** The identifier of each `components.responses` key, as the responses module names it. */
+    readonly responses: ReadonlyMap<string, string>
   },
 ) {
   const doc = Object.fromEntries(
@@ -217,6 +219,12 @@ function makeDescribeRoute(
         return [key, value]
       }),
   )
+  // Two keys that read as one identifier (`notFound` and `NotFound`) are declared apart
+  // (`NotFoundResponse`, `NotFound2Response`), so a reference is named by its key.
+  const responseIdentifier = (ref: string) => {
+    const key = schemaRefToName(ref)
+    return options.responses.get(key) ?? toIdentifierPascalCase(key)
+  }
   const responses = isRecord(doc.responses) ? Object.values(doc.responses).filter(isRecord) : []
   const inline = responses.filter((response) => typeof response.$ref !== 'string')
   const identifiers = options.identifiers
@@ -236,7 +244,7 @@ function makeDescribeRoute(
     options.responseRefs &&
     typeof response.$ref === 'string' &&
     response.$ref.startsWith('#/components/responses/')
-      ? [[response, `${toIdentifierPascalCase(schemaRefToName(response.$ref))}Response`] as const]
+      ? [[response, `${responseIdentifier(response.$ref)}Response`] as const]
       : [],
   )
   return `describeRoute(${valueToCode(doc, new Map([...contents, ...headers, ...references]), identifiers)})`
@@ -601,6 +609,7 @@ export function makeHandlerCode(
     ...(context.openapi && { slots: ['response-content'] as const }),
   })
   const identifiers = makeSchemaIdentifiers(context.components?.schemas ?? {})
+  const responses = makeSchemaIdentifiers(context.components?.responses ?? {})
   const validator = context.openapi
     ? { name: 'validator', wrap: library.toStandardSchema }
     : { name: library.validator.entry.name, wrap: library.validator.wrap }
@@ -612,6 +621,7 @@ export function makeHandlerCode(
             makeDescribeRoute(route.operation, adapter, {
               responseRefs: context.responseRefs,
               identifiers,
+              responses,
             }),
           ]
         : []),

@@ -913,6 +913,56 @@ export const thingHandler = new Hono().get('/thing', (c) => {})
     })
   })
 
+  describe('two components whose keys read as one identifier', () => {
+    it('declares each under a name of its own, and refers to a response by its key', async () => {
+      await fsp.writeFile(
+        'same.yaml',
+        `openapi: 3.0.0
+info: { title: Same, version: '1' }
+paths:
+  /a/{id}:
+    get:
+      parameters:
+        - $ref: '#/components/parameters/Id'
+      responses:
+        '404': { $ref: '#/components/responses/notFound' }
+        '410': { $ref: '#/components/responses/NotFound' }
+components:
+  parameters:
+    id: { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+    Id: { name: id, in: path, required: true, schema: { type: string } }
+  responses:
+    notFound: { description: not found }
+    NotFound: { description: gone }
+`,
+      )
+      await runGenerator(hono({ input: 'same.yaml', schema: 'zod', openapi: true }))
+      expect(read('src/components/index.ts')).toBe(`import { resolver } from 'hono-openapi'
+import * as z from 'zod'
+
+export const IdParamsSchema = resolver(z.uuid())
+
+export const Id2ParamsSchema = resolver(z.string())
+
+export const NotFoundResponse = { description: 'not found' }
+
+export const NotFound2Response = { description: 'gone' }
+`)
+      expect(read('src/handlers/a.ts')).toBe(`import { Hono } from 'hono'
+import { describeRoute, validator } from 'hono-openapi'
+import * as z from 'zod'
+import { NotFoundResponse, NotFound2Response } from '../components'
+
+export const aHandler = new Hono().get(
+  '/a/:id',
+  describeRoute({ responses: { '404': NotFoundResponse, '410': NotFound2Response } }),
+  validator('param', z.object({ id: z.string() })),
+  (c) => {},
+)
+`)
+    })
+  })
+
   describe('a path with a quote', () => {
     const QUOTED = `openapi: 3.0.0
 info: { title: Quoted, version: '1' }

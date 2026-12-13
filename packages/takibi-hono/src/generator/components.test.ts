@@ -36,6 +36,30 @@ describe('makeComponentCode', () => {
     ])
   })
 
+  // A document may hold both `Id` and `id` under `components.parameters`: one name for the
+  // two was a module that redeclares it (TS2451).
+  it('keeps apart two components whose keys read as one identifier', () => {
+    expect(
+      makeComponentCode(
+        'parameters',
+        {
+          parameters: {
+            id: { name: 'id', in: 'path', required: true, schema: { type: 'string' } },
+            Id: { name: 'id', in: 'path', required: true, schema: { type: 'integer' } },
+          },
+        } as never,
+        makeInlineAdapter('zod', { resolver: false }),
+        { exportTypes: false, readonly: false, split: true },
+      ),
+    ).toStrictEqual([
+      { fileName: 'id', code: 'export const IdParamsSchema=z.string()' },
+      {
+        fileName: 'id2',
+        code: "export const Id2ParamsSchema=z.preprocess((val)=>typeof val==='string'&&/^-?(?:0|[1-9]\\d*)$/.test(val)?globalThis.Number(val):val,z.number().int())",
+      },
+    ])
+  })
+
   it('yields one entry per component when split', () => {
     expect(
       makeComponentCode('responses', components, zodResolver, {
