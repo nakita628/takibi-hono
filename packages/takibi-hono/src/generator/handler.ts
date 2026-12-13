@@ -12,7 +12,7 @@ import { withImports } from '../helper/imports.js'
 import { getLibrary, makeInlineAdapter, makeLibraryImports } from '../helper/library.js'
 import type { Route } from '../helper/operations.js'
 import { resolveRef } from '../helper/operations.js'
-import { freeName, toHandlerVarName, toOperationVarName } from '../utils/index.js'
+import { freeName, toHandlerVarName } from '../utils/index.js'
 
 type HandlerContext = {
   readonly lib: SchemaLib
@@ -23,12 +23,6 @@ type HandlerContext = {
   readonly responseRefs: boolean
   /** Component identifiers the handler may reference, with their module specifier. */
   readonly imports: readonly ImportEntry[]
-  /**
-   * `defineHandler: true`: the handler of each route, by {@link routeKey}, which the handler
-   * file exports as `defineHandler({...})(handler)` for the app entry to register, in place
-   * of a `new Hono()` of its own.
-   */
-  readonly handlers?: ReadonlyMap<string, string> | undefined
   /**
    * `defineHandler: { layout: 'split' }`: the handler of each route is written in the route,
    * `defineHandler({...})(handler)`, in place of the validator middleware.
@@ -382,66 +376,16 @@ export function routeKey(route: Route) {
 }
 
 /**
- * The handler name of every route, in order: its method and path, numbered when an earlier
- * route already has the name (`/pets` and `/pets/` under one name without `Index`). The
- * handler files re-export them through one barrel, so no two are the same.
- */
-export function nameOperations(routes: readonly Route[]) {
-  return routes.reduce((names, route) => {
-    const name = freeName(toOperationVarName(route.method, route.path), [...names.values()])
-    return names.set(routeKey(route), name)
-  }, new Map<string, string>())
-}
-
-/**
- * The app entry of `defineHandler: true` (`makeAppDeclarations`): every route is
- * registered on the one Hono instance by the handler its handler file exports. `routes` are
- * in the order they are registered.
- */
-export function makeRegisteredAppCode(
-  routes: readonly Route[],
-  names: ReadonlyMap<string, string>,
-  options: {
-    readonly basePath: string | undefined
-    readonly handlersImport: string
-    readonly groups?: RouteGroups | undefined
-  },
-) {
-  const handlers = routes.map(
-    (route) => names.get(routeKey(route)) ?? toOperationVarName(route.method, route.path),
-  )
-  const calls = routes.map((route, index) =>
-    makeRouteCall(route.method, [`'${route.path}'`, handlers[index] ?? '']),
-  )
-  const imported =
-    handlers.length > 0 ? `import{${handlers.join(',')}}from'${options.handlersImport}'\n` : ''
-  return `import{Hono}from'hono'\n${imported}\n${makeAppDeclarations(options.basePath, routes, calls, options.groups)}`
-}
-
-/**
- * The routes of one handler file. Without `handlers`, a `new Hono()` route chain the app
- * entry mounts, every handler body a `(c)=>{}` stub for the merge to fill. With them
- * (`defineHandler: true`), the handler of each route, `export const
- * getPetsHandler=defineHandler({...})(handler)`, which the app entry registers on the one
- * Hono instance; `varName` is not declared.
+ * The routes of one handler file: a `new Hono()` route chain the app entry mounts. With
+ * `inline` (`defineHandler`), each handler is `defineHandler({...})(handler)` written in its
+ * route; without it, the validators are middleware in front of a `(c)=>{}` stub for the merge
+ * to fill.
  */
 export function makeHandlerCode(
   varName: string,
   routes: readonly Route[],
   context: HandlerContext,
 ) {
-  const handlers = context.handlers
-  if (handlers !== undefined) {
-    const adapter = makeInlineAdapter(context.lib, { resolver: false })
-    const declarations = routes.map((route) => {
-      const name = handlers.get(routeKey(route)) ?? toOperationVarName(route.method, route.path)
-      return `export const ${name}=${makeInlineHandler(route, context, adapter)}`
-    })
-    return withImports(declarations.join('\n\n'), [
-      ...makeLibraryImports(context.lib).filter((entry) => entry.name !== 'Hono'),
-      ...context.imports,
-    ])
-  }
   if (context.inline === true) {
     const adapter = makeInlineAdapter(context.lib, { resolver: false })
     const calls = routes.map((route) =>
@@ -585,7 +529,7 @@ export function nameHandlers(fileNames: readonly string[]) {
  * way `nameHandlers` is (`userProfiles` and `userProfiles2`). The app entry imports the
  * handlers beside the groups it exports, so a group does not take a handler's name either
  * (`/pets-handler` beside `/pets` is `petsHandler2`), nor one of `taken`: what else the entry
- * binds, `app` and the handlers of the routes where it registers them itself.
+ * binds, `app` where the routes are chained on it.
  */
 export function nameGroups(fileNames: readonly string[], taken: readonly string[] = []) {
   const handlerOf = nameHandlers(fileNames)

@@ -1,25 +1,12 @@
 import { Hono } from 'hono'
-import {
-  getHandler,
-  getPetsHandler,
-  postPetsHandler,
-  getPetsPetIdHandler,
-  deletePetsPetIdHandler,
-  postPetsPetIdPhotosHandler,
-  get202401ReportsHandler,
-} from './handlers'
+import { __rootHandler, petsHandler, _202401Handler } from './handlers'
 
 export const app = new Hono().basePath('/api')
 
-export const __root = app.get('/', getHandler)
+export const __root = app.route('/', __rootHandler)
 
-export const pets = app
-  .get('/pets', getPetsHandler)
-  .post('/pets', postPetsHandler)
-  .get('/pets/:petId', getPetsPetIdHandler)
-  .delete('/pets/:petId', deletePetsPetIdHandler)
-  .post('/pets/:petId/photos', postPetsPetIdPhotosHandler)
+export const pets = app.route('/', petsHandler)
 
-export const _202401 = app.get('/2024-01/reports', get202401ReportsHandler)
+export const _202401 = app.route('/', _202401Handler)
 
 export default app

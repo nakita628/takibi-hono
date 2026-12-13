@@ -47,23 +47,6 @@ export function capitalizeFirst(name: string) {
 }
 
 /**
- * The handler of one operation, as hono-takibi names a route: the method, then the path in
- * PascalCase. `('post', '/users/:id')` → `postUsersIdHandler`, `('get', '/')` → `getHandler`,
- * and a trailing slash adds `Index`.
- */
-export function toOperationVarName(method: string, path: string) {
-  const index = path !== '/' && path.endsWith('/') ? 'Index' : ''
-  const words = path
-    .replaceAll(/[^A-Za-z0-9]+/gu, ' ')
-    .trim()
-    .split(' ')
-    .filter(Boolean)
-    .map((word) => word.charAt(0).toUpperCase() + word.slice(1))
-    .join('')
-  return `${method}${words}${index}Handler`
-}
-
-/**
  * `users` → `usersHandler`, `real-time-events` → `realTimeEventsHandler`, `__root` →
  * `__rootHandler` as hono-takibi names it: what is no letter or digit is a word break, and a word keeps its case (a file
  * renamed by hand to `realTimeEvents.ts` exports `realTimeEventsHandler`), but for a leading

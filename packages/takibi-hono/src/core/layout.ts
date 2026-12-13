@@ -73,17 +73,16 @@ export type TakibiHonoConfig = ClientConfig & {
   readonly openapi?: boolean | undefined
   /**
    * Hono's `defineHandler` in place of the validator middleware, the app entry `index.ts`
-   * beside the handlers directory. `true`, or `layout: 'handlers'`: each handler file exports
-   * the handlers of its routes, and the entry registers them on its one Hono instance.
-   * `layout: 'split'`: each handler file is a Hono with its routes, each handler written in
-   * its route, and the entry mounts them. `layout: 'single'`: the whole app in the entry, each
+   * beside the handlers directory. `true`, or `layout: 'split'`: each handler file is a Hono
+   * with its routes, each handler written in its route, and the entry mounts them
+   * (`app.route('/', petsHandler)`). `layout: 'single'`: the whole app in the entry, each
    * handler in its route, which holds the components too unless `components` says where they
    * go. `output` is the one-shot mode of the CLI, not a key of the config: `single` in the
    * file it names.
    */
   readonly defineHandler?:
     | true
-    | { readonly layout?: 'handlers' | 'split' | 'single' | undefined }
+    | { readonly layout?: 'split' | 'single' | undefined }
     | { readonly output: string }
     | undefined
   readonly format?: FormatConfig | undefined
@@ -122,11 +121,6 @@ export type Layout = {
    * in place of the validator middleware (`defineHandler: { layout: 'split' }`).
    */
   readonly inline: boolean
-  /**
-   * Whether the app entry registers every route itself, by the handler a handler file exports
-   * for it (`defineHandler: true`), in place of mounting a Hono instance per handler file.
-   */
-  readonly registered: boolean
   /** The typed client, when the `client` block is set. */
   readonly client: Target | undefined
   /** The directories the typed client, rpc and the query hooks are written into. */
@@ -187,7 +181,7 @@ export function resolveLayout(config: TakibiHonoConfig): Layout {
   const chosen = typeof define === 'object' && 'layout' in define ? define.layout : undefined
   const named = typeof define === 'object' && 'output' in define ? define.output : undefined
   const single = named !== undefined || chosen === 'single'
-  const inline = chosen === 'split'
+  const inline = define !== undefined && !single
   const app = named === undefined ? path.join(path.dirname(handlersDir), 'index.ts') : toFile(named)
   const appDir = path.dirname(app)
   const layout = {
@@ -196,7 +190,6 @@ export function resolveLayout(config: TakibiHonoConfig): Layout {
     app,
     single,
     inline,
-    registered: define !== undefined && !single && !inline,
     client:
       client === undefined
         ? undefined
@@ -282,7 +275,7 @@ export function checkPackages(openapi: OpenAPI, layout: Layout) {
     ...(schemas && declared('schemas') && !(layout.single && schemas.output === layout.app)
       ? [[...schemaReader, 'components.schemas', schemas] as const]
       : []),
-    ...(responses && declared('responses') && !layout.single && !layout.inline && !layout.registered
+    ...(responses && declared('responses') && !layout.single && !layout.inline
       ? [['handlers', layout.handlersDir, 'components.responses', responses] as const]
       : []),
     ...(schemas && declared('schemas')

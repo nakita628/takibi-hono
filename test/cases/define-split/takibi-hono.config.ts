@@ -1,11 +1,11 @@
 import { defineConfig } from 'takibi-hono/config'
 
-// `split` on the one Hono instance of `defineHandler: true`, as hono-takibi splits an
-// app: src/index.ts chains the routes of each first path segment on `app` under the name of
-// the group (`export const pets = app.get('/pets', getPetsHandler)...`) in place of `api`. Every
-// route is still registered on the one instance; what is divided is the type, so the client is
-// one client per group (`petsClient`), each resolving the routes of its group alone, and rpc
-// calls the client of the group an operation belongs to.
+// `split` beside `defineHandler`, as hono-takibi splits an app: each handler file is a Hono with
+// its routes, and src/index.ts mounts each on `app` under the name of its group
+// (`export const pets = app.route('/', petsHandler)`) in place of `api`. Every route is still
+// registered on the one app; what is divided is the type, so the client is one client per group
+// (`petsClient`), each resolving the routes of its group alone, and rpc calls the client of the
+// group an operation belongs to.
 export default defineConfig({
   input: 'specs/petstore.yaml',
   schema: 'zod',

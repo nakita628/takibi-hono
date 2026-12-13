@@ -134,7 +134,7 @@ describe('parseConfig', () => {
     expect(await parse(config)).toStrictEqual(config)
   })
 
-  it.each([true, {}, { layout: 'handlers' }, { layout: 'split' }, { layout: 'single' }])(
+  it.each([true, {}, { layout: 'split' }, { layout: 'single' }])(
     'accepts defineHandler %j',
     async (defineHandler) => {
       const config = { ...base, defineHandler }

@@ -1,9 +1,9 @@
 // The defineHandler cases, as running apps.
 //
-// cases/define-<lib> generate the petstore with `defineHandler: true`: src/index.ts is the one
-// Hono instance, `app`, with every route registered on it as `api`, and each handler file exports the handlers
-// of its routes, `defineHandler({...})(handler)`, whose options validate the request targets
-// and the response. The stubs are filled by scripts/generate.mjs with a handler that
+// cases/define-<lib> generate the petstore with `defineHandler: true`: each handler file is a
+// Hono with its routes, each handler a `defineHandler({...})(handler)` written in its route,
+// whose options validate the request targets and the response, and src/index.ts mounts them on
+// `app` as `api`. The stubs are filled by scripts/generate.mjs with a handler that
 // answers, by target, the data `c.req.valid()` holds — what `defineHandler` validated and
 // coerced — as a body Response, which a response schema lets through unvalidated. So a 200
 // carries what reached the handler, and a 400 is `defineHandler`'s rejection, with the
@@ -112,13 +112,9 @@ describe('define-merge', () => {
   })
 })
 
-// Each handler written in its route. cases/define-layout-split (`defineHandler: { layout: 'split' }`) has a Hono
-// per handler file, mounted by src/index.ts; cases/define-single (`defineHandler: { layout: 'single' }`) is
-// the whole app in src/index.ts with the components, as the one-shot `-o` writes it.
-describe.each([
-  { name: 'define-layout-split', base: '/api' },
-  { name: 'define-single', base: '' },
-])('$name', ({ name, base }) => {
+// cases/define-single (`defineHandler: { layout: 'single' }`) is the whole app in src/index.ts
+// with the components, as the one-shot `-o` writes it.
+describe.each([{ name: 'define-single', base: '' }])('$name', ({ name, base }) => {
   it('serves the routes, validated by the defineHandler of each', async () => {
     const listed = await validated(name, `${base}/pets?limit=5`)
     expect(listed['query']).toStrictEqual({ limit: 5 })

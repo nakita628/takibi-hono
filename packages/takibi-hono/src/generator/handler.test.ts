@@ -4,10 +4,8 @@ import {
   makeAppCode,
   makeHandlerCode,
   makeInlineAppCode,
-  makeRegisteredAppCode,
   nameGroups,
   nameHandlers,
-  nameOperations,
 } from './handler.js'
 
 const components = {
@@ -722,40 +720,6 @@ export default app`,
   })
 })
 
-describe('nameOperations', () => {
-  it('names each route by method and path, numbering a name an earlier route has', () => {
-    const routes = [
-      { method: 'post', path: '/user-profiles', parameters: [], operation: { responses: {} } },
-      { method: 'post', path: '/user_profiles', parameters: [], operation: { responses: {} } },
-    ]
-    expect([...nameOperations(routes as never)]).toStrictEqual([
-      ['post /user-profiles', 'postUserProfilesHandler'],
-      ['post /user_profiles', 'postUserProfilesHandler2'],
-    ])
-  })
-})
-
-describe('makeHandlerCode with the handlers of defineHandler: true', () => {
-  it('exports the handler of each route, its defineHandler({...})(handler), a blank line between them', () => {
-    const routes = petRoutes.slice(1)
-    expect(
-      makeHandlerCode('petsHandler', routes as never, {
-        lib: 'zod',
-        openapi: false,
-        components: components as never,
-        responseRefs: false,
-        imports: petImports,
-        handlers: nameOperations(routes as never),
-      }),
-    ).toBe(`import{defineHandler}from'hono/handler'
-import{PetSchema}from'../components'
-
-export const postPetsHandler=defineHandler({json:PetSchema})(async(c,{json})=>{})
-
-export const tracePetsHandler=defineHandler(async(c)=>{})`)
-  })
-})
-
 describe('makeHandlerCode with defineHandler inline', () => {
   it('chains the routes on the Hono of the file, each defineHandler({...})(handler) in its route', () => {
     expect(
@@ -785,59 +749,6 @@ import{petsHandler}from'./handlers'
 export const app=new Hono().basePath("/api")
 
 export const api=app.route('/',petsHandler)
-
-export default app`)
-  })
-})
-
-describe('makeRegisteredAppCode', () => {
-  it('registers every route on the one Hono instance, by the handler its handler file exports', () => {
-    expect(
-      makeRegisteredAppCode(petRoutes as never, nameOperations(petRoutes as never), {
-        basePath: '/api',
-        handlersImport: './handlers',
-      }),
-    ).toBe(`import{Hono}from'hono'
-import{getPetsIdHandler,postPetsHandler,tracePetsHandler}from'./handlers'
-
-export const app=new Hono().basePath("/api")
-
-export const api=app.get('/pets/:id',getPetsIdHandler).post('/pets',postPetsHandler).on('TRACE','/pets',tracePetsHandler)
-
-export default app`)
-  })
-
-  it('chains the routes of each group on the one instance under its name, with split', () => {
-    expect(
-      makeRegisteredAppCode(petRoutes as never, nameOperations(petRoutes as never), {
-        basePath: '/api',
-        handlersImport: './handlers',
-        groups: new Map([
-          ['get /pets/:id', 'pets'],
-          ['post /pets', 'pets'],
-          ['trace /pets', 'traces'],
-        ]),
-      }),
-    ).toBe(`import{Hono}from'hono'
-import{getPetsIdHandler,postPetsHandler,tracePetsHandler}from'./handlers'
-
-export const app=new Hono().basePath("/api")
-
-export const pets=app.get('/pets/:id',getPetsIdHandler).post('/pets',postPetsHandler)
-
-export const traces=app.on('TRACE','/pets',tracePetsHandler)
-
-export default app`)
-  })
-
-  it('is the bare app of a document without operations', () => {
-    expect(
-      makeRegisteredAppCode([], new Map(), { basePath: undefined, handlersImport: './handlers' }),
-    ).toBe(`import{Hono}from'hono'
-
-export const app=new Hono()
-
-export const api=app
 
 export default app`)
   })

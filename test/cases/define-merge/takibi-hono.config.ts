@@ -3,8 +3,8 @@ import { defineConfig } from 'takibi-hono/config'
 // Regeneration over hand-edited output of `defineHandler: true` (seed/): in a handler file, what
 // the user gave each `defineHandler`, their helpers, their JSDoc and their imports survive, and
 // the options of each `defineHandler` are the spec's again; in the entry, the middleware on the
-// app, the not-found handler and the code beside the app survive, and an operation the spec
-// added is a route registered with its stub.
+// app, the not-found handler and the code beside the app survive, and a handler file the spec
+// added is mounted.
 export default defineConfig({
   input: 'specs/petstore.yaml',
   schema: 'zod',

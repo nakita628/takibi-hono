@@ -75,7 +75,6 @@ function flags(layout: ReturnType<typeof resolveLayout>) {
   return {
     single: layout.single,
     inline: layout.inline,
-    registered: layout.registered,
     app: layout.app,
     handlersDir: layout.handlersDir,
     aggregate: layout.aggregate,
@@ -87,22 +86,17 @@ describe('resolveLayout: defineHandler', () => {
     [
       'without defineHandler: handler files the entry mounts',
       {},
-      { single: false, inline: false, registered: false, app: 'src/server/index.ts' },
-    ],
-    [
-      'layout handlers, the same as true',
-      { defineHandler: { layout: 'handlers' } },
-      { single: false, inline: false, registered: true, app: 'src/server/index.ts' },
+      { single: false, inline: false, app: 'src/server/index.ts' },
     ],
     [
       'layout split: handler files with each handler in its route, which the entry mounts',
       { defineHandler: { layout: 'split' } },
-      { single: false, inline: true, registered: false, app: 'src/server/index.ts' },
+      { single: false, inline: true, app: 'src/server/index.ts' },
     ],
     [
-      'true: handler files of handlers, which the entry registers',
+      'true, the same as layout split',
       { defineHandler: true },
-      { single: false, inline: false, registered: true, app: 'src/server/index.ts' },
+      { single: false, inline: true, app: 'src/server/index.ts' },
     ],
   ] as const)('%s', (_, config, expected) => {
     const layout = resolveLayout({ ...base, ...config, output: 'src/server/handlers' })
@@ -122,7 +116,6 @@ describe('resolveLayout: defineHandler', () => {
     expect(flags(layout)).toStrictEqual({
       single: true,
       inline: false,
-      registered: false,
       app: 'src/server/index.ts',
       handlersDir: 'src/server/handlers',
       aggregate: 'src/server/index.ts',
@@ -134,7 +127,6 @@ describe('resolveLayout: defineHandler', () => {
     expect(flags(layout)).toStrictEqual({
       single: true,
       inline: false,
-      registered: false,
       app: 'src/server/app.ts',
       handlersDir: 'src/handlers',
       aggregate: 'src/server/app.ts',

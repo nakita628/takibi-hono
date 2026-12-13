@@ -314,17 +314,17 @@ const ConfigSchema = Schema.Struct({
     Schema.Union([
       Schema.Literal(true),
       Schema.Struct({
-        layout: Schema.optionalKey(Schema.Literals(['handlers', 'split', 'single'])).annotate({
+        layout: Schema.optionalKey(Schema.Literals(['split', 'single'])).annotate({
           title: 'Layout',
           description:
-            "Where a handler is written. `'handlers'` (the default): apart from the routes, each handler file exporting the handlers of its routes and `index.ts` registering them. `'split'`: in its route, each handler file a Hono with its routes and `index.ts` mounting them. `'single'`: in its route in `index.ts`, which is the whole app, with no handler file.",
+            "Where the routes are written. `'split'` (the default): each handler file is a Hono with its routes, and `index.ts` mounts them. `'single'`: all in `index.ts`, which is the whole app, with no handler file.",
         }),
       }),
     ]),
   ).annotate({
     description:
-      "Hono's `defineHandler` (hono/handler, Hono 5), as Hono's best practices write an app: every handler is a `defineHandler({...})(handler)` that validates the request targets and the response, in place of the validator middleware. The app is `index.ts` beside the handlers directory (`output`): `export const app = new Hono()`, and the routes chained as `export const api = app...`, whose type a client is created with. `{}` (or `true`) is the layout of the guide: each handler file exports the handlers of its routes (`export const getPetsHandler = defineHandler({...})(handler)`), and `index.ts` is the one Hono instance that registers them (`export const api = app.get('/pets', getPetsHandler)`). `{ layout: 'split' }` writes each handler in its route instead: each handler file is a Hono with the routes of its first path segment (`export const petsHandler = new Hono().get('/pets', defineHandler({...})(handler))`), and `index.ts` mounts them (`export const api = app.route('/', petsHandler)`). `{ layout: 'single' }` is the whole app in `index.ts`, each handler in its route and no handler file; the components are in it too unless `components` says where they go. The handlers are yours: a regeneration keeps what each `defineHandler` is called with and rewrites its options from the document. Not combined with `openapi`, whose validators are middleware in front of the handler, nor with `schema: 'typebox'`, which has no Standard Schema interface. With `split`, the routes are divided into groups, one per first path segment, each exported under its name in place of `api`, and the client is one client per group.",
-    examples: [{}, { layout: 'split' }, { layout: 'single' }],
+      "Hono's `defineHandler` (hono/handler, Hono 5), as Hono's best practices write an app: every handler is a `defineHandler({...})(handler)` that validates the request targets and the response, in place of the validator middleware. The app is `index.ts` beside the handlers directory (`output`): `export const app = new Hono()`, and the routes chained as `export const api = app...`, whose type a client is created with. `{}` (or `true`, or `{ layout: 'split' }`) is the layout of the guide: each handler file is a Hono with the routes of its first path segment, each handler written in its route (`export const petsHandler = new Hono().get('/pets', defineHandler({...})(handler))`), and `index.ts` mounts them (`export const api = app.route('/', petsHandler)`). `{ layout: 'single' }` is the whole app in `index.ts`, each handler in its route and no handler file; the components are in it too unless `components` says where they go. The handlers are yours: a regeneration keeps what each `defineHandler` is called with and rewrites its options from the document. Not combined with `openapi`, whose validators are middleware in front of the handler, nor with `schema: 'typebox'`, which has no Standard Schema interface. With `split`, the routes are divided into groups, one per first path segment, each exported under its name in place of `api`, and the client is one client per group.",
+    examples: [{}, { layout: 'single' }],
   }),
   format: Schema.optionalKey(
     Schema.declare<FormatConfig>(

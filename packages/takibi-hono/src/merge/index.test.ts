@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vite-plus/test'
 
-import { mergeAppFile, mergeHandlerFile, mergeHandlersFile, mergeInlineAppFile } from './index.js'
+import { mergeAppFile, mergeHandlerFile, mergeInlineAppFile } from './index.js'
 
 describe('mergeHandlerFile', () => {
   it('preserves handler body while updating route metadata', () => {
@@ -2434,95 +2434,6 @@ describe('mergeInlineAppFile: the entry that registers the handlers', () => {
         '',
       ].join('\n'),
     )
-  })
-})
-
-describe('mergeHandlersFile', () => {
-  const generated = [
-    "import { defineHandler } from 'hono/handler'",
-    "import { PetSchema } from '../components'",
-    '',
-    'export const getPetsHandler = defineHandler({ query: QuerySchema, response: PetSchema })(async (c, { query }) => {})',
-    '',
-    'export const postPetsHandler = defineHandler({ json: PetSchema })(async (c, { json }) => {})',
-    '',
-    'export const getPetsIdHandler = defineHandler(async (c) => {})',
-    '',
-  ].join('\n')
-
-  it('keeps what each handler was given under the generated options, the JSDoc above it and the user’s code', () => {
-    const existing = [
-      "import { defineHandler } from 'hono/handler'",
-      "import { PetSchema } from '../components'",
-      "import { auth } from '../auth'",
-      '',
-      '// In memory.',
-      'const pets: Pet[] = []',
-      '',
-      'const loader = defineHandler(() => pets)',
-      '',
-      '/** Lists the pets. */',
-      'export const getPetsHandler = defineHandler({ response: PetSchema })(auth, async () => pets)',
-      '',
-      'export const postPetsHandler = defineHandler({ json: PetSchema })(async (c, { json }) => {})',
-      '',
-      'export const getPetsIdHandler = defineHandler({ param: P })((c, { param }) => pets[param.id])',
-      '',
-      'export const deletePetsIdHandler = defineHandler((c) => null)',
-      '',
-    ].join('\n')
-    expect(mergeHandlersFile(existing, generated)).toBe(
-      [
-        "import { defineHandler } from 'hono/handler'",
-        "import { PetSchema } from '../components'",
-        "import { auth } from '../auth'",
-        '',
-        '// In memory.',
-        'const pets: Pet[] = []',
-        '',
-        'const loader = defineHandler(() => pets)',
-        '',
-        '/** Lists the pets. */',
-        'export const getPetsHandler = defineHandler({ query: QuerySchema, response: PetSchema })(auth, async () => pets)',
-        '',
-        'export const postPetsHandler = defineHandler({ json: PetSchema })(async (c, { json }) => {})',
-        '',
-        'export const getPetsIdHandler = defineHandler((c, { param }) => pets[param.id])',
-        '',
-      ].join('\n'),
-    )
-  })
-
-  it('takes the handlers of a file that called a definition of the name in a route of its own Hono', () => {
-    const existing = [
-      "import { Hono } from 'hono'",
-      "import { getPetsHandler, postPetsHandler } from '../routes'",
-      "import { store } from '../store'",
-      '',
-      'export const petsHandler = new Hono()',
-      "  .get('/pets', getPetsHandler(auth, async (c, { query }) => store.pets()))",
-      "  .post('/pets', postPetsHandler(async (c, { json }) => {}))",
-      '',
-    ].join('\n')
-    expect(mergeHandlersFile(existing, generated)).toBe(
-      [
-        "import { defineHandler } from 'hono/handler'",
-        "import { PetSchema } from '../components'",
-        "import { store } from '../store'",
-        '',
-        'export const getPetsHandler = defineHandler({ query: QuerySchema, response: PetSchema })(auth, async (c, { query }) => store.pets())',
-        '',
-        'export const postPetsHandler = defineHandler({ json: PetSchema })(async (c, { json }) => {})',
-        '',
-        'export const getPetsIdHandler = defineHandler(async (c) => {})',
-        '',
-      ].join('\n'),
-    )
-  })
-
-  it('leaves a file that does not parse as it is', () => {
-    const existing = 'export const getPetsHandler = defineHandler(\n'
-    expect(mergeHandlersFile(existing, generated)).toBe(existing)
   })
 })
 

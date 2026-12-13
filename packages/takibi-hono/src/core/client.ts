@@ -127,10 +127,7 @@ function makeGrouping(
   layout: Layout,
   handlerFiles: HandlerFiles,
 ) {
-  const groupOf = nameGroups(
-    groupFiles(openapi, config, handlerFiles),
-    reservedGroupNames(openapi, layout),
-  )
+  const groupOf = nameGroups(groupFiles(openapi, config, handlerFiles), reservedGroupNames(layout))
   const nameOf = nameHandlerFiles(openapi)
   return (route: string) => {
     const group = nameOf(route)
@@ -146,7 +143,7 @@ function makeGroups(
   handlerFiles: HandlerFiles,
 ) {
   const files = groupFiles(openapi, config, handlerFiles)
-  return files.map(nameGroups(files, reservedGroupNames(openapi, layout)))
+  return files.map(nameGroups(files, reservedGroupNames(layout)))
 }
 
 /** Writes the typed client (one per group of a split app), which rpc and the hooks import. */
