@@ -1,5 +1,5 @@
 {
-  "name": "example-define-handler-routes",
+  "name": "example-define-handler-chain",
   "private": true,
   "type": "module",
   "scripts": {

@@ -63,7 +63,7 @@ importers:
         specifier: 2.9.1
         version: 2.9.1
 
-  examples/define-handler-file:
+  examples/define-handler-single:
     dependencies:
       hono:
         specifier: 5.0.0
@@ -107,7 +107,7 @@ importers:
         specifier: 8.3.8
         version: 8.3.8(@types/node@26.6.6)(esbuild@0.27.7)(yaml@2.9.1)
 
-  examples/define-handler-routes:
+  examples/define-handler-chain:
     dependencies:
       hono:
         specifier: 5.0.0

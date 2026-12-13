@@ -95,8 +95,8 @@ describe('resolveLayout: defineHandler', () => {
       { single: false, inline: false, registered: true, app: 'src/server/index.ts' },
     ],
     [
-      'layout routes: handler files with each handler in its route, which the entry mounts',
-      { defineHandler: { layout: 'routes' } },
+      'layout chain: handler files with each handler in its route, which the entry mounts',
+      { defineHandler: { layout: 'chain' } },
       { single: false, inline: true, registered: false, app: 'src/server/index.ts' },
     ],
     [
@@ -113,7 +113,23 @@ describe('resolveLayout: defineHandler', () => {
     })
   })
 
-  it('makes the file of defineHandler.output the whole app, which holds the components', () => {
+  it('makes index.ts the whole app under layout single, which holds the components', () => {
+    const layout = resolveLayout({
+      ...base,
+      defineHandler: { layout: 'single' },
+      output: 'src/server/handlers',
+    })
+    expect(flags(layout)).toStrictEqual({
+      single: true,
+      inline: false,
+      registered: false,
+      app: 'src/server/index.ts',
+      handlersDir: 'src/server/handlers',
+      aggregate: 'src/server/index.ts',
+    })
+  })
+
+  it('makes the file the one-shot mode names the whole app, which holds the components', () => {
     const layout = resolveLayout({ ...base, defineHandler: { output: 'src/server/app.ts' } })
     expect(flags(layout)).toStrictEqual({
       single: true,

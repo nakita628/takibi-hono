@@ -72,16 +72,18 @@ export type TakibiHonoConfig = ClientConfig & {
   readonly basePath?: string | undefined
   readonly openapi?: boolean | undefined
   /**
-   * Hono's `defineHandler` in place of the validator middleware. `true`, or `layout:
-   * 'handlers'`: each handler file exports the handlers of its routes, and the entry registers
-   * them on its one Hono instance. `layout: 'routes'`: each handler file is a Hono with its
-   * routes, each handler written in its route, and the entry mounts them. `output`: the whole
-   * app in that one file, each handler in its route, which holds the components too unless
-   * `components` says where they go.
+   * Hono's `defineHandler` in place of the validator middleware, the app entry `index.ts`
+   * beside the handlers directory. `true`, or `layout: 'handlers'`: each handler file exports
+   * the handlers of its routes, and the entry registers them on its one Hono instance.
+   * `layout: 'chain'`: each handler file is a Hono with its routes, each handler written in
+   * its route, and the entry mounts them. `layout: 'single'`: the whole app in the entry, each
+   * handler in its route, which holds the components too unless `components` says where they
+   * go. `output` is the one-shot mode of the CLI, not a key of the config: `single` in the
+   * file it names.
    */
   readonly defineHandler?:
     | true
-    | { readonly layout?: 'handlers' | 'routes' | undefined }
+    | { readonly layout?: 'handlers' | 'chain' | 'single' | undefined }
     | { readonly output: string }
     | undefined
   readonly format?: FormatConfig | undefined
@@ -111,12 +113,13 @@ export type Layout = {
   readonly app: string
   /**
    * Whether the app is one file, every route chained on its Hono instance with the handler
-   * written in the route (`defineHandler: { output }`), so that no handler file is written.
+   * written in the route (`defineHandler: { layout: 'single' }`), so that no handler file is
+   * written.
    */
   readonly single: boolean
   /**
    * Whether a handler file writes each handler in its route, `defineHandler({...})(handler)`,
-   * in place of the validator middleware (`defineHandler: { layout: 'routes' }`).
+   * in place of the validator middleware (`defineHandler: { layout: 'chain' }`).
    */
   readonly inline: boolean
   /**
@@ -181,9 +184,11 @@ export function resolveLayout(config: TakibiHonoConfig): Layout {
   const handlersDir = config.output ?? 'src/handlers'
   const client = config.client
   const define = config.defineHandler
-  const single = typeof define === 'object' && 'output' in define
-  const inline = typeof define === 'object' && 'layout' in define && define.layout === 'routes'
-  const app = single ? toFile(define.output) : path.join(path.dirname(handlersDir), 'index.ts')
+  const chosen = typeof define === 'object' && 'layout' in define ? define.layout : undefined
+  const named = typeof define === 'object' && 'output' in define ? define.output : undefined
+  const single = named !== undefined || chosen === 'single'
+  const inline = chosen === 'chain'
+  const app = named === undefined ? path.join(path.dirname(handlersDir), 'index.ts') : toFile(named)
   const appDir = path.dirname(app)
   const layout = {
     handlersDir,

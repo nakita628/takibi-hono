@@ -177,11 +177,11 @@ const cli = Command.make(COMMAND_NAME, commandLine, generate).pipe(
       description: 'Run a config file from another location',
     },
     {
-      command: `${COMMAND_NAME} openapi.yaml -o src/app.ts`,
+      command: `${COMMAND_NAME} openapi.yaml -o src/index.ts`,
       description: 'Write the schemas and the app, every route with its defineHandler, to one file',
     },
     {
-      command: `${COMMAND_NAME} -o src/app.ts --schema valibot`,
+      command: `${COMMAND_NAME} -o src/index.ts --schema valibot`,
       description:
         'The same, from the openapi.yaml / openapi.json / main.tsp in the current directory',
     },

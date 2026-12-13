@@ -313,19 +313,18 @@ const ConfigSchema = Schema.Struct({
   defineHandler: Schema.optionalKey(
     Schema.Union([
       Schema.Literal(true),
-      Schema.Struct({ output: FileOutputSchema }),
       Schema.Struct({
-        layout: Schema.optionalKey(Schema.Literals(['handlers', 'routes'])).annotate({
+        layout: Schema.optionalKey(Schema.Literals(['handlers', 'chain', 'single'])).annotate({
           title: 'Layout',
           description:
-            "Where a handler is written. `'handlers'` (the default): apart from the routes, each handler file exporting the handlers of its routes and `index.ts` registering them. `'routes'`: in its route, each handler file a Hono with its routes and `index.ts` mounting them.",
+            "Where a handler is written. `'handlers'` (the default): apart from the routes, each handler file exporting the handlers of its routes and `index.ts` registering them. `'chain'`: in its route, each handler file a Hono with its routes and `index.ts` mounting them. `'single'`: in its route in `index.ts`, which is the whole app, with no handler file.",
         }),
       }),
     ]),
   ).annotate({
     description:
-      "Hono's `defineHandler` (hono/handler, Hono 5), as Hono's best practices write an app: every handler is a `defineHandler({...})(handler)` that validates the request targets and the response, in place of the validator middleware. `true` is the layout of the guide: each handler file of `output` exports the handlers of its routes (`export const getPetsHandler = defineHandler({...})(handler)`), and `index.ts` beside the directory is the one Hono instance that registers them (`export const app = new Hono()`, `export const api = app.get('/pets', getPetsHandler)`). `{ layout: 'routes' }` writes each handler in its route instead: each handler file is a Hono with the routes of its first path segment (`export const petsHandler = new Hono().get('/pets', defineHandler({...})(handler))`), and `index.ts` mounts them (`export const api = app.route('/', petsHandler)`). `{ output }` is the whole app in that one file, each handler in its route, which holds the components too unless `components` says where they go; it is what the one-shot `-o` writes. The handlers are yours: a regeneration keeps what each `defineHandler` is called with and rewrites its options from the document. Not combined with `openapi`, whose validators are middleware in front of the handler, nor with `schema: 'typebox'`, which has no Standard Schema interface. With `split`, the routes are divided into groups, one per first path segment, each exported under its name in place of `api`, and the client is one client per group. `output` at the top level, the directory of the handler files, does not go with `{ output }`.",
-    examples: [true, { layout: 'routes' }, { output: 'src/app.ts' }],
+      "Hono's `defineHandler` (hono/handler, Hono 5), as Hono's best practices write an app: every handler is a `defineHandler({...})(handler)` that validates the request targets and the response, in place of the validator middleware. The app is `index.ts` beside the handlers directory (`output`): `export const app = new Hono()`, the routes chained as `export const api = app...`, and `export type AppType = typeof api`. `{}` (or `true`) is the layout of the guide: each handler file exports the handlers of its routes (`export const getPetsHandler = defineHandler({...})(handler)`), and `index.ts` is the one Hono instance that registers them (`export const api = app.get('/pets', getPetsHandler)`). `{ layout: 'chain' }` writes each handler in its route instead: each handler file is a Hono with the routes of its first path segment (`export const petsHandler = new Hono().get('/pets', defineHandler({...})(handler))`), and `index.ts` mounts them (`export const api = app.route('/', petsHandler)`). `{ layout: 'single' }` is the whole app in `index.ts`, each handler in its route and no handler file; the components are in it too unless `components` says where they go. The handlers are yours: a regeneration keeps what each `defineHandler` is called with and rewrites its options from the document. Not combined with `openapi`, whose validators are middleware in front of the handler, nor with `schema: 'typebox'`, which has no Standard Schema interface. With `split`, the routes are divided into groups, one per first path segment, each exported under its name in place of `api`, and the client is one client per group.",
+    examples: [{}, { layout: 'chain' }, { layout: 'single' }],
   }),
   format: Schema.optionalKey(
     Schema.declare<FormatConfig>(
@@ -339,7 +338,7 @@ const ConfigSchema = Schema.Struct({
   readonly: Schema.optionalKey(Schema.Boolean),
   split: Schema.optionalKey(Schema.Boolean).annotate({
     description:
-      "Divide the app into groups, one per handler file (the first segment of the path): the app entry exports each under its name instead of `api`, and the client is one client per group (`petsClient`), so that a client of one group resolves the routes of that group and not of the whole app. Every group is registered on the one app: what is divided is the type. With `defineHandler` (`true` or `{ output }`) the routes of a group are chained on the one instance (`export const pets = app.get('/pets', getPetsHandler)`); otherwise each handler file is mounted as its group (`export const pets = app.route('/', petsHandler)`). As hono-takibi's `template.split`.",
+      "Divide the app into groups, one per handler file (the first segment of the path): the app entry exports each under its name instead of `api`, and the client is one client per group (`petsClient`), so that a client of one group resolves the routes of that group and not of the whole app. Every group is registered on the one app: what is divided is the type. With `defineHandler` (but for `layout: 'chain'`) the routes of a group are chained on the one instance (`export const pets = app.get('/pets', getPetsHandler)`); otherwise each handler file is mounted as its group (`export const pets = app.route('/', petsHandler)`). As hono-takibi's `template.split`.",
   }),
   ...CLIENT_FIELDS,
   pathAlias: Schema.optionalKey(
@@ -375,17 +374,6 @@ const ConfigSchema = Schema.Struct({
           : `${missing} needs client: rpc and the hooks call the client the client block generates.`
       },
       { message: 'a generator that calls the client needs the client block' },
-    ),
-    Schema.makeFilter(
-      (config) =>
-        config.defineHandler === undefined ||
-        config.defineHandler === true ||
-        !('output' in config.defineHandler) ||
-        config.output === undefined,
-      {
-        message:
-          'output is the directory of the handler files, which defineHandler.output does not write: its routes and their handlers are in that one file.',
-      },
     ),
     Schema.makeFilter((config) => config.defineHandler === undefined || config.openapi !== true, {
       message:

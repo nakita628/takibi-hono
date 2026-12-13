@@ -1,9 +1,9 @@
 {
-  "name": "example-define-handler-file",
+  "name": "example-define-handler-single",
   "private": true,
   "type": "module",
   "scripts": {
-    "generate": "takibi-hono openapi.yaml -o src/app.ts",
+    "generate": "takibi-hono openapi.yaml -o src/index.ts",
     "dev": "vite --host",
     "check": "tsc -p tsconfig.json",
     "test": "vp test run"

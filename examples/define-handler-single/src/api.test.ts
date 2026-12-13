@@ -3,7 +3,7 @@
 // HTTPException the handler throws.
 import { describe, expect, it } from 'vite-plus/test'
 
-import app from './app'
+import app from '.'
 
 const json = (body: unknown): RequestInit => ({
   method: 'POST',
@@ -11,7 +11,7 @@ const json = (body: unknown): RequestInit => ({
   body: JSON.stringify(body),
 })
 
-describe('define-handler-file', () => {
+describe('define-handler-single', () => {
   it('answers every operation with what its handler returns', async () => {
     const health = await app.request('/api/health')
     expect(await health.json()).toStrictEqual({ status: 'ok' })

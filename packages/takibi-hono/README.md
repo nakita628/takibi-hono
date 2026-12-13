@@ -62,16 +62,17 @@ export default defineConfig({
 
   // Hono's `defineHandler` (hono/handler, Hono 5) in place of the validator middleware, as
   // Hono's best practices write an app. See [defineHandler](#definehandler).
-  //   true                  — each handler file exports the handlers of its routes
-  //                           (`getPetsHandler = defineHandler({...})(handler)`), and index.ts
-  //                           is the one Hono instance that registers them:
-  //                           `app.get('/pets', getPetsHandler)`.
-  //   { layout: 'routes' }  — each handler in its route instead: a handler file is a Hono
+  //   {}                    — the layout of the guide: each handler file exports the handlers
+  //                           of its routes (`getPetsHandler = defineHandler({...})(handler)`),
+  //                           and index.ts is the one Hono instance that registers them:
+  //                           `app.get('/pets', getPetsHandler)`. `true` is the same.
+  //   { layout: 'chain' }   — each handler chained in its route: a handler file is a Hono
   //                           with its routes, and index.ts mounts them with `app.route()`.
-  //   { output }            — the whole app in one file (the one-shot `-o`).
+  //   { layout: 'single' }  — the whole app in index.ts, with no handler file.
+  // The app is always `index.ts` beside the handlers directory (`output`).
   // Not combined with `openapi` (hono-openapi reads validators in front of a handler) nor
   // with `schema: 'typebox'` (no Standard Schema interface).
-  // defineHandler: true,
+  // defineHandler: {},
 
   // oxfmt FormatConfig for generated code output
   // format: {},
@@ -224,18 +225,18 @@ export default defineConfig({
 ```bash
 npx takibi-hono                               # runs ./takibi-hono.config.ts
 npx takibi-hono --config config/api.config.ts # runs another config file (-c)
-npx takibi-hono openapi.yaml -o src/app.ts    # one-shot: one file, no config
-npx takibi-hono -o src/app.ts --schema valibot
+npx takibi-hono openapi.yaml -o src/index.ts  # one-shot: one file, no config
+npx takibi-hono -o src/index.ts --schema valibot
 ```
 
 `--help`, `--version` and `--completions <bash|zsh|fish|sh>` are also available.
 
-The one-shot mode is `defineHandler: { output }` without a config file: a single file with the
+The one-shot mode is `defineHandler: { layout: 'single' }` without a config file: a single file with the
 document's components and the app, every operation a route with its
 [`defineHandler`](#definehandler) written in place. The input defaults to the one of
 `openapi.yaml`, `openapi.json` or `main.tsp` in the current directory, and the library (`-s`)
 to `zod`. The handlers in the file are yours: running it again keeps them, as a config does.
-To have handler files, move to a config with `defineHandler: true`.
+To have handler files, move to a config with `defineHandler: {}`.
 
 ### Vite Plugin
 
@@ -263,7 +264,8 @@ they differ), so the value the handler returns is validated too. The stub takes 
 targets apart; fill it in, set the status with `c.status()`, and return the value. An
 operation that validates nothing is `defineHandler(handler)`.
 
-`defineHandler: true` is all it takes. The app is written as the Hono guide writes one:
+`defineHandler: {}` is all it takes. The app is `src/index.ts`, written as the Hono guide writes
+one:
 `export const app = new Hono()`, the routes chained as `export const api = app...`, and
 `export type AppType = typeof api`, so the middleware of the app goes between `app` and `api`.
 
@@ -272,7 +274,7 @@ operation that validates nothing is `defineHandler(handler)`.
 export default defineConfig({
   input: 'openapi.yaml',
   schema: 'zod',
-  defineHandler: true,
+  defineHandler: {},
 })
 ```
 
@@ -318,13 +320,13 @@ that it does not answer for them.
 
 ### Other layouts
 
-| `defineHandler`        | Handler files (`output`)                   | App entry                                     |
-| ---------------------- | ------------------------------------------ | --------------------------------------------- |
-| `true`                 | The handlers of its routes, exported       | `src/index.ts` registers every route          |
-| `{ layout: 'routes' }` | A Hono per file, each handler in its route | `src/index.ts` mounts them with `app.route()` |
-| `{ output }`           | None                                       | That one file: routes, handlers, components   |
+| `defineHandler`        | Handler files (`output`)                   | `src/index.ts`                              |
+| ---------------------- | ------------------------------------------ | ------------------------------------------- |
+| `{}` or `true`         | The handlers of its routes, exported       | Registers every route on the one instance   |
+| `{ layout: 'chain' }`  | A Hono per file, each handler in its route | Mounts them with `app.route()`              |
+| `{ layout: 'single' }` | None                                       | The whole app: routes, handlers, components |
 
-`{ layout: 'routes' }` writes each handler in its route: a handler file is a Hono with the
+`{ layout: 'chain' }` writes each handler in its route: a handler file is a Hono with the
 routes of its first path segment, and the entry mounts the files.
 
 ```ts
@@ -348,10 +350,10 @@ export const app = new Hono()
 export const api = app.route('/', petsHandler).route('/', usersHandler)
 ```
 
-`{ output: 'src/app.ts' }` is the whole app in one file: `app`, then `api` with every route
-and its `defineHandler({...})(handler)`. The components sit in the file too unless
-`components` names a module of their own. It is what the one-shot `takibi-hono openapi.yaml
--o src/app.ts` writes. `output` (the handlers directory) does not apply.
+`{ layout: 'single' }` is the whole app in `src/index.ts`: `app`, then `api` with every route
+and its `defineHandler({...})(handler)` chained on it. The components sit in the file too unless
+`components` names a module of their own. It is what the one-shot `takibi-hono openapi.yaml -o
+src/index.ts` writes.
 
 ### `split`: a client per group
 
@@ -362,7 +364,7 @@ group under its name in place of `api`, and [`client`](#full-config) writes one 
 group, each typed by the routes of its group alone.
 
 ```ts
-// src/index.ts — defineHandler: true, split: true
+// src/index.ts — defineHandler: {}, split: true
 export const app = new Hono()
 
 export const pets = app.post('/pets', postPetsHandler).get('/pets/:petId', getPetsPetIdHandler)
@@ -388,8 +390,9 @@ export const petsClient = hcPetsWithType('/')
 ```
 
 Every route is still registered on the one `app`, which is what a runtime serves: what is
-divided is the type. `true` and `{ output }` chain the routes of each group on `app` itself;
-`{ layout: 'routes' }`, and an app without `defineHandler`, mount each handler file as its group
+divided is the type. `{}` and `{ layout: 'single' }` chain the routes of each group on `app`
+itself;
+`{ layout: 'chain' }`, and an app without `defineHandler`, mount each handler file as its group
 (`export const pets = app.route('/', petsHandler)`). `rpc` and the hooks call the client of the
 group an operation belongs to. The root (`/`) is the group `__root`, and a group never takes a
 name the entry binds itself (`/app` is `app2`).
@@ -404,7 +407,7 @@ The handlers are yours in every form. A regeneration keeps what each `defineHand
 called with — the middleware and the handler, `defineHandler({...})(auth, async (c, { json })
 => ...)` — and writes its options again from the document; a handler that is still the stub is
 written again, so that it takes apart the targets the operation has now. In the entry of
-`src/index.ts` and in the file of `{ output }`, the middleware you put in front of a route
+`src/index.ts`, the middleware you put in front of a route
 (`.post('/pets', limit, postPetsHandler)`), the calls that register no route (`.use(...)`,
 `.notFound(...)`), what you made of `app` (`new Hono<Env>()`) and your statements between
 `app` and the routes (`app.use(logger())`) stay where they were.
@@ -426,8 +429,8 @@ The generated app follows Hono's
 - **Middleware next to the handler** — middleware you give a `defineHandler` before the
   handler (`defineHandler({...})(auth, async (c, { json }) => ...)`) stays there on
   regeneration.
-- **A larger application** — each first path segment is a file. With `defineHandler: true` it
-  exports its handlers and the entry registers them on one instance; with `{ layout: 'routes' }`,
+- **A larger application** — each first path segment is a file. With `defineHandler: {}` it
+  exports its handlers and the entry registers them on one instance; with `{ layout: 'chain' }`,
   as without `defineHandler`, it has its own `new Hono()` and the app entry mounts it with
   `app.route()`.
 - **RPC** — the routes are chained as `api`, so its type holds every one of them, and the app

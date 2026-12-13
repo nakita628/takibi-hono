@@ -13,12 +13,8 @@ import { describe, expect, it } from 'vite-plus/test'
 
 const LIBRARIES = ['zod', 'valibot', 'arktype', 'effect'] as const
 
-// The entry of a case: src/index.ts, or the one file of `defineHandler: { output }`.
-const ENTRY: { readonly [name: string]: string } = { 'define-file': 'app' }
-
 async function request(name: string, path: string, init?: RequestInit) {
-  const entry = ENTRY[name] ?? 'index'
-  const mod = (await import(`../__app__/${name}/src/${entry}.ts`)) as { default: Hono }
+  const mod = (await import(`../__app__/${name}/src/index.ts`)) as { default: Hono }
   return mod.default.request(path, init)
 }
 
@@ -116,12 +112,12 @@ describe('define-merge', () => {
   })
 })
 
-// Each handler written in its route. cases/define-routes (`defineHandler: { layout: 'routes' }`) has a Hono
-// per handler file, mounted by src/index.ts; cases/define-file (`defineHandler: { output }`) is
-// the whole app in one file with the components, as the one-shot `-o` writes it.
+// Each handler written in its route. cases/define-chain (`defineHandler: { layout: 'chain' }`) has a Hono
+// per handler file, mounted by src/index.ts; cases/define-single (`defineHandler: { layout: 'single' }`) is
+// the whole app in src/index.ts with the components, as the one-shot `-o` writes it.
 describe.each([
-  { name: 'define-routes', base: '/api' },
-  { name: 'define-file', base: '' },
+  { name: 'define-chain', base: '/api' },
+  { name: 'define-single', base: '' },
 ])('$name', ({ name, base }) => {
   it('serves the routes, validated by the defineHandler of each', async () => {
     const listed = await validated(name, `${base}/pets?limit=5`)
