@@ -58,7 +58,7 @@ function write(
       const handlerFiles = yield* resolveHandlerFiles(openapi, config, layout)
       const fileOf = yield* writeHandlers(openapi, config, layout, handlerFiles)
       yield* layout.registered
-        ? writeRegisteredApp(openapi, config, layout)
+        ? writeRegisteredApp(openapi, config, layout, fileOf)
         : writeApp(handlerFiles, config, layout)
       return yield* makeClients(openapi, config, layout, process.cwd(), fileOf)
     }

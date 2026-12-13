@@ -166,10 +166,13 @@ describe('parseConfig', () => {
     },
   )
 
-  it('takes split beside defineHandler inline, whose handler files are Hono instances', async () => {
-    const config = { ...base, defineHandler: 'inline', split: true }
-    expect(await parse(config)).toStrictEqual(config)
-  })
+  it.each(['inline', 'handlers', { output: 'src/app.ts' }])(
+    'takes split beside defineHandler %j, the routes divided into groups',
+    async (defineHandler) => {
+      const config = { ...base, defineHandler, split: true }
+      expect(await parse(config)).toStrictEqual(config)
+    },
+  )
 
   it('takes docs with curl', async () => {
     const config = {
@@ -190,11 +193,6 @@ describe('parseConfig', () => {
       'defineHandler.output with output',
       { ...base, defineHandler: { output: 'src/routes.ts' }, output: 'src/handlers' },
       'Invalid config: output is the directory of the handler files, which defineHandler.output does not write: its routes and their handlers are in that one file.',
-    ],
-    [
-      'defineHandler handlers with split',
-      { ...base, defineHandler: 'handlers', split: true },
-      "Invalid config: split exports the Hono instance of each handler file, which only defineHandler: 'inline' writes: the other forms register every route on one instance.",
     ],
     [
       'defineHandler with typebox',

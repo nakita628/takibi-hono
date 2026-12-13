@@ -79,11 +79,11 @@ export default defineConfig({
   // Add `.readonly()` to generated schemas
   readonly: true,
 
-  // `true` divides the app into groups, one per handler file (the first segment of the
-  // path). The app entry exports each group under its name (`pets`, `__root`) instead of
-  // `api`, and `client` writes one client per group (`petsClient`), typed by that group's
-  // routes alone, so the type a caller works out stays small. Every group is still
-  // registered on the one app.
+  // `true` divides the routes into groups, one per first path segment. The app entry exports
+  // each group under its name (`pets`, `__root`) instead of `api`, and `client` writes one
+  // client per group (`petsClient`), typed by that group's routes alone, so the type a caller
+  // works out stays small. Every group is still registered on the one app. See
+  // [split](#split-a-client-per-group).
   split: false,
 
   // Generated files import one another relatively, under `pathAlias` when the target is in
@@ -316,8 +316,6 @@ export type AppType = typeof api
 export default app
 ```
 
-`split: true` exports a group per handler file in place of `api`, with a client per group.
-
 ### `'handlers'`
 
 One Hono instance, in the entry, with every route registered on it. A handler file exports the
@@ -364,7 +362,52 @@ that it does not answer for them.
 The whole app in one file: `app`, then `api` with every route and its
 `defineHandler({...})(handler)`. The components sit in the file too unless `components` names
 a module of their own. It is what the one-shot `takibi-hono openapi.yaml -o src/app.ts`
-writes. `output` (the handlers directory) and `split` do not apply.
+writes. `output` (the handlers directory) does not apply.
+
+### `split`: a client per group
+
+The type of an app with every route chained on it grows with the app, and a client created
+with it (`hc<AppType>`) makes TypeScript work that whole type out. `split: true` divides the
+routes into groups, one per first path segment, as hono-takibi does: the entry exports each
+group under its name in place of `api`, and [`client`](#full-config) writes one client per
+group, each typed by the routes of its group alone.
+
+```ts
+// src/index.ts — defineHandler: 'handlers', split: true
+export const app = new Hono()
+
+export const pets = app.post('/pets', postPetsHandler).get('/pets/:petId', getPetsPetIdHandler)
+
+export const users = app.get('/users', getUsersHandler)
+
+export default app
+```
+
+```ts
+// src/client.ts
+import { hc } from 'hono/client'
+
+import type { pets, users } from '.'
+
+type PetsClient = ReturnType<typeof hc<typeof pets>>
+
+const hcPetsWithType = (...args: Parameters<typeof hc>): PetsClient => hc<typeof pets>(...args)
+
+export const petsClient = hcPetsWithType('/')
+
+// ...and `usersClient` the same way
+```
+
+Every route is still registered on the one `app`, which is what a runtime serves: what is
+divided is the type. `'handlers'` and `{ output }` chain the routes of each group on `app`
+itself; `'inline'`, and an app without `defineHandler`, mount each handler file as its group
+(`export const pets = app.route('/', petsHandler)`). `rpc` and the hooks call the client of the
+group an operation belongs to. The root (`/`) is the group `__root`, and a group never takes a
+name the entry binds itself (`/app` is `app2`).
+
+Turning `split` on or off keeps what is yours: the handlers move with their routes, a
+middleware stays in front of the routes it was in front of, and one behind the last route
+stays last.
 
 ### Regeneration
 
@@ -375,7 +418,7 @@ written again, so that it takes apart the targets the operation has now. In the 
 `'handlers'` and in the file of `{ output }`, the middleware you put in front of a route
 (`.post('/pets', limit, postPetsHandler)`), the calls that register no route (`.use(...)`,
 `.notFound(...)`), what you made of `app` (`new Hono<Env>()`) and your statements between
-`app` and `api` (`app.use(logger())`) stay where they were.
+`app` and the routes (`app.use(logger())`) stay where they were.
 
 `defineHandler` validates with Standard Schema, so `schema` is `zod`, `valibot`, `arktype`
 or `effect`; an arktype `Type` is handed over as its `~standard` object, which keeps Hono's

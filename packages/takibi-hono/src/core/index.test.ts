@@ -969,6 +969,70 @@ export const getSlugHandler = defineHandler({ param: z.object({ slug: z.string()
       expect(read('src/handlers/pets.ts')).toBe(PETS)
     })
 
+    const SPLIT_ENTRY = `import { Hono } from 'hono'
+import { getPetsHandler, postPetsHandler, getSlugHandler } from './handlers'
+
+export const app = new Hono().basePath('/api')
+
+export const pets = app.get('/pets', getPetsHandler).post('/pets', postPetsHandler)
+
+export const slug = app.get('/:slug', getSlugHandler)
+
+export default app
+`
+
+    it('chains the routes of each group on the one instance with split, and writes a client per group', async () => {
+      await runGenerator(
+        hono({ ...config, split: true, client: { output: 'src/client.ts', baseUrl: '/' } }),
+      )
+      expect(read('src/index.ts')).toBe(SPLIT_ENTRY)
+      expect(read('src/client.ts')).toBe(`import { hc } from 'hono/client'
+import type { pets, slug } from '.'
+
+type PetsClient = ReturnType<typeof hc<typeof pets>>
+
+const hcPetsWithType = (...args: Parameters<typeof hc>): PetsClient => hc<typeof pets>(...args)
+
+export const petsClient = hcPetsWithType('/').api
+
+type SlugClient = ReturnType<typeof hc<typeof slug>>
+
+const hcSlugWithType = (...args: Parameters<typeof hc>): SlugClient => hc<typeof slug>(...args)
+
+export const slugClient = hcSlugWithType('/').api
+`)
+    })
+
+    it('moves an app between api and groups with the middleware of the user where it was', async () => {
+      await runGenerator(hono(config))
+      const edited = `${ENTRY.replace(
+        '\nexport const api = app\n',
+        '\napp.use(logger())\n\nexport const api = app\n  .use(first)\n',
+      ).replace(
+        "  .get('/:slug', getSlugHandler)",
+        "  .use(late)\n  .get('/:slug', getSlugHandler)\n  .notFound(missing)",
+      )}\nexport const port = 3000\n`
+      await fsp.writeFile('src/index.ts', edited)
+      await runGenerator(hono({ ...config, split: true }))
+      expect(read('src/index.ts')).toBe(`import { Hono } from 'hono'
+import { getPetsHandler, postPetsHandler, getSlugHandler } from './handlers'
+
+export const app = new Hono().basePath('/api')
+
+app.use(logger())
+
+export const pets = app.use(first).get('/pets', getPetsHandler).post('/pets', postPetsHandler)
+
+export const slug = app.use(late).get('/:slug', getSlugHandler).notFound(missing)
+
+export default app
+
+export const port = 3000
+`)
+      await runGenerator(hono(config))
+      expect(read('src/index.ts')).toBe(edited)
+    })
+
     it('keeps what each handler is given, under the options the document has now', async () => {
       await runGenerator(hono(config))
       await fsp.writeFile(
@@ -1339,7 +1403,7 @@ export default app
           'export const app = new Hono()\n',
           '// The pets, in memory.\nconst pets: Pet[] = []\n\nexport const app = new Hono<{ Variables: { user: string } }>()\n\napp.use(logger())\n',
         )
-        .replace('(async (c) => {}))', '(() => pets))')
+        .replace('(async (c) => {}),', '(() => pets),')
         .replace(
           "  .post(\n    '/pets',\n    defineHandler({ json: PetSchema })(async (c, { json }) => {}),\n  )",
           "  /** Adds a pet. */\n  .post(\n    '/pets',\n    logger(),\n    defineHandler({ json: PetSchema })((c, { json }) => {\n      pets.push(json)\n      return c.body(null, 201)\n    }),\n  )",
@@ -1360,6 +1424,41 @@ export default app
             "import { Hono } from 'hono'\nimport { logger } from 'hono/logger'",
             "import { Hono } from 'hono'",
           ),
+      )
+    })
+
+    it('divides the routes into groups on the one instance with split, the handlers with them', async () => {
+      await runGenerator(hono(config))
+      await fsp.writeFile(
+        'src/app.ts',
+        APP.replace('(async (c) => {}),', '(() => []),').replace(
+          '\nexport type AppType',
+          "  .notFound((c) => c.text('nothing here', 404))\n\nexport type AppType",
+        ),
+      )
+      await runGenerator(hono({ ...config, split: true }))
+      expect(read('src/app.ts').slice(read('src/app.ts').indexOf('export const app'))).toBe(
+        `export const app = new Hono()
+
+export const pets = app
+  .get(
+    '/pets',
+    defineHandler({ response: z.array(PetSchema) })(() => []),
+  )
+  .post(
+    '/pets',
+    defineHandler({ json: PetSchema })(async (c, { json }) => {}),
+  )
+
+export const slug = app
+  .get(
+    '/:slug',
+    defineHandler({ param: z.object({ slug: z.string() }) })(async (c, { param }) => {}),
+  )
+  .notFound((c) => c.text('nothing here', 404))
+
+export default app
+`,
       )
     })
 

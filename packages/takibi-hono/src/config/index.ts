@@ -317,7 +317,7 @@ const ConfigSchema = Schema.Struct({
     ]),
   ).annotate({
     description:
-      "Hono's `defineHandler` (hono/handler, Hono 5), as Hono's best practices write an app: every handler is a `defineHandler({...})(handler)` that validates the request targets and the response, in place of the validator middleware. `'inline'`: each handler file of `output` is a Hono with the routes of its first path segment, each handler written in its route (`export const petsHandler = new Hono().get('/pets', defineHandler({...})(handler))`), and `index.ts` beside the directory mounts them (`export const app = new Hono()`, `export const api = app.route('/', petsHandler)`). `'handlers'`: each handler file exports the handlers of its routes (`export const getPetsHandler = defineHandler({...})(handler)`), and `index.ts` registers them on its one Hono instance (`export const api = app.get('/pets', getPetsHandler)`). `{ output }`: the whole app in that one file, each handler in its route, which holds the components too unless `components` says where they go; it is what the one-shot `-o` writes. The handlers are yours: a regeneration keeps what each `defineHandler` is called with and rewrites its options from the document. Not combined with `openapi`, whose validators are middleware in front of the handler, nor with `schema: 'typebox'`, which has no Standard Schema interface. `split` goes with `'inline'` alone, and `output`, the directory of the handler files, with `'inline'` and `'handlers'`.",
+      "Hono's `defineHandler` (hono/handler, Hono 5), as Hono's best practices write an app: every handler is a `defineHandler({...})(handler)` that validates the request targets and the response, in place of the validator middleware. `'inline'`: each handler file of `output` is a Hono with the routes of its first path segment, each handler written in its route (`export const petsHandler = new Hono().get('/pets', defineHandler({...})(handler))`), and `index.ts` beside the directory mounts them (`export const app = new Hono()`, `export const api = app.route('/', petsHandler)`). `'handlers'`: each handler file exports the handlers of its routes (`export const getPetsHandler = defineHandler({...})(handler)`), and `index.ts` registers them on its one Hono instance (`export const api = app.get('/pets', getPetsHandler)`). `{ output }`: the whole app in that one file, each handler in its route, which holds the components too unless `components` says where they go; it is what the one-shot `-o` writes. The handlers are yours: a regeneration keeps what each `defineHandler` is called with and rewrites its options from the document. Not combined with `openapi`, whose validators are middleware in front of the handler, nor with `schema: 'typebox'`, which has no Standard Schema interface. With `split`, the routes are divided into groups, one per first path segment, each exported under its name in place of `api`, and the client is one client per group: `'inline'` mounts each handler file as its group, and `'handlers'` and `{ output }` chain the routes of each group on the one instance, so that what is divided is the type. `output`, the directory of the handler files, goes with `'inline'` and `'handlers'`.",
   }),
   format: Schema.optionalKey(
     Schema.declare<FormatConfig>(
@@ -331,7 +331,7 @@ const ConfigSchema = Schema.Struct({
   readonly: Schema.optionalKey(Schema.Boolean),
   split: Schema.optionalKey(Schema.Boolean).annotate({
     description:
-      "Divide the app into groups, one per handler file (the first segment of the path): the app entry exports each under its name instead of `api`, and the client is one client per group (`petsClient`), so that a client of one group resolves the routes of that group and not of the whole app. Every group is registered on the one app. As hono-takibi's `template.split`.",
+      "Divide the app into groups, one per handler file (the first segment of the path): the app entry exports each under its name instead of `api`, and the client is one client per group (`petsClient`), so that a client of one group resolves the routes of that group and not of the whole app. Every group is registered on the one app: what is divided is the type. With `defineHandler: 'handlers'` or `{ output }` the routes of a group are chained on the one instance (`export const pets = app.get('/pets', getPetsHandler)`); otherwise each handler file is mounted as its group (`export const pets = app.route('/', petsHandler)`). As hono-takibi's `template.split`.",
   }),
   ...CLIENT_FIELDS,
   pathAlias: Schema.optionalKey(
@@ -376,16 +376,6 @@ const ConfigSchema = Schema.Struct({
       {
         message:
           'output is the directory of the handler files, which defineHandler.output does not write: its routes and their handlers are in that one file.',
-      },
-    ),
-    Schema.makeFilter(
-      (config) =>
-        config.defineHandler === undefined ||
-        config.defineHandler === 'inline' ||
-        config.split !== true,
-      {
-        message:
-          "split exports the Hono instance of each handler file, which only defineHandler: 'inline' writes: the other forms register every route on one instance.",
       },
     ),
     Schema.makeFilter((config) => config.defineHandler === undefined || config.openapi !== true, {

@@ -1,14 +1,19 @@
 import { defineConfig } from 'takibi-hono/config'
 
-// `defineHandler: 'handlers'`, as Hono's best practices write an app: src/index.ts is the one
-// Hono instance, `export const app = new Hono()`, with every route registered on it as `api`;
-// each handler file of src/handlers exports the handlers of its routes,
-// `defineHandler({...})(handler)`, validating the request and the response; the client and
-// rpc are typed by `AppType`.
+// `defineHandler: 'handlers'` with `split`, as Hono's best practices write an app: src/index.ts
+// is the one Hono instance, `export const app = new Hono()`, with every route registered on
+// it; each handler file of src/handlers exports the handlers of its routes,
+// `defineHandler({...})(handler)`, validating the request and the response.
+//
+// `split` chains the routes of each first path segment on `app` under the name of the group
+// (`export const users = app.get('/users', getUsersHandler)...`) in place of one `api`. The app
+// is still one instance; what is divided is the type, so the client is one client per group
+// (`usersClient`) and TypeScript resolves the routes of that group alone, not of the whole app.
 export default defineConfig({
   input: 'openapi.yaml',
   schema: 'zod',
   defineHandler: 'handlers',
+  split: true,
   basePath: '/api',
   output: 'src/handlers',
   components: { output: 'src/components.ts' },

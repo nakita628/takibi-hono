@@ -326,14 +326,17 @@ export type InlineAppContext = Pick<HandlerContext, 'lib' | 'components'>
 export function makeInlineAppCode(
   routes: readonly Route[],
   context: InlineAppContext,
-  options: { readonly basePath: string | undefined },
+  options: { readonly basePath: string | undefined; readonly groups?: RouteGroups | undefined },
 ) {
   const adapter = makeInlineAdapter(context.lib, { resolver: false })
   const calls = routes.map((route) =>
     makeRouteCall(route.method, [`'${route.path}'`, makeInlineHandler(route, context, adapter)]),
   )
-  return makeAppDeclarations(options.basePath, calls)
+  return makeAppDeclarations(options.basePath, routes, calls, options.groups)
 }
+
+/** The group of each route of a split app, by `routeKey`: the export its routes are chained as. */
+export type RouteGroups = ReadonlyMap<string, string>
 
 /** `new Hono()`, under `basePath` when there is one. */
 function makeHono(basePath: string | undefined) {
@@ -346,9 +349,31 @@ function makeHono(basePath: string | undefined) {
  * type carries them; `AppType`, the type a client is created with; and the default export a
  * runtime serves. As the Hono guide writes an app
  * (https://hono.dev/docs/guides/best-practices).
+ *
+ * With `groups` (`split`), the routes of each group are chained on `app` under the name of the
+ * group in place of `api`, as hono-takibi splits an app: every route is still registered on
+ * the one instance, and what is divided is the type, so that a client of one group resolves
+ * the routes of that group and not of the whole app. `calls` are those of `routes`, in order.
  */
-function makeAppDeclarations(basePath: string | undefined, calls: readonly string[]) {
-  return `export const app=${makeHono(basePath)}\n\nexport const api=app${calls.join('')}\n\nexport type AppType=typeof api\n\nexport default app`
+function makeAppDeclarations(
+  basePath: string | undefined,
+  routes: readonly Route[],
+  calls: readonly string[],
+  groups: RouteGroups | undefined,
+) {
+  const app = `export const app=${makeHono(basePath)}`
+  if (groups === undefined) {
+    return `${app}\n\nexport const api=app${calls.join('')}\n\nexport type AppType=typeof api\n\nexport default app`
+  }
+  const chains = Map.groupBy(
+    routes.map((route, index) => ({ group: groups.get(routeKey(route)), call: calls[index] })),
+    (entry) => entry.group,
+  )
+  const exported = [...chains].map(
+    ([group, entries]) =>
+      `export const ${group ?? 'api'}=app${entries.map((entry) => entry.call).join('')}`,
+  )
+  return [app, ...exported, 'export default app'].join('\n\n')
 }
 
 /** What a route is known by across the generators: its method and path. */
@@ -376,7 +401,11 @@ export function nameOperations(routes: readonly Route[]) {
 export function makeRegisteredAppCode(
   routes: readonly Route[],
   names: ReadonlyMap<string, string>,
-  options: { readonly basePath: string | undefined; readonly handlersImport: string },
+  options: {
+    readonly basePath: string | undefined
+    readonly handlersImport: string
+    readonly groups?: RouteGroups | undefined
+  },
 ) {
   const handlers = routes.map(
     (route) => names.get(routeKey(route)) ?? toOperationVarName(route.method, route.path),
@@ -386,7 +415,7 @@ export function makeRegisteredAppCode(
   )
   const imported =
     handlers.length > 0 ? `import{${handlers.join(',')}}from'${options.handlersImport}'\n` : ''
-  return `import{Hono}from'hono'\n${imported}\n${makeAppDeclarations(options.basePath, calls)}`
+  return `import{Hono}from'hono'\n${imported}\n${makeAppDeclarations(options.basePath, routes, calls, options.groups)}`
 }
 
 /**
@@ -555,11 +584,12 @@ export function nameHandlers(fileNames: readonly string[]) {
  * The group of each handler file of a split app, as `toGroupName` names it and distinct the
  * way `nameHandlers` is (`userProfiles` and `userProfiles2`). The app entry imports the
  * handlers beside the groups it exports, so a group does not take a handler's name either
- * (`/pets-handler` beside `/pets` is `petsHandler2`).
+ * (`/pets-handler` beside `/pets` is `petsHandler2`), nor one of `taken`: what else the entry
+ * binds, `app` and the handlers of the routes where it registers them itself.
  */
-export function nameGroups(fileNames: readonly string[]) {
+export function nameGroups(fileNames: readonly string[], taken: readonly string[] = []) {
   const handlerOf = nameHandlers(fileNames)
-  const names = nameDistinct(fileNames, toGroupName, fileNames.map(handlerOf))
+  const names = nameDistinct(fileNames, toGroupName, [...fileNames.map(handlerOf), ...taken])
   return (fileName: string) => names.get(fileName) ?? toGroupName(fileName)
 }
 

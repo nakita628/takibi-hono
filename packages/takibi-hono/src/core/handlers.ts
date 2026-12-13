@@ -13,6 +13,8 @@ import {
   makeRegisteredAppCode,
   nameOperations,
   nameHandlers,
+  nameGroups,
+  routeKey,
 } from '../generator/handler.js'
 import { withImports } from '../helper/imports.js'
 import { makeLibraryImports } from '../helper/library.js'
@@ -74,6 +76,31 @@ function orderRoutes(openapi: OpenAPI) {
   return [...routes.filter((r) => !startsAtParameter(r)), ...routes.filter(startsAtParameter)]
 }
 
+/**
+ * What the entry of a one-instance app (`defineHandler: 'handlers'` or `{ output }`) binds
+ * beside its groups, which no group is named: `app`, and the handlers it imports.
+ */
+export function reservedGroupNames(openapi: OpenAPI, layout: Layout) {
+  if (layout.single) return ['app']
+  if (layout.registered) return ['app', ...nameOperations(orderRoutes(openapi)).values()]
+  return []
+}
+
+/**
+ * The group of each route of a split one-instance app, by `routeKey`: the export of its handler
+ * file (`fileOf`; a group missing from it is its own file), as the client names its groups.
+ */
+function routeGroups(openapi: OpenAPI, layout: Layout, fileOf: ReadonlyMap<string, string>) {
+  const groups = collectRoutes(openapi)
+  const files = [...groups.keys()].map((group) => fileOf.get(group) ?? group)
+  const groupOf = nameGroups(files, reservedGroupNames(openapi, layout))
+  return new Map(
+    [...groups].flatMap(([group, routes]) =>
+      routes.map((route) => [routeKey(route), groupOf(fileOf.get(group) ?? group)] as const),
+    ),
+  )
+}
+
 /** Whether the first segment of a route's path is a path parameter (`/:slug`). */
 function startsAtParameter(route: Route) {
   return route.path.split('/').find(Boolean)?.startsWith(':') === true
@@ -94,7 +121,10 @@ export function writeInlineApp(openapi: OpenAPI, config: TakibiHonoConfig, layou
   const app = makeInlineAppCode(
     orderRoutes(openapi),
     { lib: config.schema, components: openapi.components },
-    { basePath: config.basePath },
+    {
+      basePath: config.basePath,
+      ...(config.split === true && { groups: routeGroups(openapi, layout, new Map()) }),
+    },
   )
   const code = withImports(`${prologue}${[...parts, app].join('\n\n')}`, [
     ...makeLibraryImports(config.schema),
@@ -185,10 +215,16 @@ export function writeHandlers(
  * on it by the handler its handler file exports. The middleware the user put on the app or in
  * front of a route, and the rest of their code, survive through `mergeInlineAppFile`.
  */
-export function writeRegisteredApp(openapi: OpenAPI, config: TakibiHonoConfig, layout: Layout) {
+export function writeRegisteredApp(
+  openapi: OpenAPI,
+  config: TakibiHonoConfig,
+  layout: Layout,
+  fileOf: ReadonlyMap<string, string>,
+) {
   const routes = orderRoutes(openapi)
   const code = makeRegisteredAppCode(routes, nameOperations(routes), {
     basePath: config.basePath,
+    ...(config.split === true && { groups: routeGroups(openapi, layout, fileOf) }),
     handlersImport: `./${path.relative(layout.appDir, layout.handlersDir).replaceAll('\\', '/')}`,
   })
   return writeMerged(layout.app, code, mergeInlineAppFile)

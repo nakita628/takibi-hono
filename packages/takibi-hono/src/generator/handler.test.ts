@@ -433,6 +433,11 @@ describe('nameHandlers', () => {
 })
 
 describe('nameGroups', () => {
+  it('names no group what the entry binds beside it', () => {
+    const groupOf = nameGroups(['app', 'pets'], ['app', 'pets2'])
+    expect(['app', 'pets'].map(groupOf)).toStrictEqual(['app2', 'pets'])
+  })
+
   it.each([
     ['users', 'users'],
     ['__root', '__root'],
@@ -818,6 +823,29 @@ export const app=new Hono().basePath("/api")
 export const api=app.get('/pets/:id',getPetsIdHandler).post('/pets',postPetsHandler).on('TRACE','/pets',tracePetsHandler)
 
 export type AppType=typeof api
+
+export default app`)
+  })
+
+  it('chains the routes of each group on the one instance under its name, with split', () => {
+    expect(
+      makeRegisteredAppCode(petRoutes as never, nameOperations(petRoutes as never), {
+        basePath: '/api',
+        handlersImport: './handlers',
+        groups: new Map([
+          ['get /pets/:id', 'pets'],
+          ['post /pets', 'pets'],
+          ['trace /pets', 'traces'],
+        ]),
+      }),
+    ).toBe(`import{Hono}from'hono'
+import{getPetsIdHandler,postPetsHandler,tracePetsHandler}from'./handlers'
+
+export const app=new Hono().basePath("/api")
+
+export const pets=app.get('/pets/:id',getPetsIdHandler).post('/pets',postPetsHandler)
+
+export const traces=app.on('TRACE','/pets',tracePetsHandler)
 
 export default app`)
   })

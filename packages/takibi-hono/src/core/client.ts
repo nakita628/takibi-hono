@@ -12,6 +12,7 @@ import { completeSpecifier, ImportStyle } from '../file/specifier.js'
 import { makeClientCode } from '../generator/client.js'
 import { nameGroups } from '../generator/handler.js'
 import { collectRoutes, nameHandlerFiles } from '../helper/operations.js'
+import { reservedGroupNames } from './handlers.js'
 import type { ClientOptions, HookLibrary, Layout, Target, TakibiHonoConfig } from './layout.js'
 import { HOOK_LIBRARIES, makeSpecifier, targetModule } from './layout.js'
 
@@ -112,8 +113,16 @@ function groupFiles(openapi: OpenAPI, config: TakibiHonoConfig, handlerFiles: Ha
  * The group an operation of a split app belongs to, as rpc and the hooks are handed it: the
  * export of its handler file, as the app entry names it.
  */
-function makeGrouping(openapi: OpenAPI, config: TakibiHonoConfig, handlerFiles: HandlerFiles) {
-  const groupOf = nameGroups(groupFiles(openapi, config, handlerFiles))
+function makeGrouping(
+  openapi: OpenAPI,
+  config: TakibiHonoConfig,
+  layout: Layout,
+  handlerFiles: HandlerFiles,
+) {
+  const groupOf = nameGroups(
+    groupFiles(openapi, config, handlerFiles),
+    reservedGroupNames(openapi, layout),
+  )
   const nameOf = nameHandlerFiles(openapi)
   return (route: string) => {
     const group = nameOf(route)
@@ -122,9 +131,14 @@ function makeGrouping(openapi: OpenAPI, config: TakibiHonoConfig, handlerFiles: 
 }
 
 /** The groups of a split app, in the order the app entry exports them. */
-function makeGroups(openapi: OpenAPI, config: TakibiHonoConfig, handlerFiles: HandlerFiles) {
+function makeGroups(
+  openapi: OpenAPI,
+  config: TakibiHonoConfig,
+  layout: Layout,
+  handlerFiles: HandlerFiles,
+) {
   const files = groupFiles(openapi, config, handlerFiles)
-  return files.map(nameGroups(files))
+  return files.map(nameGroups(files, reservedGroupNames(openapi, layout)))
 }
 
 /** Writes the typed client (one per group of a split app), which rpc and the hooks import. */
@@ -146,7 +160,7 @@ function writeClient(
       basePath: config.basePath,
       credentials: client.credentials,
       ...(config.split === true && {
-        groups: makeGroups(openapi, config, handlerFiles),
+        groups: makeGroups(openapi, config, layout, handlerFiles),
       }),
     })
     yield* emit(code, path.dirname(output), output)
@@ -209,7 +223,7 @@ function delegateClients(
   handlerFiles: HandlerFiles,
 ) {
   const { basePath } = config
-  const grouping = makeGrouping(openapi, config, handlerFiles)
+  const grouping = makeGrouping(openapi, config, layout, handlerFiles)
   return Effect.gen(function* () {
     // hono-takibi writes these files itself, and the client is the one generated file each
     // imports: under a `#` `pathAlias` its specifier is completed to the file here.

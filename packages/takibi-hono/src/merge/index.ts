@@ -455,32 +455,53 @@ function mergeChain(
   generatedInit: Node,
   keepsRoot: boolean,
 ) {
-  const from = chainOf(existingInit)
-  const to = chainOf(generatedInit)
-  const generatedKeys = new Set(to.links.flatMap((link) => keyOfLink(link) ?? []))
+  const [merged = ''] = mergeChains(existing, [existingInit], generated, [generatedInit], keepsRoot)
+  return merged
+}
+
+/**
+ * `mergeChain` over the chains that hold the routes of an app between them: `api`, or the
+ * groups of a split app. The existing chains are read as one, in their order, and so are the
+ * generated ones, so that a route finds its handler in whichever chain had it and an app
+ * moves between `api` and groups with nothing lost. A call that registers no route goes to
+ * the chain that holds the route it stays in front of; one in front of every route is in the
+ * first chain and one behind the last in the last, each written once.
+ */
+function mergeChains(
+  existing: Source,
+  existingInits: readonly Node[],
+  generated: Source,
+  generatedInits: readonly Node[],
+  keepsRoot: boolean,
+) {
+  const from = existingInits.map(chainOf)
+  const fromLinks = from.flatMap((chain) => chain.links)
+  const to = generatedInits.map(chainOf)
+  const toLinks = to.flatMap((chain) => chain.links)
+  const generatedKeys = new Set(toLinks.flatMap((link) => keyOfLink(link) ?? []))
   const existingRoutes = new Map(
-    from.links
+    fromLinks
       .toReversed()
       .flatMap((link) =>
         toRouteCall(link.call).map((route) => [routeKeyOf(route), route] as const),
       ),
   )
-  // The routes of the existing chain the document still has, by their place in it.
-  const surviving = from.links.map((link) => {
+  // The routes of the existing chains the document still has, by their place in them.
+  const surviving = fromLinks.map((link) => {
     const key = keyOfLink(link)
     return key !== undefined && generatedKeys.has(key) ? key : undefined
   })
-  const order = to.links.flatMap((link) => keyOfLink(link) ?? [])
+  const order = toLinks.flatMap((link) => keyOfLink(link) ?? [])
   // The `basePath` of the config stands in for the existing one; without one, it is the user's.
   // It is `app`'s: the chain of the routes (`keepsRoot` false) has none.
-  const based = !keepsRoot || to.links.some((link) => link.name === 'basePath')
+  const based = !keepsRoot || toLinks.some((link) => link.name === 'basePath')
   const kept = Map.groupBy(
-    from.links.flatMap((link, index) => {
+    fromLinks.flatMap((link, index) => {
       if (keyOfLink(link) !== undefined || (link.name === 'basePath' && based)) return []
       if (isHandlerMount(link)) return []
       const before = surviving.slice(0, index).some((key) => key !== undefined)
       const behind = new Set(surviving.slice(index + 1))
-      // The first route of the regenerated chain that it was in front of.
+      // The first route of the regenerated chains that it was in front of.
       const next = order.find((key) => behind.has(key))
       const anchor = next === undefined ? CHAIN_END : before ? `before ${next}` : CHAIN_START
       return [{ anchor, text: existing.code.slice(link.start, link.call.end) }]
@@ -488,23 +509,28 @@ function mergeChain(
     (entry) => entry.anchor,
   )
   const keptAt = (anchor: string) => (kept.get(anchor) ?? []).map((entry) => entry.text).join('')
-  const root =
-    keepsRoot && from.root.type === 'NewExpression'
-      ? textOf(existing.code, from.root)
-      : textOf(generated.code, to.root)
-  const firstRoute = to.links.findIndex((link) => keyOfLink(link) !== undefined)
-  const links = to.links.map((link, index) => {
-    const [route] = toRouteCall(link.call)
-    if (route === undefined) return generated.code.slice(link.start, link.call.end)
-    const key = routeKeyOf(route)
-    const existingRoute = existingRoutes.get(key)
-    const merged =
-      existingRoute === undefined
-        ? generated.code.slice(link.start, link.call.end)
-        : mergeRouteLink(generated, link, route, existing, existingRoute)
-    return `${index === firstRoute ? keptAt(CHAIN_START) : ''}${keptAt(`before ${key}`)}${merged}`
+  const firstRoute = order[0]
+  const existingRoot = from[0]?.root
+  return to.map((chain, chainIndex) => {
+    const root =
+      keepsRoot && existingRoot?.type === 'NewExpression'
+        ? textOf(existing.code, existingRoot)
+        : textOf(generated.code, chain.root)
+    const links = chain.links.map((link) => {
+      const [route] = toRouteCall(link.call)
+      if (route === undefined) return generated.code.slice(link.start, link.call.end)
+      const key = routeKeyOf(route)
+      const existingRoute = existingRoutes.get(key)
+      const merged =
+        existingRoute === undefined
+          ? generated.code.slice(link.start, link.call.end)
+          : mergeRouteLink(generated, link, route, existing, existingRoute)
+      return `${key === firstRoute ? keptAt(CHAIN_START) : ''}${keptAt(`before ${key}`)}${merged}`
+    })
+    const start = firstRoute === undefined && chainIndex === 0 ? keptAt(CHAIN_START) : ''
+    const end = chainIndex === to.length - 1 ? keptAt(CHAIN_END) : ''
+    return `${root}${links.join('')}${start}${end}`
   })
-  return `${root}${links.join('')}${firstRoute === -1 ? keptAt(CHAIN_START) : ''}${keptAt(CHAIN_END)}`
 }
 
 /**
@@ -562,6 +588,15 @@ function statementNames(source: Source, statement: Statement) {
   return declarationOf(source, statement)?.names ?? []
 }
 
+/**
+ * Whether a declaration is a chain of the routes of the app: `api`, or a group of a split app,
+ * each `app.get(...)...` (or `app` alone, for an app without routes).
+ */
+function isChainedOnApp(declaration: { readonly name: string; readonly init: Node }) {
+  const { root } = chainOf(declaration.init)
+  return declaration.name !== 'app' && root.type === 'Identifier' && root.name === 'app'
+}
+
 /** A top-level statement with the comments above it: from the end of the statement before. */
 function withLeadingComments(source: Source, index: number) {
   const { body } = source.program
@@ -591,28 +626,39 @@ export function mergeInlineAppFile(existingCode: string, generatedCode: string) 
   const existing = new Map(variableInits(existingFile).map((d) => [d.name, d]))
   const generated = new Map(variableInits(generatedFile).map((d) => [d.name, d]))
   const existingApp = existing.get('app')
-  const existingApi = existing.get('api')
   const generatedApp = generated.get('app')
-  const generatedApi = generated.get('api')
-  const routes = existingApi ?? existingApp
-  const ops = [
-    ...(generatedApi === undefined || routes === undefined
+  // A chain of the user's that registers no route (`const guarded = app.use(auth)`) is theirs.
+  const chained = variableInits(existingFile).filter(
+    (d) =>
+      isChainedOnApp(d) &&
+      (d.name === 'api' || chainOf(d.init).links.some((link) => keyOfLink(link) !== undefined)),
+  )
+  // A file whose routes are chained on `app` itself has no chain of its own for them.
+  const routes = chained.length > 0 || existingApp === undefined ? chained : [existingApp]
+  const generatedChains = variableInits(generatedFile).filter(isChainedOnApp)
+  const chains =
+    routes.length === 0
       ? []
-      : [
-          [
-            generatedApi.init.start,
-            generatedApi.init.end,
-            mergeChain(existingFile, routes.init, generatedFile, generatedApi.init, false),
-          ] as const,
-        ]),
+      : mergeChains(
+          existingFile,
+          routes.map((d) => d.init),
+          generatedFile,
+          generatedChains.map((d) => d.init),
+          false,
+        )
+  const ops = [
+    ...generatedChains.flatMap((d, index) => {
+      const text = chains[index]
+      return text === undefined ? [] : [[d.init.start, d.init.end, text] as const]
+    }),
     ...(generatedApp === undefined || existingApp === undefined
       ? []
       : [
           [
             generatedApp.init.start,
             generatedApp.init.end,
-            existingApi === undefined
-              ? // Its routes went to `api` above: only what it starts from stays.
+            chained.length === 0
+              ? // Its routes went to the chains above: only what it starts from stays.
                 keepRoot(existingFile, existingApp.init, generatedFile, generatedApp.init)
               : mergeChain(existingFile, existingApp.init, generatedFile, generatedApp.init, true),
           ] as const,
@@ -620,18 +666,28 @@ export function mergeInlineAppFile(existingCode: string, generatedCode: string) 
   ]
   const merged = parseSnippet(applyRangeOps(generatedCode, ops))
   // What the generated file declares or imports stands in for a declaration of that name.
-  const generatedNames = new Set([
+  const declared = new Set([
     ...merged.program.body.flatMap((statement) => statementNames(merged, statement)),
     ...importDeclarations(generatedFile).flatMap((decl) =>
       decl.specifiers.map((specifier) => specifier.local.name),
     ),
   ])
+  // A chain of routes the app no longer has under that name (`api` of an app that is split
+  // now, the group of a path that is gone) went into the chains above, and `AppType` with it.
+  const gone = new Set(
+    [...chained.map((d) => d.name), 'AppType'].filter((name) => !declared.has(name)),
+  )
+  const generatedNames = new Set([...declared, ...gone])
+  const firstChain = generatedChains[0]?.name
   const { body } = existingFile.program
-  const anchorOf = (index: number) =>
-    body
+  // What stood in front of a chain that is gone stays in front of the routes: of the first chain.
+  const anchorOf = (index: number) => {
+    const name = body
       .slice(index + 1)
       .flatMap((statement) => statementNames(existingFile, statement))
-      .find((name) => generatedNames.has(name))
+      .find((candidate) => generatedNames.has(candidate))
+    return name !== undefined && gone.has(name) ? (firstChain ?? name) : name
+  }
   const own = Map.groupBy(
     body.flatMap((statement, index) =>
       statement.type === 'ImportDeclaration' ||
