@@ -61,7 +61,7 @@ describe('pathItemsOf', () => {
         openapi: '3.1.0',
         info: { title: 't', version: '1' },
         webhooks: { ping: { post: ok } },
-      } as never),
+      }),
     ).toStrictEqual({})
   })
 
@@ -76,7 +76,7 @@ describe('pathItemsOf', () => {
           'x-internal': { get: ok },
           '/thing': { get: ok },
         },
-      } as never),
+      }),
     ).toStrictEqual({ '/thing': { get: ok } })
   })
 })

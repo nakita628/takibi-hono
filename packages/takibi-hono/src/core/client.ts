@@ -11,7 +11,7 @@ import { emit } from '../emit/index.js'
 import { completeSpecifier, ImportStyle } from '../file/specifier.js'
 import { makeClientCode } from '../generator/client.js'
 import { nameGroups } from '../generator/handler.js'
-import { collectRoutes, nameHandlerFiles } from '../helper/operations.js'
+import { collectRoutes, nameHandlerFiles, pathItemsOf } from '../helper/operations.js'
 import type { Route } from '../helper/operations.js'
 import { reservedGroupNames } from './handlers.js'
 import type { ClientOptions, HookLibrary, Layout, Target, TakibiHonoConfig } from './layout.js'
@@ -214,7 +214,7 @@ function withoutHead(openapi: OpenAPI): OpenAPI {
   const pathItems = openapi.components?.pathItems
   return {
     ...openapi,
-    paths: dropHead(openapi.paths),
+    paths: dropHead(pathItemsOf(openapi)),
     ...(openapi.components !== undefined &&
       pathItems !== undefined && {
         components: { ...openapi.components, pathItems: dropHead(pathItems) },

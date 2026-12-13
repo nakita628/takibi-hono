@@ -23,17 +23,24 @@ function isInline<T extends object>(value: T | Reference): value is T {
   return !('$ref' in value && typeof value.$ref === 'string')
 }
 
+function isPath(key: string): key is `/${string}` {
+  return key.startsWith('/')
+}
+
 /**
  * The Path Items of the document, by path. `paths` is optional (a document may hold only
- * `webhooks`), and it may carry specification extensions, which are no Path Item whatever
- * they hold (`x-context-root: /api`, `x-internal: null`): only what is under a path is read.
+ * `webhooks`), and beside its paths, which start with `/`, it may carry specification
+ * extensions, which are no Path Item whatever they hold (`x-context-root: /api`,
+ * `x-internal: null`): only what is under a path is read.
  */
 export function pathItemsOf(openapi: OpenAPI): { readonly [path: string]: PathItem } {
-  const paths: { readonly [path: string]: PathItem | undefined } | undefined = openapi.paths
+  const paths = openapi.paths ?? {}
   return Object.fromEntries(
-    Object.entries(paths ?? {}).flatMap(([path, pathItem]) =>
-      path.startsWith('x-') || !isRecord(pathItem) ? [] : [[path, pathItem]],
-    ),
+    Object.keys(paths).flatMap((path) => {
+      if (!isPath(path)) return []
+      const pathItem = paths[path]
+      return isRecord(pathItem) ? [[path, pathItem]] : []
+    }),
   )
 }
 
