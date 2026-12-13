@@ -598,6 +598,11 @@ You write your logic in the handler body. On the next regeneration, your code is
 ;(c) => c.json({ message: 'Takibi Hono🔥' })
 ```
 
+`describeRoute` describes each response as the document does, without its specification
+extensions (`x-*`), which hono-openapi's types have no place for. The schema of a response body
+is the validator, through `resolver`, and so is a response header schema that refers to a
+component; a header schema that refers to none is written as the JSON Schema it is.
+
 ### `schema: 'typebox'`
 
 TypeBox has no Standard Schema interface, which hono-openapi's `resolver` and `validator`

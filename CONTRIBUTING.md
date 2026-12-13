@@ -252,9 +252,15 @@ outputs are single files).
 - Inline schemas go through `makeInlineAdapter`: oas-truth's `makeAdapter` plus hono-openapi's
   `resolver(...)` via `wrapSchema`. Handler routes pass `slots: ['response-content']` so only
   response `content` is wrapped; component builders omit `slots` and wrap every `schema:` slot.
-- Values are emitted with `valueToCode` / `makeSchemaReplacements`. `resolver(...)` wraps **only
-  response `content` schemas** in `describeRoute`: that is all hono-openapi resolves; header
-  schemas stay plain JSON Schema. Collision maps come from oas-truth's `makeSchemaIdentifiers`.
+- Values are emitted with `valueToCode` / `makeSchemaReplacements`. In `describeRoute`,
+  `resolver(...)` wraps **response `content` schemas, and a response header schema that refers
+  to a component**: hono-openapi resolves both, and only a resolved schema can name a component.
+  A header schema that refers to none stays the plain JSON Schema of the document. Collision
+  maps come from oas-truth's `makeSchemaIdentifiers`.
+- `describeRoute` is typed by hono-openapi, which has no place for a specification extension
+  (`x-*`): `makeDescribeRoute` leaves out the extensions of the Objects it writes (a response,
+  a header, a media type, a link, a plain header schema). This is the document as data, not a
+  schema handed to schema-truth, so the [transparency contract](#vendor-extensions-x-) is untouched.
 - Path, query, header and cookie parameters are coerced by schema-truth's `paramIn`
   (`adapter.toExpression(schema, location)`), one synthesized object schema per location, and a
   form body by `paramIn: 'formData'`. This was once kept here because the five libraries had no

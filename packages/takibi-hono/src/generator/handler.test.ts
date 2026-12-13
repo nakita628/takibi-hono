@@ -352,6 +352,81 @@ export const packagesHandler=new Hono().get('/Packages(Id=\':id\')',(c)=>{}).on(
   })
 })
 
+describe('makeHandlerCode: what describeRoute takes of a response', () => {
+  const route = {
+    method: 'put',
+    path: '/projects',
+    parameters: [],
+    operation: {
+      externalDocs: { url: 'https://example.com', 'x-audience': 'partners' },
+      responses: {
+        'x-default-response': 'none',
+        '204': {
+          description: 'no content',
+          'x-isEmpty': true,
+          headers: {
+            'x-rate-limit': {
+              schema: {
+                type: 'object',
+                'x-go-type': 'Rate',
+                properties: { 'x-id': { type: 'integer', 'x-coerce': true } },
+                default: { 'x-id': 1 },
+              },
+              'x-s2o-warning': 'Nested collectionFormats are not supported',
+            },
+            ETag: { required: true, schema: { $ref: '#/components/schemas/Tag' } },
+            Link: {
+              schema: { type: 'array', items: { $ref: '#/components/schemas/Tag' } },
+            },
+          },
+          content: {
+            'application/json': {
+              'x-codegen': { skip: true },
+              schema: { $ref: '#/components/schemas/Tag' },
+              example: { 'x-kept': 'data' },
+            },
+          },
+          links: { self: { operationId: 'getProject', 'x-internal': true } },
+        },
+      },
+    },
+  }
+
+  it.each([
+    [
+      'zod',
+      `import{Hono}from'hono'
+import{describeRoute,resolver}from'hono-openapi'
+import*as z from'zod'
+import{TagSchema}from'../components'
+
+export const projectsHandler=new Hono().put('/projects',describeRoute({externalDocs:{url:"https://example.com"},responses:{"204":{description:"no content",headers:{"x-rate-limit":{schema:{type:"object",properties:{"x-id":{type:"integer"}},default:{"x-id":1}}},ETag:{required:true,schema:resolver(TagSchema)},Link:{schema:resolver(z.array(TagSchema))}},content:{"application/json":{schema:resolver(TagSchema),example:{"x-kept":"data"}}},links:{self:{operationId:"getProject"}}}}}),(c)=>{})`,
+    ],
+    [
+      'effect',
+      `import{Hono}from'hono'
+import{describeRoute,resolver}from'hono-openapi'
+import{Schema}from'effect'
+import{TagSchema}from'../components'
+
+export const projectsHandler=new Hono().put('/projects',describeRoute({externalDocs:{url:"https://example.com"},responses:{"204":{description:"no content",headers:{"x-rate-limit":{schema:{type:"object",properties:{"x-id":{type:"integer"}},default:{"x-id":1}}},ETag:{required:true,schema:resolver(Schema.toStandardSchemaV1(TagSchema))},Link:{schema:resolver(Schema.toStandardSchemaV1(Schema.Array(TagSchema)))}},content:{"application/json":{schema:resolver(Schema.toStandardSchemaV1(TagSchema)),example:{"x-kept":"data"}}},links:{self:{operationId:"getProject"}}}}}),(c)=>{})`,
+    ],
+  ] as const)(
+    'leaves out the extensions of the document and resolves a header schema that refers to a component (%s)',
+    (lib, expected) => {
+      expect(
+        makeHandlerCode('projectsHandler', [route] as never, {
+          lib,
+          openapi: true,
+          components: { schemas: { Tag: { type: 'string' } } } as never,
+          responseRefs: false,
+          imports: [{ name: 'TagSchema', from: '../components' }],
+        }),
+      ).toBe(expected)
+    },
+  )
+})
+
 describe('makeHandlerCode: the TypeBox Standard Schema bridge', () => {
   it('declares toStandardSchemaV1 below the imports, typed by the encoded and decoded types', () => {
     expect(

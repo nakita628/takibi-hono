@@ -1,5 +1,6 @@
 import type { ComponentAdapter, Components, Operation, ParamIn, Schema, SchemaLib } from 'oas-truth'
 import {
+  isRecord,
   makeSchemaIdentifiers,
   makeSchemaReplacements,
   schemaRefToName,
@@ -86,9 +87,112 @@ function bodyTarget(mediaType: string) {
   return /^application\/(?:[\w.-]+\+)?json$/u.test(mediaType) ? 'json' : undefined
 }
 
+/** `map` with `one` applied to each of its values: the Objects of a document held by name. */
+function eachOf(one: (value: unknown) => unknown) {
+  return (map: unknown): unknown =>
+    isRecord(map)
+      ? Object.fromEntries(Object.entries(map).map(([key, value]) => [key, one(value)]))
+      : map
+}
+
 /**
- * Response content schemas are the only slots hono-openapi resolves, so only they
- * are wrapped in `resolver(...)`; header schemas stay plain JSON Schema.
+ * An Object of the document as `describeRoute` takes it: without its specification
+ * extensions (`x-*`), which hono-openapi's types of the document have no place for, and with
+ * each of `children`, by key, described in turn (`others` is for the keys they do not name: the
+ * responses of a Responses Object). What an Object holds by name (header names, media types)
+ * and its schemas and examples are no place of extensions, and stay as they are.
+ */
+function described(
+  value: unknown,
+  children: { readonly [key: string]: (child: unknown) => unknown } = {},
+  others: (child: unknown) => unknown = (child) => child,
+): unknown {
+  if (!isRecord(value)) return value
+  return Object.fromEntries(
+    Object.entries(value)
+      .filter(([key]) => !key.startsWith('x-'))
+      .map(([key, child]) => {
+        const one = Object.hasOwn(children, key) ? children[key] : undefined
+        return [key, (one ?? others)(child)]
+      }),
+  )
+}
+
+function describedMediaType(mediaType: unknown): unknown {
+  return described(mediaType, {
+    encoding: eachOf((encoding) => described(encoding, { headers: eachOf(describedHeader) })),
+  })
+}
+
+/** The keywords of a schema that hold schemas by a name of the document's, not by keyword. */
+const SCHEMA_MAPS: ReadonlySet<string> = new Set([
+  'properties',
+  'patternProperties',
+  '$defs',
+  'definitions',
+  'dependentSchemas',
+])
+
+/** The keywords of a schema that hold values of the document's, which are no schema. */
+const SCHEMA_VALUES: ReadonlySet<string> = new Set([
+  'default',
+  'example',
+  'examples',
+  'enum',
+  'const',
+  'required',
+  'dependentRequired',
+])
+
+/**
+ * A schema written into the document as the JSON Schema it is, without the extensions of
+ * its keywords, at any depth: a property named `x-id` and a default of `{ 'x-a': 1 }` are
+ * the document's, and stay.
+ */
+function describedSchema(schema: unknown): unknown {
+  if (Array.isArray(schema)) return schema.map(describedSchema)
+  if (!isRecord(schema)) return schema
+  return Object.fromEntries(
+    Object.entries(schema)
+      .filter(([key]) => !key.startsWith('x-'))
+      .map(([key, value]) => {
+        if (SCHEMA_VALUES.has(key)) return [key, value]
+        return [key, SCHEMA_MAPS.has(key) ? eachOf(describedSchema)(value) : describedSchema(value)]
+      }),
+  )
+}
+
+/** Whether `value` holds a `$ref` at any depth. */
+function holdsReference(value: unknown): boolean {
+  if (Array.isArray(value)) return value.some(holdsReference)
+  if (!isRecord(value)) return false
+  return typeof value.$ref === 'string' || Object.values(value).some(holdsReference)
+}
+
+/**
+ * A header schema that refers to a component is left as it is, for `resolver(...)` to take
+ * (`makeDescribeRoute`); one that refers to none is the plain JSON Schema of the document.
+ */
+function describedHeader(header: unknown): unknown {
+  return described(header, {
+    content: eachOf(describedMediaType),
+    schema: (schema) => (holdsReference(schema) ? schema : describedSchema(schema)),
+  })
+}
+
+function describedResponse(response: unknown) {
+  return described(response, {
+    headers: eachOf(describedHeader),
+    content: eachOf(describedMediaType),
+    links: eachOf((link) => described(link)),
+  })
+}
+
+/**
+ * hono-openapi resolves the schemas of response content and of response headers, so those are
+ * what `resolver(...)` wraps: every content schema, and a header schema that refers to a
+ * component, which only a resolved schema can name. A header schema that refers to none stays
+ * the plain JSON Schema of the document.
  */
 function makeDescribeRoute(
   operation: Operation,
@@ -104,26 +208,38 @@ function makeDescribeRoute(
       // `describeRoute` types the field as `string`, so an undefined one is left out.
       .filter(([key, value]) => DESCRIBE_ROUTE_KEYS.has(key) && value !== undefined)
       // YAML reads an unquoted `operationId: true` (or `404`) as a boolean (or number).
-      .map(([key, value]) => [
-        key,
-        key === 'operationId' && (typeof value === 'boolean' || typeof value === 'number')
-          ? String(value)
-          : value,
-      ]),
+      .map(([key, value]): [string, unknown] => {
+        if (key === 'operationId' && (typeof value === 'boolean' || typeof value === 'number')) {
+          return [key, String(value)]
+        }
+        if (key === 'responses') return [key, described(value, {}, describedResponse)]
+        if (key === 'externalDocs') return [key, described(value)]
+        return [key, value]
+      }),
   )
-  const responses = Object.values(operation.responses ?? {})
+  const responses = isRecord(doc.responses) ? Object.values(doc.responses).filter(isRecord) : []
+  const inline = responses.filter((response) => typeof response.$ref !== 'string')
   const identifiers = options.identifiers
   const contents = makeSchemaReplacements(
-    responses.flatMap((response) => (response.$ref === undefined ? [response.content ?? {}] : [])),
+    inline.map((response) => response.content ?? {}),
+    adapter,
+    { slot: 'response-content', identifiers },
+  )
+  const headers = makeSchemaReplacements(
+    inline
+      .flatMap((response) => (isRecord(response.headers) ? Object.values(response.headers) : []))
+      .filter((header) => isRecord(header) && holdsReference(header.schema)),
     adapter,
     { slot: 'response-content', identifiers },
   )
   const references = responses.flatMap((response) =>
-    options.responseRefs && response.$ref?.startsWith('#/components/responses/')
+    options.responseRefs &&
+    typeof response.$ref === 'string' &&
+    response.$ref.startsWith('#/components/responses/')
       ? [[response, `${toIdentifierPascalCase(schemaRefToName(response.$ref))}Response`] as const]
       : [],
   )
-  return `describeRoute(${valueToCode(doc, new Map([...contents, ...references]), identifiers)})`
+  return `describeRoute(${valueToCode(doc, new Map([...contents, ...headers, ...references]), identifiers)})`
 }
 
 /**
