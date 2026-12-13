@@ -151,7 +151,7 @@ export function makeInlineAdapter(lib: SchemaLib, options: InlineAdapterOptions)
 export function makeLibraryImports(lib: SchemaLib): readonly (ImportEntry | LocalEntry)[] {
   return [
     { name: 'Hono', from: 'hono' },
-    { name: 'defineHandler', from: 'hono/factory' },
+    { name: 'defineHandler', from: 'hono/handler' },
     { name: 'describeRoute', from: 'hono-openapi' },
     { name: 'resolver', from: 'hono-openapi' },
     { name: 'validator', from: 'hono-openapi' },

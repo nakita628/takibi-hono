@@ -2,12 +2,10 @@ import { describe, expect, it } from 'vite-plus/test'
 
 import {
   makeAppCode,
-  makeDefinitionsCode,
   makeHandlerCode,
+  makeInlineAppCode,
   nameGroups,
   nameHandlers,
-  nameOperations,
-  toOperationVarName,
 } from './handler.js'
 
 const components = {
@@ -46,7 +44,7 @@ const petRoutes = [
       responses: { '201': { description: 'created' } },
     },
   },
-  { method: 'head', path: '/pets', parameters: [], operation: { responses: {} } },
+  { method: 'trace', path: '/pets', parameters: [], operation: { responses: {} } },
 ]
 
 const petImports = [
@@ -92,7 +90,7 @@ import{describeRoute,resolver,validator}from'hono-openapi'
 import*as z from'zod'
 import{PetSchema,NotFoundResponse}from'../components'
 
-export const petsHandler=new Hono().get('/pets/:id',describeRoute({tags:["pets"],operationId:"true",responses:{"200":{description:"ok",headers:{"X-Rate":{schema:{type:"integer"}}},content:{"application/json":{schema:resolver(PetSchema)}}},"404":NotFoundResponse}}),validator('param',z.object({id:z.preprocess((val)=>typeof val==='string'&&/^-?(?:0|[1-9]\\d*)$/.test(val)?Number(val):val,z.number().int())})),validator('query',z.object({limit:z.preprocess((val)=>typeof val==='string'&&/^-?(?:0|[1-9]\\d*)$/.test(val)?Number(val):val,z.number().int()).exactOptional()})),(c)=>{}).post('/pets',describeRoute({responses:{"201":{description:"created"}}}),validator('json',PetSchema),(c)=>{}).on('HEAD','/pets',describeRoute({responses:{}}),(c)=>{})`)
+export const petsHandler=new Hono().get('/pets/:id',describeRoute({tags:["pets"],operationId:"true",responses:{"200":{description:"ok",headers:{"X-Rate":{schema:{type:"integer"}}},content:{"application/json":{schema:resolver(PetSchema)}}},"404":NotFoundResponse}}),validator('param',z.object({id:z.preprocess((val)=>typeof val==='string'&&/^-?(?:0|[1-9]\\d*)$/.test(val)?globalThis.Number(val):val,z.number().int())})),validator('query',z.object({limit:z.preprocess((val)=>typeof val==='string'&&/^-?(?:0|[1-9]\\d*)$/.test(val)?globalThis.Number(val):val,z.number().int()).exactOptional()})),(c)=>{}).post('/pets',describeRoute({responses:{"201":{description:"created"}}}),validator('json',PetSchema),(c)=>{}).on('TRACE','/pets',describeRoute({responses:{}}),(c)=>{})`)
   })
 
   it('keeps a response $ref as a Reference Object when the responses module is not generated', () => {
@@ -109,7 +107,7 @@ import{describeRoute,resolver,validator}from'hono-openapi'
 import*as z from'zod'
 import{PetSchema}from'../components'
 
-export const petsHandler=new Hono().get('/pets/:id',describeRoute({tags:["pets"],operationId:"true",responses:{"200":{description:"ok",headers:{"X-Rate":{schema:{type:"integer"}}},content:{"application/json":{schema:resolver(PetSchema)}}},"404":{$ref:"#/components/responses/NotFound"}}}),validator('param',z.object({id:z.preprocess((val)=>typeof val==='string'&&/^-?(?:0|[1-9]\\d*)$/.test(val)?Number(val):val,z.number().int())})),validator('query',z.object({limit:z.preprocess((val)=>typeof val==='string'&&/^-?(?:0|[1-9]\\d*)$/.test(val)?Number(val):val,z.number().int()).exactOptional()})),(c)=>{})`)
+export const petsHandler=new Hono().get('/pets/:id',describeRoute({tags:["pets"],operationId:"true",responses:{"200":{description:"ok",headers:{"X-Rate":{schema:{type:"integer"}}},content:{"application/json":{schema:resolver(PetSchema)}}},"404":{$ref:"#/components/responses/NotFound"}}}),validator('param',z.object({id:z.preprocess((val)=>typeof val==='string'&&/^-?(?:0|[1-9]\\d*)$/.test(val)?globalThis.Number(val):val,z.number().int())})),validator('query',z.object({limit:z.preprocess((val)=>typeof val==='string'&&/^-?(?:0|[1-9]\\d*)$/.test(val)?globalThis.Number(val):val,z.number().int()).exactOptional()})),(c)=>{})`)
   })
 
   it.each([
@@ -120,7 +118,7 @@ import{sValidator}from'@hono/standard-validator'
 import*as z from'zod'
 import{ItemSchema}from'../components'
 
-export const itemsHandler=new Hono().put('/items/:id',sValidator('param',z.object({id:z.string()})),sValidator('query',z.object({q:z.preprocess((val)=>typeof val==='string'&&/^-?(?:0|[1-9]\\d*)$/.test(val)?Number(val):val,z.number().int()).exactOptional()})),sValidator('json',ItemSchema),sValidator('form',z.object({file:z.string().exactOptional()})),(c)=>{})`,
+export const itemsHandler=new Hono().put('/items/:id',sValidator('param',z.object({id:z.string()})),sValidator('query',z.object({q:z.preprocess((val)=>typeof val==='string'&&/^-?(?:0|[1-9]\\d*)$/.test(val)?globalThis.Number(val):val,z.number().int()).exactOptional()})),sValidator('json',ItemSchema),sValidator('form',z.object({file:z.string().exactOptional()})),(c)=>{})`,
     ],
     [
       'valibot',
@@ -129,7 +127,7 @@ import{sValidator}from'@hono/standard-validator'
 import*as v from'valibot'
 import{ItemSchema}from'../components'
 
-export const itemsHandler=new Hono().put('/items/:id',sValidator('param',v.object({id:v.string()})),sValidator('query',v.partial(v.object({q:v.pipe(v.string(),v.regex(/^-?(?:0|[1-9]\\d*)$/),v.metadata({type:'integer'}),v.transform((input)=>Number(input)),v.number(),v.safeInteger())}))),sValidator('json',ItemSchema),sValidator('form',v.partial(v.object({file:v.string()}))),(c)=>{})`,
+export const itemsHandler=new Hono().put('/items/:id',sValidator('param',v.object({id:v.string()})),sValidator('query',v.object({q:v.exactOptional(v.pipe(v.string(),v.regex(/^-?(?:0|[1-9]\\d*)$/),v.metadata({type:'integer'}),v.transform((input)=>globalThis.Number(input)),v.number(),v.safeInteger()))})),sValidator('json',ItemSchema),sValidator('form',v.object({file:v.exactOptional(v.string())})),(c)=>{})`,
     ],
     [
       'typebox',
@@ -138,7 +136,7 @@ import{tbValidator}from'@hono/typebox-validator'
 import{Type,Codec}from'typebox'
 import{ItemSchema}from'../components'
 
-export const itemsHandler=new Hono().put('/items/:id',tbValidator('param',Type.Object({id:Type.String()})),tbValidator('query',Type.Object({q:Type.Optional(Codec(Type.Refine(Type.String({pattern:"^-?(?:0|[1-9]\\\\d*)$"}),(value)=>Number.isSafeInteger(Number(value)),()=>"must be a safe integer")).Decode((value)=>Number(value)).Encode((value)=>String(value)))})),tbValidator('json',ItemSchema),tbValidator('form',Type.Object({file:Type.Optional(Type.String())})),(c)=>{})`,
+export const itemsHandler=new Hono().put('/items/:id',tbValidator('param',Type.Object({id:Type.String()})),tbValidator('query',Type.Object({q:Type.Optional(Codec(Type.Refine(Type.String({pattern:"^-?(?:0|[1-9]\\\\d*)$"}),(value)=>globalThis.Number.isSafeInteger(globalThis.Number(value)),()=>"must be a safe integer")).Decode((value)=>globalThis.Number(value)).Encode((value)=>globalThis.String(value)))})),tbValidator('json',ItemSchema),tbValidator('form',Type.Object({file:Type.Optional(Type.String())})),(c)=>{})`,
     ],
     [
       'arktype',
@@ -147,7 +145,7 @@ import{sValidator}from'@hono/standard-validator'
 import{type}from'arktype'
 import{ItemSchema}from'../components'
 
-export const itemsHandler=new Hono().put('/items/:id',sValidator('param',type({id:"string"})),sValidator('query',type({"q?":type("string").pipe((data, ctx) => { const value = /^-?(?:0|[1-9]\\d*)$/.test(data) ? Number(data) : Number.NaN; return Number.isSafeInteger(value) ? value : ctx.error("an integer") })})),sValidator('json',ItemSchema),sValidator('form',type({"file?":"string"})),(c)=>{})`,
+export const itemsHandler=new Hono().put('/items/:id',sValidator('param',type({id:"string"})),sValidator('query',type({"q?":type("string").pipe((data, ctx) => { const value = /^-?(?:0|[1-9]\\d*)$/.test(data) ? globalThis.Number(data) : globalThis.Number.NaN; return globalThis.Number.isSafeInteger(value) ? value : ctx.error("an integer") })})),sValidator('json',ItemSchema),sValidator('form',type({"file?":"string"})),(c)=>{})`,
     ],
     [
       'effect',
@@ -156,7 +154,7 @@ import{sValidator}from'@hono/standard-validator'
 import{Schema,SchemaTransformation}from'effect'
 import{ItemSchema}from'../components'
 
-export const itemsHandler=new Hono().put('/items/:id',sValidator('param',Schema.toStandardSchemaV1(Schema.Struct({id:Schema.String}))),sValidator('query',Schema.toStandardSchemaV1(Schema.Struct({q:Schema.optionalKey(Schema.String.check(Schema.isPattern(/^-?(?:0|[1-9]\\d*)$/)).pipe(Schema.decodeTo(Schema.Finite,SchemaTransformation.transform({decode:(input)=>Number(input),encode:(output)=>String(output)}))).check(Schema.isInt()))}))),sValidator('json',Schema.toStandardSchemaV1(ItemSchema)),sValidator('form',Schema.toStandardSchemaV1(Schema.Struct({file:Schema.optionalKey(Schema.String)}))),(c)=>{})`,
+export const itemsHandler=new Hono().put('/items/:id',sValidator('param',Schema.toStandardSchemaV1(Schema.Struct({id:Schema.String}))),sValidator('query',Schema.toStandardSchemaV1(Schema.Struct({q:Schema.optionalKey(Schema.String.check(Schema.isPattern(/^-?(?:0|[1-9]\\d*)$/)).pipe(Schema.decodeTo(Schema.Finite,SchemaTransformation.transform({decode:(input)=>globalThis.Number(input),encode:(output)=>globalThis.String(output)}))).check(Schema.isInt()))}))),sValidator('json',Schema.toStandardSchemaV1(ItemSchema)),sValidator('form',Schema.toStandardSchemaV1(Schema.Struct({file:Schema.optionalKey(Schema.String)}))),(c)=>{})`,
     ],
   ] as const)('%s without hono-openapi: plain validator middleware', (lib, expected) => {
     expect(
@@ -208,7 +206,7 @@ export const itemsHandler=new Hono().put('/items/:id',sValidator('param',Schema.
 import{sValidator}from'@hono/standard-validator'
 import*as z from'zod'
 
-export const uploadsHandler=new Hono().post('/uploads',sValidator('header',z.object({"x-count":z.preprocess((val)=>typeof val==='string'&&/^-?(?:0|[1-9]\\d*)$/.test(val)?Number(val):val,z.number().int()).exactOptional()})),sValidator('cookie',z.object({debug:z.stringbool().exactOptional()})),sValidator('form',z.object({size:z.preprocess((val)=>typeof val==='string'&&/^-?(?:0|[1-9]\\d*)$/.test(val)?Number(val):val,z.number().int()).exactOptional(),file:z.file().exactOptional()})),(c)=>{})`)
+export const uploadsHandler=new Hono().post('/uploads',sValidator('header',z.object({"x-count":z.preprocess((val)=>typeof val==='string'&&/^-?(?:0|[1-9]\\d*)$/.test(val)?globalThis.Number(val):val,z.number().int()).exactOptional()})),sValidator('cookie',z.object({debug:z.stringbool().exactOptional()})),sValidator('form',z.object({size:z.preprocess((val)=>typeof val==='string'&&/^-?(?:0|[1-9]\\d*)$/.test(val)?globalThis.Number(val):val,z.number().int()).exactOptional(),file:z.file().exactOptional()})),(c)=>{})`)
   })
 
   it('expands a referenced component that reads differently from text', () => {
@@ -254,7 +252,7 @@ import{sValidator}from'@hono/standard-validator'
 import*as z from'zod'
 import{TagSchema,NodeSchema}from'../components'
 
-export const uploadsHandler=new Hono().post('/uploads',sValidator('query',z.object({count:z.preprocess((val)=>typeof val==='string'&&/^-?(?:0|[1-9]\\d*)$/.test(val)?Number(val):val,z.number().int().min(0)).exactOptional(),tag:TagSchema.exactOptional()})),sValidator('cookie',z.object({node:NodeSchema.exactOptional()})),sValidator('form',z.object({size:z.preprocess((val)=>typeof val==='string'&&/^-?(?:0|[1-9]\\d*)$/.test(val)?Number(val):val,z.number().int().min(0)).exactOptional()})),(c)=>{})`)
+export const uploadsHandler=new Hono().post('/uploads',sValidator('query',z.object({count:z.preprocess((val)=>typeof val==='string'&&/^-?(?:0|[1-9]\\d*)$/.test(val)?globalThis.Number(val):val,z.number().int().min(0)).exactOptional(),tag:TagSchema.exactOptional()})),sValidator('cookie',z.object({node:NodeSchema.exactOptional()})),sValidator('form',z.object({size:z.preprocess((val)=>typeof val==='string'&&/^-?(?:0|[1-9]\\d*)$/.test(val)?globalThis.Number(val):val,z.number().int().min(0)).exactOptional()})),(c)=>{})`)
   })
 
   it('reads a header parameter under its lowercased name, as Hono hands it over', () => {
@@ -283,7 +281,7 @@ export const uploadsHandler=new Hono().post('/uploads',sValidator('query',z.obje
 import{sValidator}from'@hono/standard-validator'
 import*as z from'zod'
 
-export const limitsHandler=new Hono().get('/limits',sValidator('header',z.object({"x-rate-limit":z.preprocess((val)=>typeof val==='string'&&/^-?(?:0|[1-9]\\d*)$/.test(val)?Number(val):val,z.number().int()),"x-request-id":z.string()})),(c)=>{})`)
+export const limitsHandler=new Hono().get('/limits',sValidator('header',z.object({"x-rate-limit":z.preprocess((val)=>typeof val==='string'&&/^-?(?:0|[1-9]\\d*)$/.test(val)?globalThis.Number(val):val,z.number().int()),"x-request-id":z.string()})),(c)=>{})`)
   })
 
   it.each([
@@ -392,7 +390,7 @@ export const todosHandler=new Hono().get('/todos',describeRoute({operationId:"To
 describe('nameHandlers', () => {
   it.each([
     ['users', 'usersHandler'],
-    ['__root', 'rootHandler'],
+    ['__root', '__rootHandler'],
     ['user-profiles', 'userProfilesHandler'],
     ['2010-04-01', '_20100401Handler'],
     ['realTimeEvents', 'realTimeEventsHandler'],
@@ -413,7 +411,7 @@ describe('nameHandlers', () => {
     ],
     [
       ['root', '__root'],
-      ['rootHandler', 'rootHandler2'],
+      ['__rootHandler', 'rootHandler'],
     ],
     [
       ['userProfiles', 'user-profiles', 'pets'],
@@ -432,21 +430,12 @@ describe('nameHandlers', () => {
   })
 })
 
-describe('nameHandlers beside defineHandler definitions', () => {
-  it('numbers a handler file past the definitions, which keep their names', () => {
-    const routes = [{ method: 'get', path: '/pets', parameters: [], operation: { responses: {} } }]
-    const fileNames = ['pets', 'get-pets', 'get_pets']
-    const definitions = [...nameOperations(routes as never, fileNames).values()]
-    expect(definitions).toStrictEqual(['getPetsHandler2'])
-    expect([...fileNames].sort().map(nameHandlers(fileNames, definitions))).toStrictEqual([
-      'getPetsHandler',
-      'getPetsHandler3',
-      'petsHandler',
-    ])
-  })
-})
-
 describe('nameGroups', () => {
+  it('names no group what the entry binds beside it', () => {
+    const groupOf = nameGroups(['app', 'pets'], ['app', 'pets2'])
+    expect(['app', 'pets'].map(groupOf)).toStrictEqual(['app2', 'pets'])
+  })
+
   it.each([
     ['users', 'users'],
     ['__root', '__root'],
@@ -487,43 +476,43 @@ describe('nameGroups', () => {
 })
 
 describe('makeAppCode', () => {
-  it('routes every handler, sorted by file name, under the base path', () => {
+  it('routes every handler, in the order given, under the base path', () => {
     expect(
-      makeAppCode(['users', '__root', 'pets'], { basePath: '/api', handlersImport: './handlers' }),
+      makeAppCode(['__root', 'pets', 'users'], { basePath: '/api', handlersImport: './handlers' }),
     ).toBe(`import{Hono}from'hono'
-import{rootHandler,petsHandler,usersHandler}from'./handlers'
+import{__rootHandler,petsHandler,usersHandler}from'./handlers'
 
 const app=new Hono().basePath("/api")
 
-export const api=app.route('/',rootHandler).route('/',petsHandler).route('/',usersHandler)
+export const api=app.route('/',__rootHandler).route('/',petsHandler).route('/',usersHandler)
 
 export default app`)
   })
 
   it('registers the files of a first-segment parameter after the others', () => {
     expect(
-      makeAppCode(['users', 'org-id', '__root', 'slug'], {
+      makeAppCode(['__root', 'org-id', 'slug', 'users'], {
         basePath: undefined,
         handlersImport: './handlers',
         last: ['slug', 'org-id'],
       }),
     ).toBe(`import{Hono}from'hono'
-import{rootHandler,orgIdHandler,slugHandler,usersHandler}from'./handlers'
+import{__rootHandler,usersHandler,orgIdHandler,slugHandler}from'./handlers'
 
 const app=new Hono()
 
-export const api=app.route('/',rootHandler).route('/',usersHandler).route('/',orgIdHandler).route('/',slugHandler)
+export const api=app.route('/',__rootHandler).route('/',usersHandler).route('/',orgIdHandler).route('/',slugHandler)
 
 export default app`)
     expect(
-      makeAppCode(['users', 'slug'], {
+      makeAppCode(['slug', 'users'], {
         basePath: undefined,
         handlersImport: './handlers',
         split: true,
         last: ['slug'],
       }),
     ).toBe(`import{Hono}from'hono'
-import{slugHandler,usersHandler}from'./handlers'
+import{usersHandler,slugHandler}from'./handlers'
 
 const app=new Hono()
 
@@ -536,17 +525,17 @@ export default app`)
 
   it('exports each handler file as a group with split, all on the one app', () => {
     expect(
-      makeAppCode(['users', '__root', 'user-profiles'], {
+      makeAppCode(['__root', 'user-profiles', 'users'], {
         basePath: '/api',
         handlersImport: './handlers',
         split: true,
       }),
     ).toBe(`import{Hono}from'hono'
-import{rootHandler,userProfilesHandler,usersHandler}from'./handlers'
+import{__rootHandler,userProfilesHandler,usersHandler}from'./handlers'
 
 const app=new Hono().basePath("/api")
 
-export const __root=app.route('/',rootHandler)
+export const __root=app.route('/',__rootHandler)
 
 export const userProfiles=app.route('/',userProfilesHandler)
 
@@ -557,7 +546,7 @@ export default app`)
 
   it('gives two handler files of one name distinct exports', () => {
     expect(
-      makeAppCode(['user_profiles', 'user-profiles'], {
+      makeAppCode(['user-profiles', 'user_profiles'], {
         basePath: undefined,
         handlersImport: './handlers',
       }),
@@ -573,7 +562,7 @@ export default app`)
 
   it('gives two handler files of one name distinct groups in a split app', () => {
     expect(
-      makeAppCode(['user_profiles', 'user-profiles'], {
+      makeAppCode(['user-profiles', 'user_profiles'], {
         basePath: undefined,
         handlersImport: './handlers',
         split: true,
@@ -592,7 +581,7 @@ export default app`)
 
   it('exports a group for handler files with no ASCII letter or digit in a split app', () => {
     expect(
-      makeAppCode(['日本語', '中文'], {
+      makeAppCode(['中文', '日本語'], {
         basePath: undefined,
         handlersImport: './handlers',
         split: true,
@@ -629,46 +618,25 @@ export default app2`)
   })
 })
 
-describe('toOperationVarName', () => {
-  it.each([
-    ['post', '/posts', 'postPostsHandler'],
-    ['get', '/users/:id', 'getUsersIdHandler'],
-    ['get', '/', 'getHandler'],
-    ['get', '/pets/', 'getPetsIndexHandler'],
-    ['delete', '/2024-01/reports', 'delete202401ReportsHandler'],
-  ])('%s %s → %s', (method, path, expected) => {
-    expect(toOperationVarName(method, path)).toBe(expected)
+describe('makeInlineAppCode', () => {
+  const context = { lib: 'zod', components: components as never } as const
+
+  it('chains every route on the one app, its defineHandler({...})(handler) written in place', () => {
+    expect(makeInlineAppCode(petRoutes as never, context, { basePath: undefined }))
+      .toBe(`export const app=new Hono()
+
+export const api=app.get('/pets/:id',defineHandler({param:z.object({id:z.preprocess((val)=>typeof val==='string'&&/^-?(?:0|[1-9]\\d*)$/.test(val)?globalThis.Number(val):val,z.number().int())}),query:z.object({limit:z.preprocess((val)=>typeof val==='string'&&/^-?(?:0|[1-9]\\d*)$/.test(val)?globalThis.Number(val):val,z.number().int()).exactOptional()}),response:PetSchema})(async(c,{param,query})=>{})).post('/pets',defineHandler({json:PetSchema})(async(c,{json})=>{})).on('TRACE','/pets',defineHandler(async(c)=>{}))
+
+export default app`)
   })
-})
 
-describe('nameOperations', () => {
-  it('names each route by method and path, numbering a name that is taken', () => {
-    const routes = [
-      { method: 'post', path: '/comments', parameters: [], operation: { responses: {} } },
-      { method: 'post', path: '/comments/', parameters: [], operation: { responses: {} } },
-    ]
-    expect([...nameOperations(routes as never, ['post-comments']).values()]).toStrictEqual([
-      'postCommentsHandler2',
-      'postCommentsIndexHandler',
-    ])
-  })
-})
+  it('creates the app under basePath', () => {
+    expect(makeInlineAppCode(petRoutes.slice(2) as never, context, { basePath: '/api' }))
+      .toBe(`export const app=new Hono().basePath("/api")
 
-describe('makeDefinitionsCode', () => {
-  const context = { lib: 'zod', components: components as never, imports: petImports } as const
+export const api=app.on('TRACE','/pets',defineHandler(async(c)=>{}))
 
-  it('declares one defineHandler({...}) per route, importing the schemas it refers to', () => {
-    const names = nameOperations(petRoutes as never, [])
-    expect(makeDefinitionsCode(petRoutes as never, names, context))
-      .toBe(`import{defineHandler}from'hono/factory'
-import*as z from'zod'
-import{PetSchema}from'../components'
-
-export const getPetsIdHandler=defineHandler({param:z.object({id:z.preprocess((val)=>typeof val==='string'&&/^-?(?:0|[1-9]\\d*)$/.test(val)?Number(val):val,z.number().int())}),query:z.object({limit:z.preprocess((val)=>typeof val==='string'&&/^-?(?:0|[1-9]\\d*)$/.test(val)?Number(val):val,z.number().int()).exactOptional()}),response:PetSchema})
-
-export const postPetsHandler=defineHandler({json:PetSchema})
-
-export const headPetsHandler=defineHandler({})`)
+export default app`)
   })
 
   it('validates the response with the JSON of the success responses, anyOf when they differ', () => {
@@ -702,69 +670,86 @@ export const headPetsHandler=defineHandler({})`)
       },
     }
     expect(
-      makeDefinitionsCode([route] as never, nameOperations([route] as never, []), {
-        ...context,
-        components: { ...components, responses } as never,
-      }),
-    ).toBe(`import{defineHandler}from'hono/factory'
-import*as z from'zod'
-import{PetSchema}from'../components'
+      makeInlineAppCode(
+        [route] as never,
+        { ...context, components: { ...components, responses } as never },
+        { basePath: undefined },
+      ),
+    ).toBe(`export const app=new Hono()
 
-export const postPetsHandler=defineHandler({response:z.union([PetSchema,z.object({})])})`)
+export const api=app.post('/pets',defineHandler({response:z.union([PetSchema,z.object({})])})(async(c)=>{}))
+
+export default app`)
   })
 
   it.each([
     [
       'arktype',
-      `import{defineHandler}from'hono/factory'
-import{type}from'arktype'
-import{ItemSchema}from'../components'
+      `export const app=new Hono()
 
-export const putItemsIdHandler=defineHandler({param:{'~standard':type({id:"string"})['~standard']},query:{'~standard':type({"q?":type("string").pipe((data, ctx) => { const value = /^-?(?:0|[1-9]\\d*)$/.test(data) ? Number(data) : Number.NaN; return Number.isSafeInteger(value) ? value : ctx.error("an integer") })})['~standard']},form:{'~standard':type({"file?":"string"})['~standard']},json:{'~standard':ItemSchema['~standard']}})`,
+export const api=app.put('/items/:id',defineHandler({param:{'~standard':type({id:"string"})['~standard']},query:{'~standard':type({"q?":type("string").pipe((data, ctx) => { const value = /^-?(?:0|[1-9]\\d*)$/.test(data) ? globalThis.Number(data) : globalThis.Number.NaN; return globalThis.Number.isSafeInteger(value) ? value : ctx.error("an integer") })})['~standard']},form:{'~standard':type({"file?":"string"})['~standard']},json:{'~standard':ItemSchema['~standard']}})(async(c,{param,query,form,json})=>{}))
+
+export default app`,
     ],
     [
       'effect',
-      `import{defineHandler}from'hono/factory'
-import{Schema,SchemaTransformation}from'effect'
-import{ItemSchema}from'../components'
+      `export const app=new Hono()
 
-export const putItemsIdHandler=defineHandler({param:Schema.toStandardSchemaV1(Schema.Struct({id:Schema.String})),query:Schema.toStandardSchemaV1(Schema.Struct({q:Schema.optionalKey(Schema.String.check(Schema.isPattern(/^-?(?:0|[1-9]\\d*)$/)).pipe(Schema.decodeTo(Schema.Finite,SchemaTransformation.transform({decode:(input)=>Number(input),encode:(output)=>String(output)}))).check(Schema.isInt()))})),form:Schema.toStandardSchemaV1(Schema.Struct({file:Schema.optionalKey(Schema.String)})),json:Schema.toStandardSchemaV1(ItemSchema)})`,
+export const api=app.put('/items/:id',defineHandler({param:Schema.toStandardSchemaV1(Schema.Struct({id:Schema.String})),query:Schema.toStandardSchemaV1(Schema.Struct({q:Schema.optionalKey(Schema.String.check(Schema.isPattern(/^-?(?:0|[1-9]\\d*)$/)).pipe(Schema.decodeTo(Schema.Finite,SchemaTransformation.transform({decode:(input)=>globalThis.Number(input),encode:(output)=>globalThis.String(output)}))).check(Schema.isInt()))})),form:Schema.toStandardSchemaV1(Schema.Struct({file:Schema.optionalKey(Schema.String)})),json:Schema.toStandardSchemaV1(ItemSchema)})(async(c,{param,query,form,json})=>{}))
+
+export default app`,
     ],
   ] as const)('%s: each option is handed over as a Standard Schema', (lib, expected) => {
     expect(
-      makeDefinitionsCode([itemRoute] as never, nameOperations([itemRoute] as never, []), {
-        lib,
-        components: undefined,
-        imports: [{ name: 'ItemSchema', from: '../components' }],
-      }),
+      makeInlineAppCode(
+        [itemRoute] as never,
+        { lib, components: undefined },
+        { basePath: undefined },
+      ),
     ).toBe(expected)
   })
 
   it('refuses typebox, which has no Standard Schema interface', () => {
     expect(() =>
-      makeDefinitionsCode(petRoutes as never, nameOperations(petRoutes as never, []), {
-        ...context,
-        lib: 'typebox',
-      }),
+      makeInlineAppCode(
+        petRoutes as never,
+        { ...context, lib: 'typebox' },
+        { basePath: undefined },
+      ),
     ).toThrow('defineHandler takes Standard Schema validators, which typebox has none of')
   })
 })
 
-describe('makeHandlerCode with defineHandler', () => {
-  it('calls each definition with the stub handler, which takes the validated targets apart', () => {
-    const names = nameOperations(petRoutes as never, ['pets'])
+describe('makeHandlerCode with defineHandler inline', () => {
+  it('chains the routes on the Hono of the file, each defineHandler({...})(handler) in its route', () => {
     expect(
-      makeHandlerCode('petsHandler', petRoutes as never, {
+      makeHandlerCode('petsHandler', petRoutes.slice(1) as never, {
         lib: 'zod',
         openapi: false,
         components: components as never,
         responseRefs: false,
         imports: petImports,
-        defineHandler: { from: '../routes', names },
+        inline: true,
       }),
     ).toBe(`import{Hono}from'hono'
-import{getPetsIdHandler,postPetsHandler,headPetsHandler}from'../routes'
+import{defineHandler}from'hono/handler'
+import{PetSchema}from'../components'
 
-export const petsHandler=new Hono().get('/pets/:id',getPetsIdHandler(async(c,{param,query})=>{})).post('/pets',postPetsHandler(async(c,{json})=>{})).on('HEAD','/pets',headPetsHandler(async(c)=>{}))`)
+export const petsHandler=new Hono().post('/pets',defineHandler({json:PetSchema})(async(c,{json})=>{})).on('TRACE','/pets',defineHandler(async(c)=>{}))`)
+  })
+})
+
+describe('makeAppCode with the app exported', () => {
+  it('declares export const app, as defineHandler writes an app', () => {
+    expect(
+      makeAppCode(['pets'], { basePath: '/api', handlersImport: './handlers', exportApp: true }),
+    ).toBe(`import{Hono}from'hono'
+import{petsHandler}from'./handlers'
+
+export const app=new Hono().basePath("/api")
+
+export const api=app.route('/',petsHandler)
+
+export default app`)
   })
 })

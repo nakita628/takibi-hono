@@ -24,7 +24,9 @@ export const usersHandler = new Hono()
         limit: z
           .preprocess(
             (val) =>
-              typeof val === 'string' && /^-?(?:0|[1-9]\d*)$/.test(val) ? Number(val) : val,
+              typeof val === 'string' && /^-?(?:0|[1-9]\d*)$/.test(val)
+                ? globalThis.Number(val)
+                : val,
             z.number().int().min(1).max(100),
           )
           .default(20)
@@ -68,7 +70,10 @@ export const usersHandler = new Hono()
       'param',
       z.object({
         userId: z.preprocess(
-          (val) => (typeof val === 'string' && /^-?(?:0|[1-9]\d*)$/.test(val) ? Number(val) : val),
+          (val) =>
+            typeof val === 'string' && /^-?(?:0|[1-9]\d*)$/.test(val)
+              ? globalThis.Number(val)
+              : val,
           z.number().int().min(1),
         ),
       }),

@@ -22,13 +22,44 @@ export const typesHandler = new Hono().post(
       'clock?': type(
         /^(?:[01]\d|2[0-3]):[0-5]\d(?::[0-5]\d(?:\.\d+)?)?(?:Z|[+-](?:[01]\d|2[0-3]):[0-5]\d)?$/,
       ),
-      'inherited?': type({ 'constructor?': 'number.integer', 'name?': 'string' }),
-      'labelled?': type({ 'name?': 'string' }).narrow((data) =>
-        Object.entries(data).every(
-          ([key, value]) => ['name'].includes(key) || type('number.integer').allows(value),
+      'inherited?': type({ 'constructor?': 'unknown', 'name?': 'string' })
+        .narrow(
+          (data, ctx) =>
+            !globalThis.Object.hasOwn(data, 'constructor') ||
+            type('number.integer').allows(data['constructor']) ||
+            ctx.reject({
+              relativePath: ['constructor'],
+              expected: type('number.integer').description,
+              actual: '',
+            }),
+        )
+        .and(
+          type('object').narrow(
+            (data, ctx) =>
+              (!globalThis.Array.isArray(data) && typeof data !== 'function') ||
+              ctx.mustBe('an object'),
+          ),
         ),
+      'labelled?': type({ 'name?': 'string' })
+        .narrow((data) =>
+          globalThis.Object.entries(data).every(
+            ([key, value]) => ['name'].includes(key) || type('number.integer').allows(value),
+          ),
+        )
+        .and(
+          type('object').narrow(
+            (data, ctx) =>
+              (!globalThis.Array.isArray(data) && typeof data !== 'function') ||
+              ctx.mustBe('an object'),
+          ),
+        ),
+    }).and(
+      type('object').narrow(
+        (data, ctx) =>
+          (!globalThis.Array.isArray(data) && typeof data !== 'function') ||
+          ctx.mustBe('an object'),
       ),
-    }),
+    ),
   ),
   (c) => {},
 )

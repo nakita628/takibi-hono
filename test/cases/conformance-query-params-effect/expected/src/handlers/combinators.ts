@@ -16,8 +16,8 @@ export const combinatorsHandler = new Hono().get(
               Schema.decodeTo(
                 Schema.Finite,
                 SchemaTransformation.transform({
-                  decode: (input) => Number(input),
-                  encode: (output) => String(output),
+                  decode: (input) => globalThis.Number(input),
+                  encode: (output) => globalThis.String(output),
                 }),
               ),
             )
@@ -29,8 +29,8 @@ export const combinatorsHandler = new Hono().get(
               Schema.decodeTo(
                 Schema.Finite,
                 SchemaTransformation.transform({
-                  decode: (input) => Number(input),
-                  encode: (output) => String(output),
+                  decode: (input) => globalThis.Number(input),
+                  encode: (output) => globalThis.String(output),
                 }),
               ),
             )
@@ -43,8 +43,8 @@ export const combinatorsHandler = new Hono().get(
                       Schema.decodeTo(
                         Schema.Finite,
                         SchemaTransformation.transform({
-                          decode: (input) => Number(input),
-                          encode: (output) => String(output),
+                          decode: (input) => globalThis.Number(input),
+                          encode: (output) => globalThis.String(output),
                         }),
                       ),
                     )
@@ -60,8 +60,8 @@ export const combinatorsHandler = new Hono().get(
                 Schema.decodeTo(
                   Schema.Finite,
                   SchemaTransformation.transform({
-                    decode: (input) => Number(input),
-                    encode: (output) => String(output),
+                    decode: (input) => globalThis.Number(input),
+                    encode: (output) => globalThis.String(output),
                   }),
                 ),
               )
@@ -76,8 +76,8 @@ export const combinatorsHandler = new Hono().get(
                 Schema.decodeTo(
                   Schema.Finite,
                   SchemaTransformation.transform({
-                    decode: (input) => Number(input),
-                    encode: (output) => String(output),
+                    decode: (input) => globalThis.Number(input),
+                    encode: (output) => globalThis.String(output),
                   }),
                 ),
               )
@@ -103,23 +103,33 @@ export const combinatorsHandler = new Hono().get(
               Schema.decodeTo(
                 Schema.Finite,
                 SchemaTransformation.transform({
-                  decode: (input) => Number(input),
-                  encode: (output) => String(output),
+                  decode: (input) => globalThis.Number(input),
+                  encode: (output) => globalThis.String(output),
                 }),
               ),
             ),
             Schema.String,
           ]),
         ),
-        mixed: Schema.optionalKey(Schema.Literals([1, 'a', '2'])),
+        mixed: Schema.optionalKey(
+          Schema.String.pipe(
+            Schema.decodeTo(
+              Schema.Union([Schema.String, Schema.Number, Schema.Boolean]),
+              SchemaTransformation.transform<string | number | boolean, string>({
+                decode: (input) => (input === '1' ? 1 : input),
+                encode: (output) => globalThis.String(output),
+              }),
+            ),
+          ).pipe(Schema.decodeTo(Schema.Literals([1, 'a', '2']))),
+        ),
         not_zero: Schema.optionalKey(
           Schema.String.check(Schema.isPattern(/^-?(?:0|[1-9]\d*)$/))
             .pipe(
               Schema.decodeTo(
                 Schema.Finite,
                 SchemaTransformation.transform({
-                  decode: (input) => Number(input),
-                  encode: (output) => String(output),
+                  decode: (input) => globalThis.Number(input),
+                  encode: (output) => globalThis.String(output),
                 }),
               ),
             )
@@ -140,8 +150,8 @@ export const combinatorsHandler = new Hono().get(
               Schema.decodeTo(
                 Schema.Finite,
                 SchemaTransformation.transform({
-                  decode: (input) => Number(input),
-                  encode: (output) => String(output),
+                  decode: (input) => globalThis.Number(input),
+                  encode: (output) => globalThis.String(output),
                 }),
               ),
             )
@@ -160,8 +170,8 @@ export const combinatorsHandler = new Hono().get(
               Schema.decodeTo(
                 Schema.Finite,
                 SchemaTransformation.transform({
-                  decode: (input) => Number(input),
-                  encode: (output) => String(output),
+                  decode: (input) => globalThis.Number(input),
+                  encode: (output) => globalThis.String(output),
                 }),
               ),
             )
@@ -174,8 +184,8 @@ export const combinatorsHandler = new Hono().get(
                 Schema.decodeTo(
                   Schema.Finite,
                   SchemaTransformation.transform({
-                    decode: (input) => Number(input),
-                    encode: (output) => String(output),
+                    decode: (input) => globalThis.Number(input),
+                    encode: (output) => globalThis.String(output),
                   }),
                 ),
               )
@@ -191,8 +201,8 @@ export const combinatorsHandler = new Hono().get(
               Schema.decodeTo(
                 Schema.Finite,
                 SchemaTransformation.transform({
-                  decode: (input) => Number(input),
-                  encode: (output) => String(output),
+                  decode: (input) => globalThis.Number(input),
+                  encode: (output) => globalThis.String(output),
                 }),
               ),
             ),
@@ -214,25 +224,43 @@ export const combinatorsHandler = new Hono().get(
             Schema.decodeTo(
               Schema.Unknown,
               SchemaTransformation.transform<unknown, unknown>({
-                decode: (input) => (input === undefined || Array.isArray(input) ? input : [input]),
+                decode: (input) =>
+                  input === undefined || globalThis.Array.isArray(input) ? input : [input],
                 encode: (output) => output,
               }),
             ),
             Schema.decodeTo(
-              Schema.Tuple([
-                Schema.String.check(Schema.isPattern(/^-?(?:0|[1-9]\d*)$/))
-                  .pipe(
+              Schema.TupleWithRest(
+                Schema.Tuple([
+                  Schema.optionalKey(
+                    Schema.String.check(Schema.isPattern(/^-?(?:0|[1-9]\d*)$/))
+                      .pipe(
+                        Schema.decodeTo(
+                          Schema.Finite,
+                          SchemaTransformation.transform({
+                            decode: (input) => globalThis.Number(input),
+                            encode: (output) => globalThis.String(output),
+                          }),
+                        ),
+                      )
+                      .check(Schema.isInt()),
+                  ),
+                  Schema.optionalKey(Schema.String),
+                ]),
+                [
+                  Schema.String.check(
+                    Schema.isPattern(/^(?:true|1|yes|on|y|enabled|false|0|no|off|n|disabled)$/i),
+                  ).pipe(
                     Schema.decodeTo(
-                      Schema.Finite,
+                      Schema.Boolean,
                       SchemaTransformation.transform({
-                        decode: (input) => Number(input),
-                        encode: (output) => String(output),
+                        decode: (input) => /^(?:true|1|yes|on|y|enabled)$/i.test(input),
+                        encode: (output) => (output ? 'true' : 'false'),
                       }),
                     ),
-                  )
-                  .check(Schema.isInt()),
-                Schema.String,
-              ]),
+                  ),
+                ],
+              ),
             ),
           ),
         ),

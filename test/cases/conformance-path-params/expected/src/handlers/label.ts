@@ -10,7 +10,8 @@ export const labelHandler = new Hono().get(
     'param',
     z.object({
       value: z.preprocess(
-        (val) => (typeof val === 'string' && /^-?(?:0|[1-9]\d*)$/.test(val) ? Number(val) : val),
+        (val) =>
+          typeof val === 'string' && /^-?(?:0|[1-9]\d*)$/.test(val) ? globalThis.Number(val) : val,
         z.number().int(),
       ),
     }),

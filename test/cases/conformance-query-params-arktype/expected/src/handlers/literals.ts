@@ -11,16 +11,18 @@ export const literalsHandler = new Hono().get(
     type({
       'ienum?': type('string')
         .pipe((data, ctx) => {
-          const value = /^-?(?:0|[1-9]\d*)$/.test(data) ? Number(data) : Number.NaN
-          return Number.isSafeInteger(value) ? value : ctx.error('an integer')
+          const value = /^-?(?:0|[1-9]\d*)$/.test(data)
+            ? globalThis.Number(data)
+            : globalThis.Number.NaN
+          return globalThis.Number.isSafeInteger(value) ? value : ctx.error('an integer')
         })
         .to('1 | 2 | 3'),
       'nenum?': type('string')
         .pipe((data, ctx) => {
           const value = /^-?(?:0|[1-9]\d*)(?:\.\d+)?(?:[eE][+-]?\d+)?$/.test(data)
-            ? Number(data)
-            : Number.NaN
-          return Number.isFinite(value) ? value : ctx.error('a number')
+            ? globalThis.Number(data)
+            : globalThis.Number.NaN
+          return globalThis.Number.isFinite(value) ? value : ctx.error('a number')
         })
         .to('1.5 | 2.5'),
       'benum?': type(/^(?:true|1|yes|on|y|enabled|false|0|no|off|n|disabled)$/i)
@@ -28,8 +30,10 @@ export const literalsHandler = new Hono().get(
         .to('true'),
       'iconst?': type('string')
         .pipe((data, ctx) => {
-          const value = /^-?(?:0|[1-9]\d*)$/.test(data) ? Number(data) : Number.NaN
-          return Number.isSafeInteger(value) ? value : ctx.error('an integer')
+          const value = /^-?(?:0|[1-9]\d*)$/.test(data)
+            ? globalThis.Number(data)
+            : globalThis.Number.NaN
+          return globalThis.Number.isSafeInteger(value) ? value : ctx.error('an integer')
         })
         .to('7'),
       'senum?': "'asc' | 'desc'",
@@ -39,8 +43,10 @@ export const literalsHandler = new Hono().get(
         (data) => (data === 'null' ? null : data),
         type(
           type('string').pipe((data, ctx) => {
-            const value = /^-?(?:0|[1-9]\d*)$/.test(data) ? Number(data) : Number.NaN
-            return Number.isSafeInteger(value) ? value : ctx.error('an integer')
+            const value = /^-?(?:0|[1-9]\d*)$/.test(data)
+              ? globalThis.Number(data)
+              : globalThis.Number.NaN
+            return globalThis.Number.isSafeInteger(value) ? value : ctx.error('an integer')
           }),
         ).or('null'),
       ),
@@ -54,33 +60,35 @@ export const literalsHandler = new Hono().get(
       ),
       'nullof?': type('unknown').pipe(
         (data) => (data === 'null' ? null : data),
-        type(
-          type('unknown').pipe((data, ctx) => {
-            for (const branch of [
-              type('string').pipe((data, ctx) => {
-                const value = /^-?(?:0|[1-9]\d*)$/.test(data) ? Number(data) : Number.NaN
-                return Number.isSafeInteger(value) ? value : ctx.error('an integer')
-              }),
-              type('unknown')
-                .pipe((data) => (data === 'null' ? null : data))
-                .to('null'),
-            ]) {
-              const out = branch(data)
-              if (!(out instanceof type.errors)) return out
-            }
-            return ctx.error('one of the members')
-          }),
-        ).or('null'),
+        type('unknown').pipe((data, ctx) => {
+          for (const branch of [
+            type('string').pipe((data, ctx) => {
+              const value = /^-?(?:0|[1-9]\d*)$/.test(data)
+                ? globalThis.Number(data)
+                : globalThis.Number.NaN
+              return globalThis.Number.isSafeInteger(value) ? value : ctx.error('an integer')
+            }),
+            type('unknown')
+              .pipe((data) => (data === 'null' ? null : data))
+              .to('null'),
+          ]) {
+            const out = branch(data)
+            if (!(out instanceof type.errors)) return out
+          }
+          return ctx.error('one of the members')
+        }),
       ),
       'inull_arr?': type('unknown').pipe(
-        (data) => (data === undefined || Array.isArray(data) ? data : [data]),
+        (data) => (data === undefined || globalThis.Array.isArray(data) ? data : [data]),
         type(
           type('unknown').pipe(
             (data) => (data === 'null' ? null : data),
             type(
               type('string').pipe((data, ctx) => {
-                const value = /^-?(?:0|[1-9]\d*)$/.test(data) ? Number(data) : Number.NaN
-                return Number.isSafeInteger(value) ? value : ctx.error('an integer')
+                const value = /^-?(?:0|[1-9]\d*)$/.test(data)
+                  ? globalThis.Number(data)
+                  : globalThis.Number.NaN
+                return globalThis.Number.isSafeInteger(value) ? value : ctx.error('an integer')
               }),
             ).or('null'),
           ),
@@ -88,24 +96,29 @@ export const literalsHandler = new Hono().get(
       ),
       'inull_list?': type('unknown').pipe(
         (data) => (data === 'null' ? null : data),
-        type(
-          type('unknown').pipe(
-            (data) => (data === undefined || Array.isArray(data) ? data : [data]),
+        type('unknown').pipe(
+          (data) =>
+            data === undefined || data === null || globalThis.Array.isArray(data) ? data : [data],
+          type(
             type(
               type('string').pipe((data, ctx) => {
-                const value = /^-?(?:0|[1-9]\d*)$/.test(data) ? Number(data) : Number.NaN
-                return Number.isSafeInteger(value) ? value : ctx.error('an integer')
+                const value = /^-?(?:0|[1-9]\d*)$/.test(data)
+                  ? globalThis.Number(data)
+                  : globalThis.Number.NaN
+                return globalThis.Number.isSafeInteger(value) ? value : ctx.error('an integer')
               }),
             ).array(),
-          ),
-        ).or('null'),
+          ).or('null'),
+        ),
       ),
       'snull?': 'string | null',
       'ioneof?': type('unknown').pipe((data, ctx) => {
         for (const branch of [
           type('string').pipe((data, ctx) => {
-            const value = /^-?(?:0|[1-9]\d*)$/.test(data) ? Number(data) : Number.NaN
-            return Number.isSafeInteger(value) ? value : ctx.error('an integer')
+            const value = /^-?(?:0|[1-9]\d*)$/.test(data)
+              ? globalThis.Number(data)
+              : globalThis.Number.NaN
+            return globalThis.Number.isSafeInteger(value) ? value : ctx.error('an integer')
           }),
           type("'all'"),
         ]) {
@@ -115,18 +128,20 @@ export const literalsHandler = new Hono().get(
         return ctx.error('one of the members')
       }),
       'ienum_arr?': type('unknown').pipe(
-        (data) => (data === undefined || Array.isArray(data) ? data : [data]),
+        (data) => (data === undefined || globalThis.Array.isArray(data) ? data : [data]),
         type(
           type('string')
             .pipe((data, ctx) => {
-              const value = /^-?(?:0|[1-9]\d*)$/.test(data) ? Number(data) : Number.NaN
-              return Number.isSafeInteger(value) ? value : ctx.error('an integer')
+              const value = /^-?(?:0|[1-9]\d*)$/.test(data)
+                ? globalThis.Number(data)
+                : globalThis.Number.NaN
+              return globalThis.Number.isSafeInteger(value) ? value : ctx.error('an integer')
             })
             .to('1 | 2 | 3'),
         ).array(),
       ),
       'senum_arr?': type('unknown').pipe(
-        (data) => (data === undefined || Array.isArray(data) ? data : [data]),
+        (data) => (data === undefined || globalThis.Array.isArray(data) ? data : [data]),
         type("'asc' | 'desc'").array(),
       ),
     }),

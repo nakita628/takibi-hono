@@ -11,20 +11,25 @@ export const openHandler = new Hono().get(
     z.object({
       page: z
         .preprocess(
-          (val) => (typeof val === 'string' && /^-?(?:0|[1-9]\d*)$/.test(val) ? Number(val) : val),
+          (val) =>
+            typeof val === 'string' && /^-?(?:0|[1-9]\d*)$/.test(val)
+              ? globalThis.Number(val)
+              : val,
           z.number().int(),
         )
         .exactOptional(),
       bag: z
         .looseObject({ known: z.string().exactOptional() })
         .refine((val) =>
-          Object.entries(val).every(
+          globalThis.Object.entries(val).every(
             ([key, value]) =>
               ['known'].includes(key) ||
               z
                 .preprocess(
                   (val) =>
-                    typeof val === 'string' && /^-?(?:0|[1-9]\d*)$/.test(val) ? Number(val) : val,
+                    typeof val === 'string' && /^-?(?:0|[1-9]\d*)$/.test(val)
+                      ? globalThis.Number(val)
+                      : val,
                   z.number().int(),
                 )
                 .safeParse(value).success,

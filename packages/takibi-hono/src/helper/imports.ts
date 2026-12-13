@@ -45,14 +45,6 @@ export function makeImports(code: string, candidates: readonly ImportEntry[]) {
   return [...modules].map(([from, entries]) => renderImport(from, entries))
 }
 
-/** The `index.ts` of a split directory: one `export * from` per file, sorted by file name. */
-export function makeBarrel(fileNames: readonly string[]) {
-  return fileNames
-    .toSorted()
-    .map((name) => `export*from'./${name}'`)
-    .join('\n')
-}
-
 /**
  * Prepends the import block (if any) to a generated module body, and between them the
  * declarations of the local helpers the body refers to.

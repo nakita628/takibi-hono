@@ -1,0 +1,8 @@
+{
+  "name": "@takibi-hono/test-hono5",
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "hono": "5.0.0"
+  }
+}

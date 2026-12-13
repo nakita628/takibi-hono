@@ -28,7 +28,7 @@ const toStandardSchemaV1 = <T extends TSchema>(schema: T) => {
   })
 }
 
-export const rootHandler = new Hono().get(
+export const __rootHandler = new Hono().get(
   '/',
   describeRoute({
     operationId: 'health',

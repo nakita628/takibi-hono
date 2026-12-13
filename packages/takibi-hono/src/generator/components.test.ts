@@ -21,7 +21,7 @@ const components = {
 const zodResolver = makeInlineAdapter('zod', { resolver: true })
 
 describe('makeComponentCode', () => {
-  it('delegates to oas-truth declarations', () => {
+  it('delegates to oas-truth declarations, a blank line between them', () => {
     expect(
       makeComponentCode('responses', components, zodResolver, {
         exportTypes: false,
@@ -31,7 +31,7 @@ describe('makeComponentCode', () => {
     ).toStrictEqual([
       {
         fileName: 'index',
-        code: 'export const NotFoundResponse={description:"not found",content:{"application/json":{schema:resolver(ErrorSchema)}}} as const;export const EmptyResponse={description:"empty"} as const',
+        code: 'export const NotFoundResponse={description:"not found",content:{"application/json":{schema:resolver(ErrorSchema)}}} as const\n\nexport const EmptyResponse={description:"empty"} as const',
       },
     ])
   })
@@ -67,7 +67,7 @@ describe('makeComponentCode', () => {
     ).toStrictEqual([
       {
         fileName: 'index',
-        code: "export const PageSizeParamsSchema=v.pipe(v.string(),v.regex(/^-?(?:0|[1-9]\\d*)$/),v.metadata({type:'integer'}),v.transform((input)=>Number(input)),v.number(),v.safeInteger())\n\nexport type PageSizeParamsSchema=v.InferOutput<typeof PageSizeParamsSchema>",
+        code: "export const PageSizeParamsSchema=v.pipe(v.string(),v.regex(/^-?(?:0|[1-9]\\d*)$/),v.metadata({type:'integer'}),v.transform((input)=>globalThis.Number(input)),v.number(),v.safeInteger())\n\nexport type PageSizeParamsSchema=v.InferOutput<typeof PageSizeParamsSchema>",
       },
     ])
   })

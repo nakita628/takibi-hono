@@ -1,7 +1,10 @@
 import { Hono } from 'hono'
-import { getHandler } from '../routes'
+import { defineHandler } from 'hono/handler'
+import { Schema } from 'effect'
 
-export const rootHandler = new Hono().get(
+export const __rootHandler = new Hono().get(
   '/',
-  getHandler(async (c) => {}),
+  defineHandler({
+    response: Schema.toStandardSchemaV1(Schema.Struct({ status: Schema.Literal('ok') })),
+  })(async (c) => {}),
 )

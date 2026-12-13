@@ -14,7 +14,8 @@ export const simplestrarrHandler = new Hono().get(
           Schema.decodeTo(
             Schema.Unknown,
             SchemaTransformation.transform<unknown, unknown>({
-              decode: (input) => (input === undefined || Array.isArray(input) ? input : [input]),
+              decode: (input) =>
+                input === undefined || globalThis.Array.isArray(input) ? input : [input],
               encode: (output) => output,
             }),
           ),

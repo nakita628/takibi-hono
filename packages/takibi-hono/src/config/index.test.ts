@@ -34,10 +34,6 @@ describe('parseConfig', () => {
     },
   )
 
-  it.each(['kebab-case', 'lowercase'])('accepts fileNameCase %s', async (fileNameCase) => {
-    expect(await parse({ ...base, fileNameCase })).toStrictEqual({ ...base, fileNameCase })
-  })
-
   it('accepts every field, normalizing single-file component outputs to <dir>/index.ts', async () => {
     const config = {
       ...base,
@@ -138,64 +134,53 @@ describe('parseConfig', () => {
     expect(await parse(config)).toStrictEqual(config)
   })
 
-  it.each([
-    [{ output: 'src/routes.ts' }, { output: 'src/routes.ts' }],
-    [{ output: 'src/routes' }, { output: 'src/routes/index.ts' }],
-    [
-      { output: 'src/routes.ts', template: true },
-      { output: 'src/routes.ts', template: true },
-    ],
-    [
-      { output: 'src/routes', split: true, package: '@acme/routes', template: true },
-      { output: 'src/routes', split: true, package: '@acme/routes', template: true },
-    ],
-  ])('accepts defineHandler %j, as a component kind with template', async (value, decoded) => {
-    expect(await parse({ ...base, defineHandler: value })).toStrictEqual({
-      ...base,
-      defineHandler: decoded,
-    })
-  })
+  it.each([true, {}, { layout: 'split' }, { layout: 'single' }])(
+    'accepts defineHandler %j',
+    async (defineHandler) => {
+      const config = { ...base, defineHandler }
+      expect(await parse(config)).toStrictEqual(config)
+    },
+  )
 
-  it.each([
-    ['client', { client: { output: 'src/client.ts' } }],
-    ['type', { type: { output: 'src/types.ts' } }],
-    ['docs', { docs: { output: 'docs/api.md' } }],
-  ])('asks for defineHandler.template when %s needs the app entry', async (key, extra) => {
-    const error = await parseError({
-      ...base,
-      defineHandler: { output: 'src/routes.ts' },
-      ...extra,
-    })
-    expect(error).toStrictEqual(
-      new ConfigError({
-        message: `Invalid config: ${key} needs the app entry: set defineHandler.template, which writes it along with the handlers.`,
-      }),
-    )
-  })
-
-  it('takes docs with curl without the app entry', async () => {
-    const config = {
-      ...base,
-      defineHandler: { output: 'src/routes.ts' },
-      docs: { output: 'docs/api.md', curl: true, baseUrl: 'http://localhost:3000' },
-    }
-    expect(await parse(config)).toStrictEqual(config)
-  })
+  describe.each([{}, { layout: 'split' }, { layout: 'single' }])(
+    'defineHandler %j',
+    (defineHandler) => {
+      it.each([
+        ['client', { client: { output: 'src/client.ts', baseUrl: '/' } }],
+        ['type', { type: { output: 'src/types.ts' } }],
+        ['docs', { docs: { output: 'docs/api.md', curl: true, baseUrl: 'http://localhost:3000' } }],
+        ['output, the directory index.ts stands beside', { output: 'src/server/handlers' }],
+        ['split, the routes divided into groups', { split: true }],
+      ])('takes %s', async (_, extra) => {
+        const config = { ...base, defineHandler, ...extra }
+        expect(await parse(config)).toStrictEqual(config)
+      })
+    },
+  )
 
   it.each([
     [
       'defineHandler with openapi',
-      { ...base, defineHandler: { output: 'src/routes.ts' }, openapi: true },
+      { ...base, defineHandler: {}, openapi: true },
       'Invalid config: defineHandler cannot be combined with openapi: hono-openapi reads the validators in front of a handler, and defineHandler validates inside it.',
     ],
     [
       'defineHandler with typebox',
-      { ...base, defineHandler: { output: 'src/routes.ts' }, schema: 'typebox' },
+      { ...base, defineHandler: {}, schema: 'typebox' },
       'Invalid config: defineHandler takes Standard Schema validators, which typebox has none of: pick zod, valibot, arktype or effect.',
     ],
   ])('rejects %s', async (_, config, message) => {
     const error = await parseError(config)
     expect(error).toStrictEqual(new ConfigError({ message }))
+  })
+
+  it('takes no file of its own: the app is index.ts', async () => {
+    const error = await parseError({ ...base, defineHandler: { output: 'src/app.ts' } })
+    expect(error).toStrictEqual(
+      new ConfigError({
+        message: 'Invalid config: defineHandler.output: Expected no excess property',
+      }),
+    )
   })
 
   it.each([
@@ -346,11 +331,6 @@ describe('parseConfig', () => {
     ],
     ['a non-boolean readonly', { ...base, readonly: 'yes' }, 'readonly: Expected boolean'],
     ['a non-boolean split', { ...base, split: 'groups' }, 'split: Expected boolean'],
-    [
-      'an unknown fileNameCase',
-      { ...base, fileNameCase: 'camelCase' },
-      'fileNameCase: Expected "kebab-case" | "lowercase"',
-    ],
     [
       'a format that is not an object',
       { ...base, format: [] },

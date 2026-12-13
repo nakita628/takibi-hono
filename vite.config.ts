@@ -21,6 +21,8 @@ export default defineConfig({
     ignorePatterns: [
       'fixtures/**',
       'examples/*/src/rpc.ts',
+      // The one-shot mode has no `format` block: it writes the imports in its own order.
+      'examples/define-handler-single/src/index.ts',
       'test/cases/*/expected/**',
       'test/cases/*/seed/**',
       'test/cases/*/overlay/**',

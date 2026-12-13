@@ -165,19 +165,27 @@ export const pingHandler = new Hono().get('/ping', (c) => {})
       .filter((line) => line.startsWith('  --'))
       .map((line) => line.trim().replaceAll(/ {2,}/gu, '  '))
     expect(flags).toStrictEqual([
-      '--output, -o output.ts  One-shot mode: write the schemas and the defineHandler definition of every operation to this file',
+      '--output, -o output.ts  One-shot mode: write the schemas and the app, every route with its defineHandler, to this file',
       '--schema, -s choice  Schema library of the one-shot mode (default: zod) (choices: zod, valibot, arktype, effect)',
       '--config, -c file  Config file to run (default: ./takibi-hono.config.ts)',
     ])
   })
 
   describe('one-shot mode', () => {
-    const PING = `import { defineHandler } from 'hono/factory'
+    const PING = `import { Hono } from 'hono'
+import { defineHandler } from 'hono/handler'
 
-export const getPingHandler = defineHandler({})
+export const app = new Hono()
+
+export const api = app.get(
+  '/ping',
+  defineHandler(async (c) => {}),
+)
+
+export default app
 `
 
-    it('writes the schemas and the definition of every operation to -o', async () => {
+    it('writes the schemas and the app, every route with its defineHandler, to -o', async () => {
       useTmpDir({ 'spec/openapi.yaml': SPEC })
 
       const result = await runCli(['spec/openapi.yaml', '-o', 'src/api.ts'])
@@ -227,24 +235,67 @@ components:
       const result = await runCli(['-o', 'api.ts', '--schema', 'valibot'])
 
       expect(result.stdout).toBe('🔥 takibi-hono: openapi.yaml (valibot) → api.ts ✅')
-      expect(fs.readFileSync('api.ts', 'utf8')).toBe(`import { defineHandler } from 'hono/factory'
+      expect(fs.readFileSync('api.ts', 'utf8')).toBe(`import { Hono } from 'hono'
+import { defineHandler } from 'hono/handler'
 import * as v from 'valibot'
 
 export const PetSchema = v.object({ name: v.string() })
 
 export type Pet = v.InferOutput<typeof PetSchema>
 
-export const postPetsHandler = defineHandler({ json: PetSchema })
+export const app = new Hono()
+
+export const api = app.post(
+  '/pets',
+  defineHandler({ json: PetSchema })(async (c, { json }) => {}),
+)
+
+export default app
 `)
     })
 
-    it('writes over an existing output file: nothing in it is the user’s', async () => {
-      useTmpDir({ 'openapi.yaml': SPEC, 'api.ts': 'export const stale = 1\n' })
+    it('keeps the handler of an existing output file, and the code beside it where it stood', async () => {
+      useTmpDir({
+        'openapi.yaml': SPEC,
+        'api.ts': `import { Hono } from 'hono'
+import { defineHandler } from 'hono/handler'
+import { logger } from 'hono/logger'
+
+const startedAt = Date.now()
+
+export const app = new Hono()
+
+app.use(logger())
+
+export const api = app.get(
+  '/ping',
+  defineHandler(() => ({ uptime: Date.now() - startedAt })),
+)
+
+export default app
+`,
+      })
 
       const result = await runCli(['-o', 'api.ts'])
 
       expect(result.ok).toBe(true)
-      expect(fs.readFileSync('api.ts', 'utf8')).toBe(PING)
+      expect(fs.readFileSync('api.ts', 'utf8')).toBe(`import { Hono } from 'hono'
+import { defineHandler } from 'hono/handler'
+import { logger } from 'hono/logger'
+
+const startedAt = Date.now()
+
+export const app = new Hono()
+
+app.use(logger())
+
+export const api = app.get(
+  '/ping',
+  defineHandler(() => ({ uptime: Date.now() - startedAt })),
+)
+
+export default app
+`)
     })
 
     it.each([

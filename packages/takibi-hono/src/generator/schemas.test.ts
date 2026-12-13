@@ -65,8 +65,8 @@ describe('makeSchemaDeclarations', () => {
   it.each([
     [
       'valibot',
-      'export const PetSchema=v.pipe(v.pipe(v.object({name:v.string(),tag:v.optional(TagSchema)}),v.description("A pet")),v.metadata({ref:"Pet"}))\n\nexport type Pet=v.InferOutput<typeof PetSchema>',
-      'type NodeType={"children"?:(NodeType)[]|undefined}\n\nexport const NodeSchema:v.GenericSchema<NodeType>=v.pipe(v.partial(v.object({children:v.array(v.lazy(() => NodeSchema))})),v.metadata({ref:"Node"}))\n\nexport type Node=v.InferOutput<typeof NodeSchema>',
+      'export const PetSchema=v.pipe(v.pipe(v.object({name:v.string(),tag:v.exactOptional(TagSchema)}),v.description("A pet")),v.metadata({ref:"Pet"}))\n\nexport type Pet=v.InferOutput<typeof PetSchema>',
+      'type NodeType={"children"?:(NodeType)[]|undefined}\n\nexport const NodeSchema:v.GenericSchema<NodeType>=v.pipe(v.object({children:v.exactOptional(v.array(v.lazy(() => NodeSchema)))}),v.metadata({ref:"Node"}))\n\nexport type Node=v.InferOutput<typeof NodeSchema>',
     ],
     [
       'typebox',
@@ -75,8 +75,8 @@ describe('makeSchemaDeclarations', () => {
     ],
     [
       'arktype',
-      'export const PetSchema=type({name:"string","tag?":TagSchema}).describe("A pet").configure({ref:"Pet"})\n\nexport type Pet=typeof PetSchema.infer',
-      'export const NodeSchema=scope({NodeSchema:{"children?":"NodeSchema[]"}}).export().NodeSchema.configure({ref:"Node"})\n\nexport type Node=typeof NodeSchema.infer',
+      'export const PetSchema=type({name:"string","tag?":TagSchema}).and(type("object").narrow((data, ctx) => !globalThis.Array.isArray(data) && typeof data !== "function" || ctx.mustBe("an object"))).describe("A pet").configure({ref:"Pet"})\n\nexport type Pet=typeof PetSchema.infer',
+      'export const NodeSchema=scope({NodeSchema:[{"children?":"NodeSchema[]"},"&",["object",":",(data, ctx) => !globalThis.Array.isArray(data) && typeof data !== "function" || ctx.mustBe("an object")]]}).export().NodeSchema.configure({ref:"Node"})\n\nexport type Node=typeof NodeSchema.infer',
     ],
     [
       'effect',
@@ -111,7 +111,7 @@ describe('makeSchemaDeclarations', () => {
   it.each([
     [
       'valibot',
-      'type NodeType={readonly "children"?:readonly (NodeType)[]|undefined}\n\nexport const NodeSchema:v.GenericSchema<NodeType>=v.pipe(v.pipe(v.partial(v.object({children:v.pipe(v.array(v.lazy(() => NodeSchema)),v.readonly())})),v.readonly()),v.metadata({ref:"Node"}))',
+      'type NodeType={readonly "children"?:readonly (NodeType)[]|undefined}\n\nexport const NodeSchema:v.GenericSchema<NodeType>=v.pipe(v.pipe(v.object({children:v.exactOptional(v.pipe(v.array(v.lazy(() => NodeSchema)),v.readonly()))}),v.readonly()),v.metadata({ref:"Node"}))',
     ],
     [
       'typebox',
@@ -119,7 +119,7 @@ describe('makeSchemaDeclarations', () => {
     ],
     [
       'arktype',
-      'export const NodeSchema=scope({NodeSchema:{"children?":"NodeSchema[]"}}).export().NodeSchema.readonly().configure({ref:"Node"})',
+      'export const NodeSchema=scope({NodeSchema:[{"children?":"NodeSchema[]"},"&",["object",":",(data, ctx) => !globalThis.Array.isArray(data) && typeof data !== "function" || ctx.mustBe("an object")]]}).export().NodeSchema.readonly().configure({ref:"Node"})',
     ],
   ] as const)('%s: readonly recursive schema with a registered ref', (lib, expected) => {
     expect(
@@ -156,8 +156,8 @@ describe('makeSchemaDeclarations', () => {
       'arktype',
       [
         'export const TagSchema=type("string")',
-        'export const ASchema=scope({TagSchema:TagSchema,BSchema:{"a?":"ASchema","tag?":"TagSchema"},ASchema:{"b?":"BSchema"}}).export().ASchema',
-        'export const BSchema=scope({TagSchema:TagSchema,BSchema:{"a?":"ASchema","tag?":"TagSchema"},ASchema:{"b?":"BSchema"}}).export().BSchema',
+        'export const ASchema=scope({TagSchema:TagSchema,BSchema:[{"a?":"ASchema","tag?":"TagSchema"},"&",["object",":",(data, ctx) => !globalThis.Array.isArray(data) && typeof data !== "function" || ctx.mustBe("an object")]],ASchema:[{"b?":"BSchema"},"&",["object",":",(data, ctx) => !globalThis.Array.isArray(data) && typeof data !== "function" || ctx.mustBe("an object")]]}).export().ASchema',
+        'export const BSchema=scope({TagSchema:TagSchema,BSchema:[{"a?":"ASchema","tag?":"TagSchema"},"&",["object",":",(data, ctx) => !globalThis.Array.isArray(data) && typeof data !== "function" || ctx.mustBe("an object")]],ASchema:[{"b?":"BSchema"},"&",["object",":",(data, ctx) => !globalThis.Array.isArray(data) && typeof data !== "function" || ctx.mustBe("an object")]]}).export().BSchema',
       ],
     ],
   ] as const)('%s: a mutual cycle shares one container per member', (lib, expected) => {

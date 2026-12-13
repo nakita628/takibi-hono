@@ -12,7 +12,7 @@ export const nenumHandler = new Hono().get(
       value: z.preprocess(
         (val) =>
           typeof val === 'string' && /^-?(?:0|[1-9]\d*)(?:\.\d+)?(?:[eE][+-]?\d+)?$/.test(val)
-            ? Number(val)
+            ? globalThis.Number(val)
             : val,
         z.union([z.literal(0.5), z.literal(2.5)]),
       ),

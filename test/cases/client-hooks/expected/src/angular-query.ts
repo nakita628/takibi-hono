@@ -166,52 +166,6 @@ export function injectPostPets<TError = DefaultError, TOnMutateResult = unknown>
   }, injectOptions)
 }
 
-export function getHeadPetsMutationKey() {
-  return ['pets', '/pets', 'HEAD'] as const
-}
-
-export function getHeadPetsMutationOptions<TError = DefaultError, TOnMutateResult = unknown>(
-  options?: ClientRequestOptions,
-) {
-  return mutationOptions<
-    Awaited<ReturnType<typeof parseResponse<Awaited<ReturnType<typeof client.pets.$head>>>>>,
-    TError,
-    InferRequestType<typeof client.pets.$head>,
-    TOnMutateResult
-  >({
-    mutationKey: getHeadPetsMutationKey(),
-    async mutationFn(args: InferRequestType<typeof client.pets.$head>) {
-      return parseResponse(client.pets.$head(args, options))
-    },
-  })
-}
-
-export function injectHeadPets<TError = DefaultError, TOnMutateResult = unknown>(
-  options?: () => {
-    mutation?: Omit<
-      CreateMutationOptions<
-        Awaited<ReturnType<typeof parseResponse<Awaited<ReturnType<typeof client.pets.$head>>>>>,
-        TError,
-        InferRequestType<typeof client.pets.$head>,
-        TOnMutateResult
-      >,
-      'mutationFn'
-    >
-    options?: ClientRequestOptions
-  },
-  injectOptions?: InjectMutationOptions,
-) {
-  return injectMutation(() => {
-    const { mutation, options: clientOptions } = options?.() ?? {}
-    const mutationDefaults = getHeadPetsMutationOptions<TError, TOnMutateResult>(clientOptions)
-    return {
-      ...mutation,
-      ...mutationDefaults,
-      mutationKey: mutation?.mutationKey ?? mutationDefaults.mutationKey,
-    }
-  }, injectOptions)
-}
-
 export function getPetsPetIdQueryKey(
   args: InferRequestType<(typeof client.pets)[':petId']['$get']>,
 ) {

@@ -16,8 +16,8 @@ export const petsHandler = new Hono()
                 Schema.decodeTo(
                   Schema.Finite,
                   SchemaTransformation.transform({
-                    decode: (input) => Number(input),
-                    encode: (output) => String(output),
+                    decode: (input) => globalThis.Number(input),
+                    encode: (output) => globalThis.String(output),
                   }),
                 ),
               )
@@ -54,17 +54,6 @@ export const petsHandler = new Hono()
     sValidator('json', Schema.toStandardSchemaV1(NewPetSchema)),
     (c) => {},
   )
-  .on(
-    'HEAD',
-    '/pets',
-    sValidator(
-      'header',
-      Schema.toStandardSchemaV1(
-        Schema.Struct({ 'x-request-id': Schema.optionalKey(Schema.String) }),
-      ),
-    ),
-    (c) => {},
-  )
   .get(
     '/pets/:petId',
     sValidator(
@@ -76,8 +65,8 @@ export const petsHandler = new Hono()
               Schema.decodeTo(
                 Schema.Finite,
                 SchemaTransformation.transform({
-                  decode: (input) => Number(input),
-                  encode: (output) => String(output),
+                  decode: (input) => globalThis.Number(input),
+                  encode: (output) => globalThis.String(output),
                 }),
               ),
             )
@@ -98,8 +87,8 @@ export const petsHandler = new Hono()
               Schema.decodeTo(
                 Schema.Finite,
                 SchemaTransformation.transform({
-                  decode: (input) => Number(input),
-                  encode: (output) => String(output),
+                  decode: (input) => globalThis.Number(input),
+                  encode: (output) => globalThis.String(output),
                 }),
               ),
             )
@@ -120,8 +109,8 @@ export const petsHandler = new Hono()
               Schema.decodeTo(
                 Schema.Finite,
                 SchemaTransformation.transform({
-                  decode: (input) => Number(input),
-                  encode: (output) => String(output),
+                  decode: (input) => globalThis.Number(input),
+                  encode: (output) => globalThis.String(output),
                 }),
               ),
             )

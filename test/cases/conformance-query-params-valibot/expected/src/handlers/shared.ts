@@ -8,24 +8,29 @@ export const sharedHandler = new Hono().get(
   describeRoute({ operationId: 'queryShared', responses: { '200': FieldsResponse } }),
   validator(
     'query',
-    v.partial(
-      v.object({
-        filter: v.partial(
-          v.object({
-            name: v.string(),
-            age: v.pipe(
+    v.object({
+      filter: v.exactOptional(
+        v.object({
+          name: v.exactOptional(v.string()),
+          age: v.exactOptional(
+            v.pipe(
               v.string(),
               v.regex(/^-?(?:0|[1-9]\d*)$/),
               v.metadata({ type: 'integer' }),
-              v.transform((input) => Number(input)),
+              v.transform((input) => globalThis.Number(input)),
               v.number(),
               v.safeInteger(),
             ),
-          }),
-        ),
-        sort: v.partial(v.object({ name: v.string(), dir: v.picklist(['asc', 'desc']) })),
-      }),
-    ),
+          ),
+        }),
+      ),
+      sort: v.exactOptional(
+        v.object({
+          name: v.exactOptional(v.string()),
+          dir: v.exactOptional(v.picklist(['asc', 'desc'])),
+        }),
+      ),
+    }),
   ),
   (c) => {},
 )

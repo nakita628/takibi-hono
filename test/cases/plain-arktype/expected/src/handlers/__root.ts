@@ -1,3 +1,3 @@
 import { Hono } from 'hono'
 
-export const rootHandler = new Hono().get('/', (c) => {})
+export const __rootHandler = new Hono().get('/', (c) => {})

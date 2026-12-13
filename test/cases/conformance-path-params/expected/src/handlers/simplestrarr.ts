@@ -10,7 +10,7 @@ export const simplestrarrHandler = new Hono().get(
     'param',
     z.object({
       value: z.preprocess(
-        (val) => (val === undefined || Array.isArray(val) ? val : [val]),
+        (val) => (val === undefined || globalThis.Array.isArray(val) ? val : [val]),
         z.array(z.string()),
       ),
     }),

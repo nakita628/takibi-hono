@@ -1,16 +1,15 @@
 import { defineConfig } from 'takibi-hono/config'
 
-// `defineHandler`: src/routes.ts defines every operation (`postUsersHandler`), validating the
-// request and the response; with `template`, the handler files that call the definitions and
-// the app entry are written too, as hono-takibi's template. `split: true` exports each first
-// path segment (`health`, `users`, `posts`) as a group, with a client per group; rpc calls the
-// client of each operation's group.
+// `defineHandler: {}`, as Hono's best practices write an app: each handler file of
+// src/handlers is a Hono with the routes of its first path segment, every handler written in
+// its route as `defineHandler({...})(handler)`, validating the request and the response;
+// src/index.ts is `export const app = new Hono()` and mounts them as `api`; the client and
+// rpc are typed by `api`.
 export default defineConfig({
   input: 'openapi.yaml',
   schema: 'zod',
-  defineHandler: { output: 'src/routes.ts', template: true },
+  defineHandler: {},
   basePath: '/api',
-  split: true,
   output: 'src/handlers',
   components: { output: 'src/components.ts' },
   client: { output: 'src/client.ts' },

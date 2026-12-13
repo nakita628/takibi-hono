@@ -63,18 +63,18 @@ export const petsHandler = new Hono()
                 Type.Refine(
                   Type.Refine(
                     Type.String({ pattern: '^-?(?:0|[1-9]\\d*)$' }),
-                    (value) => Number.isSafeInteger(Number(value)),
+                    (value) => globalThis.Number.isSafeInteger(globalThis.Number(value)),
                     () => 'must be a safe integer',
                   ),
-                  (value) => Number(value) >= 1,
+                  (value) => globalThis.Number(value) >= 1,
                   () => 'must be >= 1',
                 ),
-                (value) => Number(value) <= 100,
+                (value) => globalThis.Number(value) <= 100,
                 () => 'must be <= 100',
               ),
             )
-              .Decode((value) => Number(value))
-              .Encode((value) => String(value)),
+              .Decode((value) => globalThis.Number(value))
+              .Encode((value) => globalThis.String(value)),
           ),
           tag: Type.Optional(TagSchema),
         }),
@@ -109,16 +109,6 @@ export const petsHandler = new Hono()
     validator('json', toStandardSchemaV1(NewPetSchema)),
     (c) => {},
   )
-  .on(
-    'HEAD',
-    '/pets',
-    describeRoute({ operationId: 'pingPets', responses: { '200': { description: 'OK' } } }),
-    validator(
-      'header',
-      toStandardSchemaV1(Type.Object({ 'x-request-id': Type.Optional(Type.String()) })),
-    ),
-    (c) => {},
-  )
   .get(
     '/pets/:petId',
     describeRoute({
@@ -140,15 +130,15 @@ export const petsHandler = new Hono()
             Type.Refine(
               Type.Refine(
                 Type.String({ pattern: '^-?(?:0|[1-9]\\d*)$' }),
-                (value) => Number.isSafeInteger(Number(value)),
+                (value) => globalThis.Number.isSafeInteger(globalThis.Number(value)),
                 () => 'must be a safe integer',
               ),
-              (value) => Number(value) >= 1,
+              (value) => globalThis.Number(value) >= 1,
               () => 'must be >= 1',
             ),
           )
-            .Decode((value) => Number(value))
-            .Encode((value) => String(value)),
+            .Decode((value) => globalThis.Number(value))
+            .Encode((value) => globalThis.String(value)),
         }),
       ),
     ),
@@ -164,12 +154,12 @@ export const petsHandler = new Hono()
           petId: Codec(
             Type.Refine(
               Type.String({ pattern: '^-?(?:0|[1-9]\\d*)$' }),
-              (value) => Number.isSafeInteger(Number(value)),
+              (value) => globalThis.Number.isSafeInteger(globalThis.Number(value)),
               () => 'must be a safe integer',
             ),
           )
-            .Decode((value) => Number(value))
-            .Encode((value) => String(value)),
+            .Decode((value) => globalThis.Number(value))
+            .Encode((value) => globalThis.String(value)),
         }),
       ),
     ),
@@ -188,12 +178,12 @@ export const petsHandler = new Hono()
           petId: Codec(
             Type.Refine(
               Type.String({ pattern: '^-?(?:0|[1-9]\\d*)$' }),
-              (value) => Number.isSafeInteger(Number(value)),
+              (value) => globalThis.Number.isSafeInteger(globalThis.Number(value)),
               () => 'must be a safe integer',
             ),
           )
-            .Decode((value) => Number(value))
-            .Encode((value) => String(value)),
+            .Decode((value) => globalThis.Number(value))
+            .Encode((value) => globalThis.String(value)),
         }),
       ),
     ),

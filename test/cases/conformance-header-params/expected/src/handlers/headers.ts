@@ -11,13 +11,19 @@ export const headersHandler = new Hono().get(
     z.object({
       'x-integer': z
         .preprocess(
-          (val) => (typeof val === 'string' && /^-?(?:0|[1-9]\d*)$/.test(val) ? Number(val) : val),
+          (val) =>
+            typeof val === 'string' && /^-?(?:0|[1-9]\d*)$/.test(val)
+              ? globalThis.Number(val)
+              : val,
           z.number().int(),
         )
         .exactOptional(),
       'x-int32': z
         .preprocess(
-          (val) => (typeof val === 'string' && /^-?(?:0|[1-9]\d*)$/.test(val) ? Number(val) : val),
+          (val) =>
+            typeof val === 'string' && /^-?(?:0|[1-9]\d*)$/.test(val)
+              ? globalThis.Number(val)
+              : val,
           z.int32(),
         )
         .exactOptional(),
@@ -25,7 +31,10 @@ export const headersHandler = new Hono().get(
       'x-bigint': z.coerce.bigint().exactOptional(),
       'x-uint32': z
         .preprocess(
-          (val) => (typeof val === 'string' && /^-?(?:0|[1-9]\d*)$/.test(val) ? Number(val) : val),
+          (val) =>
+            typeof val === 'string' && /^-?(?:0|[1-9]\d*)$/.test(val)
+              ? globalThis.Number(val)
+              : val,
           z.uint32(),
         )
         .exactOptional(),
@@ -34,7 +43,7 @@ export const headersHandler = new Hono().get(
         .preprocess(
           (val) =>
             typeof val === 'string' && /^-?(?:0|[1-9]\d*)(?:\.\d+)?(?:[eE][+-]?\d+)?$/.test(val)
-              ? Number(val)
+              ? globalThis.Number(val)
               : val,
           z.number(),
         )
@@ -43,7 +52,7 @@ export const headersHandler = new Hono().get(
         .preprocess(
           (val) =>
             typeof val === 'string' && /^-?(?:0|[1-9]\d*)(?:\.\d+)?(?:[eE][+-]?\d+)?$/.test(val)
-              ? Number(val)
+              ? globalThis.Number(val)
               : val,
           z.float32(),
         )
@@ -52,7 +61,7 @@ export const headersHandler = new Hono().get(
         .preprocess(
           (val) =>
             typeof val === 'string' && /^-?(?:0|[1-9]\d*)(?:\.\d+)?(?:[eE][+-]?\d+)?$/.test(val)
-              ? Number(val)
+              ? globalThis.Number(val)
               : val,
           z.float32(),
         )
@@ -61,7 +70,7 @@ export const headersHandler = new Hono().get(
         .preprocess(
           (val) =>
             typeof val === 'string' && /^-?(?:0|[1-9]\d*)(?:\.\d+)?(?:[eE][+-]?\d+)?$/.test(val)
-              ? Number(val)
+              ? globalThis.Number(val)
               : val,
           z.float64(),
         )
@@ -70,7 +79,7 @@ export const headersHandler = new Hono().get(
         .preprocess(
           (val) =>
             typeof val === 'string' && /^-?(?:0|[1-9]\d*)(?:\.\d+)?(?:[eE][+-]?\d+)?$/.test(val)
-              ? Number(val)
+              ? globalThis.Number(val)
               : val,
           z.number(),
         )
@@ -79,7 +88,7 @@ export const headersHandler = new Hono().get(
         .preprocess(
           (val) =>
             typeof val === 'string' && /^-?(?:0|[1-9]\d*)(?:\.\d+)?(?:[eE][+-]?\d+)?$/.test(val)
-              ? Number(val)
+              ? globalThis.Number(val)
               : val,
           z.number(),
         )
@@ -123,7 +132,7 @@ export const headersHandler = new Hono().get(
         .refine((val) => {
           let sum = 0
           for (let i = 0; i < val.length; i++) {
-            let digit = Number(val[val.length - 1 - i])
+            let digit = globalThis.Number(val[val.length - 1 - i])
             if (i % 2 === 1) {
               digit *= 2
               if (digit > 9) digit -= 9
@@ -139,7 +148,7 @@ export const headersHandler = new Hono().get(
         .refine((val) => {
           let rest = 0
           for (const char of val.slice(4) + val.slice(0, 4)) {
-            const n = Number.parseInt(char, 36)
+            const n = globalThis.Number.parseInt(char, 36)
             rest = (n > 9 ? rest * 100 + n : rest * 10 + n) % 97
           }
           return rest === 1
@@ -156,11 +165,13 @@ export const headersHandler = new Hono().get(
       'x-guid': z.guid().exactOptional(),
       'x-ids': z
         .preprocess(
-          (val) => (val === undefined || Array.isArray(val) ? val : [val]),
+          (val) => (val === undefined || globalThis.Array.isArray(val) ? val : [val]),
           z.array(
             z.preprocess(
               (val) =>
-                typeof val === 'string' && /^-?(?:0|[1-9]\d*)$/.test(val) ? Number(val) : val,
+                typeof val === 'string' && /^-?(?:0|[1-9]\d*)$/.test(val)
+                  ? globalThis.Number(val)
+                  : val,
               z.number().int(),
             ),
           ),

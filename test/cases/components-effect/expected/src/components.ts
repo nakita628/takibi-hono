@@ -41,6 +41,7 @@ export type User = Schema.Schema.Type<typeof UserSchema>
 export const UserIdParamsSchema = resolver(
   Schema.toStandardSchemaV1(Schema.String.check(Schema.isUUID())),
 )
+
 export const PageParamsSchema = resolver(
   Schema.toStandardSchemaV1(
     Schema.String.check(Schema.isPattern(/^-?(?:0|[1-9]\d*)$/))
@@ -48,8 +49,8 @@ export const PageParamsSchema = resolver(
         Schema.decodeTo(
           Schema.Finite,
           SchemaTransformation.transform({
-            decode: (input) => Number(input),
-            encode: (output) => String(output),
+            decode: (input) => globalThis.Number(input),
+            encode: (output) => globalThis.String(output),
           }),
         ),
       )
@@ -79,6 +80,7 @@ export const UserFoundResponse = {
     },
   },
 }
+
 export const NotFoundResponse = { description: 'Not found' }
 
 export const AdminExample = {

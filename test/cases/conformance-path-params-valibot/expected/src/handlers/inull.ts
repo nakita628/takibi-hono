@@ -18,7 +18,7 @@ export const inullHandler = new Hono().get(
             v.string(),
             v.regex(/^-?(?:0|[1-9]\d*)$/),
             v.metadata({ type: 'integer' }),
-            v.transform((input) => Number(input)),
+            v.transform((input) => globalThis.Number(input)),
             v.number(),
             v.safeInteger(),
           ),

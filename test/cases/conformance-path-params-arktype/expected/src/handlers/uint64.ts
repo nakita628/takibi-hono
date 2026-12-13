@@ -10,7 +10,9 @@ export const uint64Handler = new Hono().get(
     'param',
     type({
       value: type('string')
-        .pipe((data, ctx) => (/^-?\d+$/.test(data) ? BigInt(data) : ctx.error('an integer')))
+        .pipe((data, ctx) =>
+          /^-?\d+$/.test(data) ? globalThis.BigInt(data) : ctx.error('an integer'),
+        )
         .narrow(
           (data, ctx) => (data >= 0n && data <= 18446744073709551615n) || ctx.mustBe('a uint64'),
         ),

@@ -16,8 +16,8 @@ export const headersHandler = new Hono().get(
               Schema.decodeTo(
                 Schema.Finite,
                 SchemaTransformation.transform({
-                  decode: (input) => Number(input),
-                  encode: (output) => String(output),
+                  decode: (input) => globalThis.Number(input),
+                  encode: (output) => globalThis.String(output),
                 }),
               ),
             )
@@ -29,8 +29,8 @@ export const headersHandler = new Hono().get(
               Schema.decodeTo(
                 Schema.Finite,
                 SchemaTransformation.transform({
-                  decode: (input) => Number(input),
-                  encode: (output) => String(output),
+                  decode: (input) => globalThis.Number(input),
+                  encode: (output) => globalThis.String(output),
                 }),
               ),
             )
@@ -51,8 +51,8 @@ export const headersHandler = new Hono().get(
               Schema.decodeTo(
                 Schema.Finite,
                 SchemaTransformation.transform({
-                  decode: (input) => Number(input),
-                  encode: (output) => String(output),
+                  decode: (input) => globalThis.Number(input),
+                  encode: (output) => globalThis.String(output),
                 }),
               ),
             )
@@ -70,8 +70,8 @@ export const headersHandler = new Hono().get(
             Schema.decodeTo(
               Schema.Finite,
               SchemaTransformation.transform({
-                decode: (input) => Number(input),
-                encode: (output) => String(output),
+                decode: (input) => globalThis.Number(input),
+                encode: (output) => globalThis.String(output),
               }),
             ),
           ),
@@ -82,8 +82,8 @@ export const headersHandler = new Hono().get(
               Schema.decodeTo(
                 Schema.Finite,
                 SchemaTransformation.transform({
-                  decode: (input) => Number(input),
-                  encode: (output) => String(output),
+                  decode: (input) => globalThis.Number(input),
+                  encode: (output) => globalThis.String(output),
                 }),
               ),
             )
@@ -97,8 +97,8 @@ export const headersHandler = new Hono().get(
               Schema.decodeTo(
                 Schema.Finite,
                 SchemaTransformation.transform({
-                  decode: (input) => Number(input),
-                  encode: (output) => String(output),
+                  decode: (input) => globalThis.Number(input),
+                  encode: (output) => globalThis.String(output),
                 }),
               ),
             )
@@ -113,8 +113,8 @@ export const headersHandler = new Hono().get(
             Schema.decodeTo(
               Schema.Finite,
               SchemaTransformation.transform({
-                decode: (input) => Number(input),
-                encode: (output) => String(output),
+                decode: (input) => globalThis.Number(input),
+                encode: (output) => globalThis.String(output),
               }),
             ),
           ),
@@ -126,8 +126,8 @@ export const headersHandler = new Hono().get(
             Schema.decodeTo(
               Schema.Finite,
               SchemaTransformation.transform({
-                decode: (input) => Number(input),
-                encode: (output) => String(output),
+                decode: (input) => globalThis.Number(input),
+                encode: (output) => globalThis.String(output),
               }),
             ),
           ),
@@ -139,8 +139,8 @@ export const headersHandler = new Hono().get(
             Schema.decodeTo(
               Schema.Finite,
               SchemaTransformation.transform({
-                decode: (input) => Number(input),
-                encode: (output) => String(output),
+                decode: (input) => globalThis.Number(input),
+                encode: (output) => globalThis.String(output),
               }),
             ),
           ),
@@ -166,14 +166,16 @@ export const headersHandler = new Hono().get(
         'x-uuidv4': Schema.optionalKey(Schema.String.check(Schema.isUUID(4))),
         'x-uuidv7': Schema.optionalKey(Schema.String.check(Schema.isUUID(7))),
         'x-url': Schema.optionalKey(
-          Schema.String.check(Schema.makeFilter((input) => URL.canParse(input))),
+          Schema.String.check(Schema.makeFilter((input) => globalThis.URL.canParse(input))),
         ),
         'x-uri': Schema.optionalKey(
-          Schema.String.check(Schema.makeFilter((input) => URL.canParse(input))),
+          Schema.String.check(Schema.makeFilter((input) => globalThis.URL.canParse(input))),
         ),
         'x-httpurl': Schema.optionalKey(
           Schema.String.check(
-            Schema.makeFilter((input) => URL.canParse(input) && /^https?:\/\//.test(input)),
+            Schema.makeFilter(
+              (input) => globalThis.URL.canParse(input) && /^https?:\/\//.test(input),
+            ),
           ),
         ),
         'x-hostname': Schema.optionalKey(
@@ -272,7 +274,8 @@ export const headersHandler = new Hono().get(
             Schema.decodeTo(
               Schema.Unknown,
               SchemaTransformation.transform<unknown, unknown>({
-                decode: (input) => (input === undefined || Array.isArray(input) ? input : [input]),
+                decode: (input) =>
+                  input === undefined || globalThis.Array.isArray(input) ? input : [input],
                 encode: (output) => output,
               }),
             ),
@@ -283,8 +286,8 @@ export const headersHandler = new Hono().get(
                     Schema.decodeTo(
                       Schema.Finite,
                       SchemaTransformation.transform({
-                        decode: (input) => Number(input),
-                        encode: (output) => String(output),
+                        decode: (input) => globalThis.Number(input),
+                        encode: (output) => globalThis.String(output),
                       }),
                     ),
                   )

@@ -22,8 +22,8 @@ export const inheritedHandler = new Hono().get(
         required: ['toString'],
       }),
       v.transform((input) =>
-        typeof input === 'object' && input !== null && !Array.isArray(input)
-          ? Object.assign(Object.create(null), input)
+        typeof input === 'object' && input !== null && !globalThis.Array.isArray(input)
+          ? globalThis.Object.assign(globalThis.Object.create(null), input)
           : input,
       ),
       v.object({
@@ -34,7 +34,7 @@ export const inheritedHandler = new Hono().get(
               v.string(),
               v.regex(/^-?(?:0|[1-9]\d*)$/),
               v.metadata({ type: 'integer' }),
-              v.transform((input) => Number(input)),
+              v.transform((input) => globalThis.Number(input)),
               v.number(),
               v.safeInteger(),
             ),
@@ -42,7 +42,7 @@ export const inheritedHandler = new Hono().get(
           ),
           v.metadata({ default: 3 }),
         ),
-        hasOwnProperty: v.optional(
+        hasOwnProperty: v.exactOptional(
           v.pipe(
             v.string(),
             v.metadata({ type: 'boolean' }),
@@ -53,29 +53,31 @@ export const inheritedHandler = new Hono().get(
             ),
           ),
         ),
-        isPrototypeOf: v.optional(
+        isPrototypeOf: v.exactOptional(
           v.pipe(
             v.unknown(),
             v.metadata({ type: 'array', items: { type: 'integer' } }),
-            v.transform((input) => (input === undefined || Array.isArray(input) ? input : [input])),
+            v.transform((input) =>
+              input === undefined || globalThis.Array.isArray(input) ? input : [input],
+            ),
             v.array(
               v.pipe(
                 v.string(),
                 v.regex(/^-?(?:0|[1-9]\d*)$/),
                 v.metadata({ type: 'integer' }),
-                v.transform((input) => Number(input)),
+                v.transform((input) => globalThis.Number(input)),
                 v.number(),
                 v.safeInteger(),
               ),
             ),
           ),
         ),
-        toLocaleString: v.optional(
+        toLocaleString: v.exactOptional(
           v.pipe(
             v.string(),
             v.regex(/^-?(?:0|[1-9]\d*)$/),
             v.metadata({ type: 'integer' }),
-            v.transform((input) => Number(input)),
+            v.transform((input) => globalThis.Number(input)),
             v.number(),
             v.safeInteger(),
           ),

@@ -1,12 +1,12 @@
 import { Hono } from 'hono'
-import { componentHandler, jsonHandler, multipartHandler, urlencodedHandler } from './handlers'
+import { urlencodedHandler, multipartHandler, componentHandler, jsonHandler } from './handlers'
 
 const app = new Hono()
 
 export const api = app
+  .route('/', urlencodedHandler)
+  .route('/', multipartHandler)
   .route('/', componentHandler)
   .route('/', jsonHandler)
-  .route('/', multipartHandler)
-  .route('/', urlencodedHandler)
 
 export default app

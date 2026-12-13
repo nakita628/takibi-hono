@@ -30,6 +30,8 @@ const openapi = {
 } as never
 
 describe('collectRoutes', () => {
+  // `/users/{id}` declares `head` beside `get`: Hono answers HEAD with the GET route, so no
+  // route is written for it.
   it('groups operations by first path segment, with Hono paths and Path Item parameters', () => {
     expect([...collectRoutes(openapi)]).toStrictEqual([
       ['__root', [{ method: 'get', path: '/', operation: ok, parameters: [] }]],
@@ -40,12 +42,6 @@ describe('collectRoutes', () => {
           { method: 'post', path: '/users', operation: ok, parameters: [] },
           {
             method: 'get',
-            path: '/users/:id',
-            operation: ok,
-            parameters: [{ name: 'id', in: 'path', required: true, schema: { type: 'string' } }],
-          },
-          {
-            method: 'head',
             path: '/users/:id',
             operation: ok,
             parameters: [{ name: 'id', in: 'path', required: true, schema: { type: 'string' } }],
@@ -83,28 +79,9 @@ describe('nameHandlerFiles', () => {
     ])
     expect([...collectRoutes(document(paths)).keys()]).toStrictEqual(paths.map(nameOf))
   })
-
-  it('names every path as makeHandlerFileName does in lowercase', () => {
-    const paths = ['/{user}', '/user', '/realTimeEvents']
-    expect(paths.map(nameHandlerFiles(document(paths), 'lowercase'))).toStrictEqual([
-      '{user}',
-      'user',
-      'realtimeevents',
-    ])
-  })
 })
 
 describe('makeHandlerFileName', () => {
-  it.each([
-    ['/', '__root'],
-    ['/Users/{id}', 'users'],
-    ['/v1/items', 'v1'],
-    ['/realTimeEvents', 'realtimeevents'],
-    ['/user_profiles/{id}', 'user_profiles'],
-  ])('lowercase: %s → %s', (path, expected) => {
-    expect(makeHandlerFileName(path, 'lowercase')).toBe(expected)
-  })
-
   it.each([
     ['/', '__root'],
     ['/realTimeEvents', 'real-time-events'],
@@ -115,8 +92,7 @@ describe('makeHandlerFileName', () => {
     ['/2010-04-01/calls', '2010-04-01'],
     ['/ユーザー/{id}', 'ユーザー'],
     ['/{}/x', '{}'],
-  ])('kebab-case, and by default: %s → %s', (path, expected) => {
-    expect(makeHandlerFileName(path, 'kebab-case')).toBe(expected)
+  ])('%s → %s', (path, expected) => {
     expect(makeHandlerFileName(path)).toBe(expected)
   })
 })

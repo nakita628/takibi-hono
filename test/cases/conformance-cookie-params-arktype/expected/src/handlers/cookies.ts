@@ -10,75 +10,85 @@ export const cookiesHandler = new Hono().get(
     'cookie',
     type({
       'integer?': type('string').pipe((data, ctx) => {
-        const value = /^-?(?:0|[1-9]\d*)$/.test(data) ? Number(data) : Number.NaN
-        return Number.isSafeInteger(value) ? value : ctx.error('an integer')
+        const value = /^-?(?:0|[1-9]\d*)$/.test(data)
+          ? globalThis.Number(data)
+          : globalThis.Number.NaN
+        return globalThis.Number.isSafeInteger(value) ? value : ctx.error('an integer')
       }),
       'int32?': type('string')
         .pipe((data, ctx) => {
-          const value = /^-?(?:0|[1-9]\d*)$/.test(data) ? Number(data) : Number.NaN
-          return Number.isSafeInteger(value) ? value : ctx.error('an integer')
+          const value = /^-?(?:0|[1-9]\d*)$/.test(data)
+            ? globalThis.Number(data)
+            : globalThis.Number.NaN
+          return globalThis.Number.isSafeInteger(value) ? value : ctx.error('an integer')
         })
         .to('number.integer >= -2147483648 & number.integer <= 2147483647'),
       'int64?': type('string')
-        .pipe((data, ctx) => (/^-?\d+$/.test(data) ? BigInt(data) : ctx.error('an integer')))
+        .pipe((data, ctx) =>
+          /^-?\d+$/.test(data) ? globalThis.BigInt(data) : ctx.error('an integer'),
+        )
         .narrow(
           (data, ctx) =>
             (data >= -9223372036854775808n && data <= 9223372036854775807n) ||
             ctx.mustBe('an int64'),
         ),
       'bigint?': type('string').pipe((data, ctx) =>
-        /^-?\d+$/.test(data) ? BigInt(data) : ctx.error('an integer'),
+        /^-?\d+$/.test(data) ? globalThis.BigInt(data) : ctx.error('an integer'),
       ),
       'uint32?': type('string')
         .pipe((data, ctx) => {
-          const value = /^-?(?:0|[1-9]\d*)$/.test(data) ? Number(data) : Number.NaN
-          return Number.isSafeInteger(value) ? value : ctx.error('an integer')
+          const value = /^-?(?:0|[1-9]\d*)$/.test(data)
+            ? globalThis.Number(data)
+            : globalThis.Number.NaN
+          return globalThis.Number.isSafeInteger(value) ? value : ctx.error('an integer')
         })
         .to('number.integer >= 0 & number.integer <= 4294967295'),
       'uint64?': type('string')
-        .pipe((data, ctx) => (/^-?\d+$/.test(data) ? BigInt(data) : ctx.error('an integer')))
+        .pipe((data, ctx) =>
+          /^-?\d+$/.test(data) ? globalThis.BigInt(data) : ctx.error('an integer'),
+        )
         .narrow(
           (data, ctx) => (data >= 0n && data <= 18446744073709551615n) || ctx.mustBe('a uint64'),
         ),
       'number?': type('string').pipe((data, ctx) => {
         const value = /^-?(?:0|[1-9]\d*)(?:\.\d+)?(?:[eE][+-]?\d+)?$/.test(data)
-          ? Number(data)
-          : Number.NaN
-        return Number.isFinite(value) ? value : ctx.error('a number')
+          ? globalThis.Number(data)
+          : globalThis.Number.NaN
+        return globalThis.Number.isFinite(value) ? value : ctx.error('a number')
       }),
       'float?': type('string')
         .pipe((data, ctx) => {
           const value = /^-?(?:0|[1-9]\d*)(?:\.\d+)?(?:[eE][+-]?\d+)?$/.test(data)
-            ? Number(data)
-            : Number.NaN
-          return Number.isFinite(value) ? value : ctx.error('a number')
+            ? globalThis.Number(data)
+            : globalThis.Number.NaN
+          return globalThis.Number.isFinite(value) ? value : ctx.error('a number')
         })
         .pipe(type('number').atLeast(-3.4028234663852886e38).atMost(3.4028234663852886e38)),
       'float32?': type('string')
         .pipe((data, ctx) => {
           const value = /^-?(?:0|[1-9]\d*)(?:\.\d+)?(?:[eE][+-]?\d+)?$/.test(data)
-            ? Number(data)
-            : Number.NaN
-          return Number.isFinite(value) ? value : ctx.error('a number')
+            ? globalThis.Number(data)
+            : globalThis.Number.NaN
+          return globalThis.Number.isFinite(value) ? value : ctx.error('a number')
         })
         .pipe(type('number').atLeast(-3.4028234663852886e38).atMost(3.4028234663852886e38)),
       'float64?': type('string').pipe((data, ctx) => {
         const value = /^-?(?:0|[1-9]\d*)(?:\.\d+)?(?:[eE][+-]?\d+)?$/.test(data)
-          ? Number(data)
-          : Number.NaN
-        return Number.isFinite(value) ? value : ctx.error('a number')
+          ? globalThis.Number(data)
+          : globalThis.Number.NaN
+        return globalThis.Number.isFinite(value) ? value : ctx.error('a number')
       }),
       'double?': type('string').pipe((data, ctx) => {
         const value = /^-?(?:0|[1-9]\d*)(?:\.\d+)?(?:[eE][+-]?\d+)?$/.test(data)
-          ? Number(data)
-          : Number.NaN
-        return Number.isFinite(value) ? value : ctx.error('a number')
+          ? globalThis.Number(data)
+          : globalThis.Number.NaN
+        return globalThis.Number.isFinite(value) ? value : ctx.error('a number')
       }),
       'numpassword?': type('string').pipe((data, ctx) => {
         const value = /^-?(?:0|[1-9]\d*)(?:\.\d+)?(?:[eE][+-]?\d+)?$/.test(data)
-          ? Number(data)
-          : Number.NaN
-        return Number.isFinite(value) ? value : ctx.error('a number')
+          ? globalThis.Number(data)
+          : globalThis.Number.NaN
+        return globalThis.Number.isFinite(value) ? value : ctx.error('a number')
       }),
       'boolean?': type(/^(?:true|1|yes|on|y|enabled|false|0|no|off|n|disabled)$/i).pipe((data) =>
         /^(?:true|1|yes|on|y|enabled)$/i.test(data),
@@ -134,11 +144,13 @@ export const cookiesHandler = new Hono().get(
         /^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$/,
       ),
       'ids?': type('unknown').pipe(
-        (data) => (data === undefined || Array.isArray(data) ? data : [data]),
+        (data) => (data === undefined || globalThis.Array.isArray(data) ? data : [data]),
         type(
           type('string').pipe((data, ctx) => {
-            const value = /^-?(?:0|[1-9]\d*)$/.test(data) ? Number(data) : Number.NaN
-            return Number.isSafeInteger(value) ? value : ctx.error('an integer')
+            const value = /^-?(?:0|[1-9]\d*)$/.test(data)
+              ? globalThis.Number(data)
+              : globalThis.Number.NaN
+            return globalThis.Number.isSafeInteger(value) ? value : ctx.error('an integer')
           }),
         ).array(),
       ),

@@ -7,12 +7,12 @@ import {
   valueToCode,
 } from 'oas-truth'
 
-import { freeName } from '../helper/identifiers.js'
 import type { ImportEntry } from '../helper/imports.js'
 import { withImports } from '../helper/imports.js'
 import { getLibrary, makeInlineAdapter, makeLibraryImports } from '../helper/library.js'
 import type { Route } from '../helper/operations.js'
 import { resolveRef } from '../helper/operations.js'
+import { freeName, toHandlerVarName } from '../utils/index.js'
 
 type HandlerContext = {
   readonly lib: SchemaLib
@@ -24,16 +24,10 @@ type HandlerContext = {
   /** Component identifiers the handler may reference, with their module specifier. */
   readonly imports: readonly ImportEntry[]
   /**
-   * Hono's `defineHandler` (`hono/factory`): the definitions module declares one
-   * `<method><Path>Handler = defineHandler({...})` per operation, and the handler file calls
-   * each with its handler (`getPetsHandler(async (c, { query }) => {})`) in place of the
-   * validator middleware. `names` is the definition of each route, `from` the module.
+   * `defineHandler: { layout: 'split' }`: the handler of each route is written in the route,
+   * `defineHandler({...})(handler)`, in place of the validator middleware.
    */
-  readonly defineHandler?: {
-    readonly from: string
-    /** The definition of each route, by {@link routeKey}. */
-    readonly names: ReadonlyMap<string, string>
-  }
+  readonly inline?: boolean | undefined
 }
 
 /** The request targets `defineHandler` validates, in the order its options are written. */
@@ -54,7 +48,7 @@ const DESCRIBE_ROUTE_KEYS: ReadonlySet<string> = new Set([
 
 const PARAMETER_LOCATIONS = ['path', 'query', 'header', 'cookie'] as const
 
-/** Hono's chain covers these; `head` / `trace` go through `.on('METHOD', ...)`. */
+/** Hono's chain covers these; `trace` goes through `.on('METHOD', ...)`. */
 const CHAIN_METHODS: ReadonlySet<string> = new Set([
   'get',
   'post',
@@ -290,34 +284,13 @@ function makeResponseSchema(
 }
 
 /**
- * The handler of one operation, as hono-takibi names a route: the method, then the path in
- * PascalCase. `('post', '/users/:id')` → `postUsersIdHandler`, `('get', '/')` → `getHandler`,
- * and a trailing slash adds `Index`.
+ * A route's `defineHandler({...})(handler)`, as Hono's best practices write it in place: the
+ * validators of the operation as `defineHandler` options, each a Standard Schema, and the
+ * response schema under `response`, called with the stub handler, which takes the validated
+ * targets apart for the merge to fill. An operation that validates nothing has no options:
+ * `defineHandler(handler)`.
  */
-export function toOperationVarName(method: string, path: string) {
-  const index = path !== '/' && path.endsWith('/') ? 'Index' : ''
-  const words = path
-    .replaceAll(/[^A-Za-z0-9]+/gu, ' ')
-    .trim()
-    .split(' ')
-    .filter(Boolean)
-    .map((word) => word.charAt(0).toUpperCase() + word.slice(1))
-    .join('')
-  return `${method}${words}${index}Handler`
-}
-
-/**
- * The definition of an operation, `export const <name>=defineHandler({...})`: its validators as
- * `defineHandler` options, each a Standard Schema, and the response schema under `response`.
- * It is the function that takes the handler, which the handler file calls; an operation that
- * validates nothing is `defineHandler({})`, so that every operation is called the same way.
- */
-function makeDefinitionCode(
-  name: string,
-  route: Route,
-  context: HandlerContext,
-  adapter: ComponentAdapter,
-) {
+function makeInlineHandler(route: Route, context: InlineAppContext, adapter: ComponentAdapter) {
   const { toDefineHandlerSchema } = getLibrary(context.lib)
   if (toDefineHandlerSchema === undefined) {
     throw new Error(
@@ -326,39 +299,75 @@ function makeDefinitionCode(
   }
   const byTarget = new Map(makeValidators(route, context.components, adapter))
   const response = makeResponseSchema(route.operation, context.components, adapter)
+  const targets = DEFINE_HANDLER_TARGETS.filter((target) => byTarget.has(target))
   const options = [
-    ...DEFINE_HANDLER_TARGETS.flatMap((target) => {
-      const expr = byTarget.get(target)
-      return expr === undefined ? [] : [`${target}:${toDefineHandlerSchema(expr)}`]
-    }),
+    ...targets.map((target) => `${target}:${toDefineHandlerSchema(byTarget.get(target) ?? '')}`),
     ...(response === undefined ? [] : [`response:${toDefineHandlerSchema(response)}`]),
   ]
-  return `export const ${name}=defineHandler({${options.join(',')}})`
+  if (options.length === 0) return 'defineHandler(async(c)=>{})'
+  const input = targets.length > 0 ? `,{${targets.join(',')}}` : ''
+  return `defineHandler({${options.join(',')}})(async(c${input})=>{})`
 }
 
-/** The request targets a definition validates: what its handler takes apart. */
-function validatedTargets(route: Route, context: HandlerContext, adapter: ComponentAdapter) {
-  const byTarget = new Map(makeValidators(route, context.components, adapter))
-  return DEFINE_HANDLER_TARGETS.filter((target) => byTarget.has(target))
+/** What a `defineHandler` is built from: the library and the schemas it may refer to. */
+export type InlineAppContext = Pick<HandlerContext, 'lib' | 'components'>
+
+/**
+ * The app of `defineHandler: { layout: 'split' }`, without imports (`makeAppDeclarations`): every route is
+ * chained on the one Hono instance with its `defineHandler({...})(handler)` written in the
+ * route.
+ */
+export function makeInlineAppCode(
+  routes: readonly Route[],
+  context: InlineAppContext,
+  options: { readonly basePath: string | undefined; readonly groups?: RouteGroups | undefined },
+) {
+  const adapter = makeInlineAdapter(context.lib, { resolver: false })
+  const calls = routes.map((route) =>
+    makeRouteCall(route.method, [`'${route.path}'`, makeInlineHandler(route, context, adapter)]),
+  )
+  return makeAppDeclarations(options.basePath, routes, calls, options.groups)
+}
+
+/** The group of each route of a split app, by `routeKey`: the export its routes are chained as. */
+export type RouteGroups = ReadonlyMap<string, string>
+
+/** `new Hono()`, under `basePath` when there is one. */
+function makeHono(basePath: string | undefined) {
+  return basePath ? `new Hono().basePath(${JSON.stringify(basePath)})` : 'new Hono()'
 }
 
 /**
- * The definition name of every route, in order: its method and path, numbered when a name is
- * the one a handler file is exported under (`postCommentsHandler2` beside the group export of
- * `/post-comments`, which the handler file that imports the definition exports) or already
- * given to an earlier route. `handlerFileNames` are the handler files, without `.ts`; a file
- * that is numbered itself (`nameHandlers`) is numbered past these names, so that a definition
- * keeps its name when a handler file joins another of the same export.
+ * The app of `defineHandler`: `app`, the one Hono instance, declared alone so that the
+ * middleware of the app goes between it and its routes; `api`, the routes chained on it, whose
+ * type carries them and which a client is created with (`hc<typeof api>`); and the default export a
+ * runtime serves. As the Hono guide writes an app
+ * (https://hono.dev/docs/guides/best-practices).
+ *
+ * With `groups` (`split`), the routes of each group are chained on `app` under the name of the
+ * group in place of `api`, as hono-takibi splits an app: every route is still registered on
+ * the one instance, and what is divided is the type, so that a client of one group resolves
+ * the routes of that group and not of the whole app. `calls` are those of `routes`, in order.
  */
-export function nameOperations(routes: readonly Route[], handlerFileNames: readonly string[]) {
-  const names = new Set(handlerFileNames.map(toHandlerVarName))
-  return new Map(
-    routes.map((route) => {
-      const name = freeName(toOperationVarName(route.method, route.path), names)
-      names.add(name)
-      return [routeKey(route), name] as const
-    }),
+function makeAppDeclarations(
+  basePath: string | undefined,
+  routes: readonly Route[],
+  calls: readonly string[],
+  groups: RouteGroups | undefined,
+) {
+  const app = `export const app=${makeHono(basePath)}`
+  if (groups === undefined) {
+    return `${app}\n\nexport const api=app${calls.join('')}\n\nexport default app`
+  }
+  const chains = Map.groupBy(
+    routes.map((route, index) => ({ group: groups.get(routeKey(route)), call: calls[index] })),
+    (entry) => entry.group,
   )
+  const exported = [...chains].map(
+    ([group, entries]) =>
+      `export const ${group ?? 'api'}=app${entries.map((entry) => entry.call).join('')}`,
+  )
+  return [app, ...exported, 'export default app'].join('\n\n')
 }
 
 /** What a route is known by across the generators: its method and path. */
@@ -366,92 +375,33 @@ export function routeKey(route: Route) {
   return `${route.method} ${route.path}`
 }
 
-/** What a definitions module is built from: the library and the schemas it may refer to. */
-export type DefinitionsContext = Omit<HandlerContext, 'defineHandler' | 'responseRefs' | 'openapi'>
-
 /**
- * The definition of every route, by the name `names` gives it, without imports: `fileName` is
- * the file a split target writes it to (`getPets.ts` for `getPetsHandler`). Nothing in a
- * definition is the user's, so a definitions module is written over.
+ * The routes of one handler file: a `new Hono()` route chain the app entry mounts. With
+ * `inline` (`defineHandler`), each handler is `defineHandler({...})(handler)` written in its
+ * route; without it, the validators are middleware in front of a `(c)=>{}` stub for the merge
+ * to fill.
  */
-export function makeDefinitionEntries(
-  routes: readonly Route[],
-  names: ReadonlyMap<string, string>,
-  context: DefinitionsContext,
-) {
-  const full: HandlerContext = { ...context, openapi: false, responseRefs: false }
-  const adapter = makeInlineAdapter(context.lib, { resolver: false })
-  return routes.map((route) => {
-    const name = names.get(routeKey(route)) ?? toOperationVarName(route.method, route.path)
-    return {
-      name,
-      fileName: name.replace(/Handler(\d*)$/u, '$1'),
-      code: makeDefinitionCode(name, route, full, adapter),
-    }
-  })
-}
-
-/** The definitions as one module, importing the schemas it refers to. */
-export function makeDefinitionsCode(
-  routes: readonly Route[],
-  names: ReadonlyMap<string, string>,
-  context: DefinitionsContext,
-) {
-  const body = makeDefinitionEntries(routes, names, context).map((entry) => entry.code)
-  return withImports(body.join('\n\n'), [...makeLibraryImports(context.lib), ...context.imports])
-}
-
-/**
- * `users` → `usersHandler`, `real-time-events` → `realTimeEventsHandler`, `__root` →
- * `rootHandler`: what is no letter or digit is a word break, and a word keeps its case (a file
- * renamed by hand to `realTimeEvents.ts` exports `realTimeEventsHandler`), but for a leading
- * capital or acronym, which is lowercased (`APIKeys` → `apiKeysHandler`, `URLs` → `urlsHandler`).
- */
-function toHandlerVarName(fileName: string) {
-  const [first = '', ...rest] = (fileName === '__root' ? 'root' : fileName)
-    .replaceAll(/[^A-Za-z0-9]+/gu, ' ')
-    .trim()
-    .split(' ')
-  const head = first.replace(/^[A-Z]+(?=s?(?:[^A-Za-z]|$))|^[A-Z]+(?=[A-Z][a-z])|^[A-Z]/u, (caps) =>
-    caps.toLowerCase(),
-  )
-  const base = `${head}${rest.map((w) => w.charAt(0).toUpperCase() + w.slice(1)).join('')}`
-  // A path segment can start with a digit (`/2010-04-01`).
-  return `${/^[0-9]/u.test(base) ? '_' : ''}${base}Handler`
-}
-
-/** One `new Hono()` route chain; every handler body is a `(c)=>{}` stub for the merge to fill. */
 export function makeHandlerCode(
   varName: string,
   routes: readonly Route[],
   context: HandlerContext,
 ) {
+  if (context.inline === true) {
+    const adapter = makeInlineAdapter(context.lib, { resolver: false })
+    const calls = routes.map((route) =>
+      makeRouteCall(route.method, [`'${route.path}'`, makeInlineHandler(route, context, adapter)]),
+    )
+    return withImports(`export const ${varName}=new Hono()${calls.join('')}`, [
+      ...makeLibraryImports(context.lib),
+      ...context.imports,
+    ])
+  }
   const library = getLibrary(context.lib)
   const adapter = makeInlineAdapter(context.lib, {
     resolver: context.openapi,
     ...(context.openapi && { slots: ['response-content'] as const }),
   })
   const identifiers = makeSchemaIdentifiers(context.components?.schemas ?? {})
-  const definitions = context.defineHandler
-  if (definitions) {
-    // Each route call takes the definition with the stub handler, which takes the validated
-    // targets apart for the merge to fill; the definitions are imported from their module.
-    const calls = routes.map((route) => {
-      const name =
-        definitions.names.get(routeKey(route)) ?? toOperationVarName(route.method, route.path)
-      const targets = validatedTargets(route, context, adapter)
-      const input = targets.length > 0 ? `,{${targets.join(',')}}` : ''
-      return makeRouteCall(route.method, [`'${route.path}'`, `${name}(async(c${input})=>{})`])
-    })
-    const body = `export const ${varName}=new Hono()${calls.join('')}`
-    const imported = routes
-      .map((route) => definitions.names.get(routeKey(route)))
-      .filter((n) => n !== undefined)
-    return withImports(body, [
-      { name: 'Hono', from: 'hono' },
-      ...[...new Set(imported)].map((name) => ({ name, from: definitions.from })),
-    ])
-  }
   const validator = context.openapi
     ? { name: 'validator', wrap: library.toStandardSchema }
     : { name: library.validator.entry.name, wrap: library.validator.wrap }
@@ -567,12 +517,10 @@ function nameDistinct(
  * `toHandlerVarName` names it. Two files whose names differ only in what is no letter or digit
  * (`user-profiles.ts` and `user_profiles.ts`, `__root.ts` and `root.ts`) would export one
  * name, which the barrel and the app entry cannot hold twice, so the later file is numbered:
- * `userProfilesHandler` and `userProfilesHandler2`. `definitions` are the `defineHandler`
- * definitions (`nameOperations`), which a handler file imports beside its own export: a
- * numbered export takes none of their names.
+ * `userProfilesHandler` and `userProfilesHandler2`.
  */
-export function nameHandlers(fileNames: readonly string[], definitions: readonly string[] = []) {
-  const names = nameDistinct(fileNames, toHandlerVarName, definitions)
+export function nameHandlers(fileNames: readonly string[]) {
+  const names = nameDistinct(fileNames, toHandlerVarName, [])
   return (fileName: string) => names.get(fileName) ?? toHandlerVarName(fileName)
 }
 
@@ -580,22 +528,25 @@ export function nameHandlers(fileNames: readonly string[], definitions: readonly
  * The group of each handler file of a split app, as `toGroupName` names it and distinct the
  * way `nameHandlers` is (`userProfiles` and `userProfiles2`). The app entry imports the
  * handlers beside the groups it exports, so a group does not take a handler's name either
- * (`/pets-handler` beside `/pets` is `petsHandler2`).
+ * (`/pets-handler` beside `/pets` is `petsHandler2`), nor one of `taken`: what else the entry
+ * binds, `app` where the routes are chained on it.
  */
-export function nameGroups(fileNames: readonly string[], definitions: readonly string[] = []) {
-  const handlerOf = nameHandlers(fileNames, definitions)
-  const names = nameDistinct(fileNames, toGroupName, fileNames.map(handlerOf))
+export function nameGroups(fileNames: readonly string[], taken: readonly string[] = []) {
+  const handlerOf = nameHandlers(fileNames)
+  const names = nameDistinct(fileNames, toGroupName, [...fileNames.map(handlerOf), ...taken])
   return (fileName: string) => names.get(fileName) ?? toGroupName(fileName)
 }
 
 /**
  * The app entry: every handler routed on one app, under the base path. `api` is the app with
- * every route. With `split`, each handler file is a group exported under its name instead, so
+ * every route, chained so that its type holds them, which a client is created with
+ * (`hc<typeof api>`), as hono-takibi writes an app. With `split`, each handler file is a group exported under its name instead, so
  * that a client of one group resolves the routes of that group and not of the whole app; the
  * routes are still registered on the one app. The app is bound as `app`, unless a group takes
  * that name.
  *
- * The handlers are registered in the order of their file names, those of `last` after the
+ * The handlers are registered in the order they are given, which is the order of the document
+ * as hono-takibi has it, those of `last` after the
  * others: Hono answers with the first registered route that matches, and a file whose routes
  * start at a path parameter (`/{slug}`) would answer for every file registered after it.
  */
@@ -605,20 +556,19 @@ export function makeAppCode(
     readonly basePath: string | undefined
     readonly handlersImport: string
     readonly split?: boolean | undefined
-    /** The `defineHandler` definitions, whose names no numbered handler takes. */
-    readonly definitions?: readonly string[] | undefined
     /** The handler files registered after the others: those of a first-segment parameter. */
     readonly last?: readonly string[] | undefined
+    /** `export const app`, as `defineHandler` writes an app, in place of `const app`. */
+    readonly exportApp?: boolean | undefined
   },
 ) {
-  const sorted = handlerFileNames.toSorted()
   const last = new Set(options.last)
   const files = [
-    ...sorted.filter((file) => !last.has(file)),
-    ...sorted.filter((file) => last.has(file)),
+    ...handlerFileNames.filter((file) => !last.has(file)),
+    ...handlerFileNames.filter((file) => last.has(file)),
   ]
-  const handlerOf = nameHandlers(sorted, options.definitions)
-  const groupOf = nameGroups(sorted, options.definitions)
+  const handlerOf = nameHandlers(handlerFileNames)
+  const groupOf = nameGroups(handlerFileNames)
   const names = files.map(handlerOf)
   const app = options.split === true ? freeName('app', files.map(groupOf)) : 'app'
   const created = options.basePath
@@ -630,5 +580,5 @@ export function makeAppCode(
           .map((file) => `export const ${groupOf(file)}=${app}.route('/',${handlerOf(file)})`)
           .join('\n\n')
       : `export const api=app${names.map((name) => `.route('/',${name})`).join('')}`
-  return `import{Hono}from'hono'\nimport{${sorted.map(handlerOf).join(',')}}from'${options.handlersImport}'\n\nconst ${app}=${created}\n\n${routes}\n\nexport default ${app}`
+  return `import{Hono}from'hono'\nimport{${files.map(handlerOf).join(',')}}from'${options.handlersImport}'\n\n${options.exportApp === true ? 'export ' : ''}const ${app}=${created}\n\n${routes}\n\nexport default ${app}`
 }

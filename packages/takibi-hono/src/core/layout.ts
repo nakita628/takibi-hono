@@ -7,6 +7,7 @@ import type { FormatConfig } from 'oxfmt'
 import type { BaseUrl, Credentials } from '../generator/client.js'
 import type { ComponentKind } from '../generator/components.js'
 import { COMPONENT_KINDS } from '../generator/components.js'
+import { toSpecifier } from '../utils/index.js'
 
 /** One `.ts` file (`parseConfig` normalizes a directory to `<dir>/index.ts`). */
 type CallerOptions = { readonly output: string }
@@ -71,17 +72,23 @@ export type TakibiHonoConfig = ClientConfig & {
   readonly basePath?: string | undefined
   readonly openapi?: boolean | undefined
   /**
-   * Hono's `defineHandler` in place of the validator middleware, laid out as hono-takibi lays
-   * out its routes: `output` the definitions (a file, which holds the components too unless
-   * `components` says where they go, or a split directory), `template` the handler files and
-   * the app entry around them.
+   * Hono's `defineHandler` in place of the validator middleware, the app entry `index.ts`
+   * beside the handlers directory. `true`, or `layout: 'split'`: each handler file is a Hono
+   * with its routes, each handler written in its route, and the entry mounts them
+   * (`app.route('/', petsHandler)`). `layout: 'single'`: the whole app in the entry, each
+   * handler in its route, which holds the components too unless `components` says where they
+   * go. `output` is the one-shot mode of the CLI, not a key of the config: `single` in the
+   * file it names.
    */
-  readonly defineHandler?: (TargetConfig & { readonly template?: boolean | undefined }) | undefined
+  readonly defineHandler?:
+    | true
+    | { readonly layout?: 'split' | 'single' | undefined }
+    | { readonly output: string }
+    | undefined
   readonly format?: FormatConfig | undefined
   readonly readonly?: boolean | undefined
   /** One export, and one client, for each handler file. */
   readonly split?: boolean | undefined
-  readonly fileNameCase?: 'kebab-case' | 'lowercase' | undefined
   readonly pathAlias?: string | undefined
   readonly components?:
     | ({ readonly output?: string | undefined; readonly package?: string | undefined } & {
@@ -101,13 +108,19 @@ export type Target = {
 export type Layout = {
   readonly handlersDir: string
   readonly appDir: string
-  /** The `defineHandler` definitions, when `defineHandler` is set. */
-  readonly definitions: Target | undefined
+  /** The app entry: `index.ts` beside the handlers directory, or the file of `defineHandler.output`. */
+  readonly app: string
   /**
-   * Whether the handler files, the app entry and the clients are written: always without
-   * `defineHandler`, and with `defineHandler.template`; definitions without it stand alone.
+   * Whether the app is one file, every route chained on its Hono instance with the handler
+   * written in the route (`defineHandler: { layout: 'single' }`), so that no handler file is
+   * written.
    */
-  readonly scaffold: boolean
+  readonly single: boolean
+  /**
+   * Whether a handler file writes each handler in its route, `defineHandler({...})(handler)`,
+   * in place of the validator middleware (`defineHandler: { layout: 'split' }`).
+   */
+  readonly inline: boolean
   /** The typed client, when the `client` block is set. */
   readonly client: Target | undefined
   /** The directories the typed client, rpc and the query hooks are written into. */
@@ -163,15 +176,20 @@ export function targetModule(target: Target) {
  */
 export function resolveLayout(config: TakibiHonoConfig): Layout {
   const handlersDir = config.output ?? 'src/handlers'
-  const appDir = path.dirname(handlersDir)
   const client = config.client
   const define = config.defineHandler
-  const definitions = define === undefined ? undefined : toTarget(define)
+  const chosen = typeof define === 'object' && 'layout' in define ? define.layout : undefined
+  const named = typeof define === 'object' && 'output' in define ? define.output : undefined
+  const single = named !== undefined || chosen === 'single'
+  const inline = define !== undefined && !single
+  const app = named === undefined ? path.join(path.dirname(handlersDir), 'index.ts') : toFile(named)
+  const appDir = path.dirname(app)
   const layout = {
     handlersDir,
     appDir,
-    definitions,
-    scaffold: define === undefined || define.template === true,
+    app,
+    single,
+    inline,
     client:
       client === undefined
         ? undefined
@@ -187,11 +205,10 @@ export function resolveLayout(config: TakibiHonoConfig): Layout {
   const components = config.components
   const configured = KINDS.filter((kind) => components?.[kind] !== undefined)
   if (configured.length === 0) {
-    // A definitions file holds the components too, unless `components` says where they go:
-    // the file of the one-shot mode, and of hono-takibi's single-file `output`.
-    const shared =
-      definitions !== undefined && !definitions.split && components?.output === undefined
-    const file = shared ? definitions.output : toFile(components?.output ?? 'src/components')
+    // The file of `defineHandler.output` holds the components too, unless `components` says
+    // where they go: the file of the one-shot mode.
+    const shared = single && components?.output === undefined
+    const file = shared ? app : toFile(components?.output ?? 'src/components')
     const target = { output: file, split: false, package: components?.package }
     return {
       ...layout,
@@ -216,14 +233,6 @@ export function resolveLayout(config: TakibiHonoConfig): Layout {
   }
 }
 
-/** A path as a module specifier: POSIX separators, no `.ts`, no trailing `index`. */
-function toSpecifier(file: string) {
-  return file
-    .replaceAll('\\', '/')
-    .replace(/\.ts$/u, '')
-    .replace(/(?:^|\/)index$/u, '')
-}
-
 /**
  * The specifier a module in `fromDir` imports a target with: the target's `package` from
  * another package; the path alias when both sit in the app's package and the target is in
@@ -238,7 +247,7 @@ export function makeSpecifier(layout: Layout, fromDir: string, target: Target) {
   if (
     layout.pathAlias &&
     sameRoot &&
-    layout.packageRoot(from) === layout.packageRoot(path.join(layout.appDir, 'index.ts')) &&
+    layout.packageRoot(from) === layout.packageRoot(layout.app) &&
     inside !== '' &&
     !inside.startsWith('..')
   ) {
@@ -250,27 +259,23 @@ export function makeSpecifier(layout: Layout, fromDir: string, target: Target) {
 
 /**
  * Fails when a generated file would import an output of another package that names no
- * `package`: the import could not be written. The handlers import the schemas and the
- * responses (or, with `defineHandler`, the definitions, which import the schemas); every
- * other component kind imports the schemas — each only when the document declares some.
+ * `package`: the import could not be written. The handlers (or, with `defineHandler`, the
+ * app) import the schemas, and the handlers the responses; every other component kind
+ * imports the schemas — each only when the document declares some.
  */
 export function checkPackages(openapi: OpenAPI, layout: Layout) {
   const declared = (kind: 'schemas' | 'responses') =>
     Object.keys(openapi.components?.[kind] ?? {}).length > 0
   const schemas = layout.targets.schemas
   const responses = layout.targets.responses
-  const definitions = layout.definitions
-  const schemaReader = definitions
-    ? (['defineHandler', targetDirectory(definitions)] as const)
+  const schemaReader = layout.single
+    ? (['defineHandler', layout.appDir] as const)
     : (['handlers', layout.handlersDir] as const)
   const edges = [
-    ...(definitions && layout.scaffold
-      ? [['handlers', layout.handlersDir, 'defineHandler', definitions] as const]
-      : []),
-    ...(schemas && declared('schemas') && schemas.output !== definitions?.output
+    ...(schemas && declared('schemas') && !(layout.single && schemas.output === layout.app)
       ? [[...schemaReader, 'components.schemas', schemas] as const]
       : []),
-    ...(responses && declared('responses') && !definitions
+    ...(responses && declared('responses') && !layout.single && !layout.inline
       ? [['handlers', layout.handlersDir, 'components.responses', responses] as const]
       : []),
     ...(schemas && declared('schemas')

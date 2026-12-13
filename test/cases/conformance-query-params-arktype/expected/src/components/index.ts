@@ -17,7 +17,7 @@ export type CountAlias = typeof CountAliasSchema.infer
 
 export const BigSchema = type('bigint | number.integer')
   .or(/^-?\d+$/)
-  .pipe((data) => BigInt(data))
+  .pipe((data) => globalThis.BigInt(data))
   .narrow(
     (data, ctx) =>
       (data >= -9223372036854775808n && data <= 9223372036854775807n) || ctx.mustBe('an int64'),
@@ -57,5 +57,17 @@ export type Range = typeof RangeSchema.infer
 export const FieldsResponse = {
   description:
     'Every validated parameter, by name, as the runtime typeof and the text of its value.',
-  content: { 'application/json': { schema: resolver(type({})) } },
+  content: {
+    'application/json': {
+      schema: resolver(
+        type({}).and(
+          type('object').narrow(
+            (data, ctx) =>
+              (!globalThis.Array.isArray(data) && typeof data !== 'function') ||
+              ctx.mustBe('an object'),
+          ),
+        ),
+      ),
+    },
+  },
 }

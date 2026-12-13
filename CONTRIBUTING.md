@@ -28,6 +28,7 @@ messages, workflow comments. Test data may be in any language.
 ```text
 packages/takibi-hono/          the published package (the only npm artifact)
   src/                         implementation; see Architecture for the layering
+  lint/custom.js               the oxlint JS plugin for conventions a glob cannot express
   vite.config.ts               pack (build), test and lint; the lint section is the standard
 fixtures/vite-plugin/          a real Hono app driving the Vite plugin; its src/ is takibi-hono output
 test/                          the end-to-end suite over the packaged CLI: cases/<name> (a config and
@@ -159,16 +160,22 @@ the `lint` section of `packages/takibi-hono/vite.config.ts`, each with a message
 directory may import:
 
 ```text
-leaves       config  file  format  openapi  syntax    (no project-internal imports)
-merge     -> syntax
-helper    -> helper, syntax
-generator -> helper
+leaves       config  file  format  openapi  syntax  utils   (no project-internal imports)
+merge     -> syntax, utils
+helper    -> helper, syntax, utils
+generator -> helper, utils
 emit      -> format, file
-core      -> helper, generator, emit, file, format, merge, openapi
+core      -> helper, generator, emit, file, format, merge, openapi, utils
 cli       -> config, core
-vite-plugin -> config, core, file
+vite-plugin -> config, core, file, utils
 testing   -> file                                     (test-only; nothing in dist imports it)
 ```
+
+`utils` is stricter than a leaf. Its functions stand alone: the module imports nothing (no
+package, no constant), declares nothing at its top level but exported functions, and no function
+of it reads another. A function that needs a constant or another function is a helper: it goes to
+`helper/`. `custom/utils-self-contained` (`packages/takibi-hono/lint/custom.js`, an oxlint JS
+plugin) reports each of the three.
 
 Wanting to reach an upper layer means the design is wrong — pass the value in, or move the shared
 code down. `core` cannot import `config`, which is why `core/layout.ts` declares its own
@@ -181,11 +188,12 @@ first and to the code second.
 | -------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------- |
 | `config/`      | the Effect Schema config, `defineConfig`, `parseConfig`, `readConfig`, `ConfigError`                                                                                                                                                                                                                            | import anything internal                                 |
 | `openapi/`     | `parseOpenAPI`: oas-truth's parser wrapped in an Effect, `OpenAPIError`                                                                                                                                                                                                                                         | generate code                                            |
-| `file/`        | every file operation, over `FileSystem`, plus `fileSystemLayer`                                                                                                                                                                                                                                                 | decide what to write                                     |
+| `file/`        | every file operation, over `FileSystem`, plus `fileSystemLayer`; `specifier.ts` completes import specifiers to their files under a `#` `pathAlias`                                                                                                                                                              | decide what to write                                     |
 | `format/`      | oxfmt through the `FormatOptions` reference, `FormatError`                                                                                                                                                                                                                                                      | touch the filesystem                                     |
 | `emit/`        | format → mkdir → write (`emit`, `emitFiles`)                                                                                                                                                                                                                                                                    | build code                                               |
 | `syntax/`      | oxc-parser wrapped for reading TypeScript: `parseSource` / `parseModule`, `textOf`, `walk`, `descendantsWhere`                                                                                                                                                                                                  | generate or rewrite code                                 |
 | `merge/`       | pure merges of regenerated code into the existing handler and app files, over `syntax`; an existing file that does not parse is kept as it is                                                                                                                                                                   | know about OpenAPI or the filesystem                     |
+| `utils/`       | functions that stand alone, one job each: names (`toKebabCase`, `toHandlerVarName`, `freeName`), specifiers (`toSpecifier`, `makeBarrel`), `applyRangeOps`, `debounce`                                                                                                                                          | import anything, hold a constant, or call one another    |
 | `helper/`      | `library.ts` (the per-lib table: Standard Schema bridge, ref registration, import candidates, `makeInlineAdapter`), `identifiers.ts`, `imports.ts`, `operations.ts` (paths / webhooks → routes)                                                                                                                 | file I/O                                                 |
 | `generator/`   | pure code builders: `schemas.ts` (oas-truth's `makeSchemaDeclarations`, plus the arktype prologue), `components.ts` (oas-truth's `make*Declarations`), `handler.ts` (route chains and the app), `client.ts` (the typed Hono client)                                                                             | touch the filesystem, run an Effect                      |
 | `core/`        | orchestration: `index.ts` (`hono()`), `layout.ts` (config → paths and import specifiers: relative inside a package, `pathAlias` inside the app directory, a target's `package` from another package), `packages.ts` (the nearest `package.json` above each output), `components.ts`, `handlers.ts`, `client.ts` | assemble code strings (`make*Code` lives in `generator`) |
@@ -197,7 +205,9 @@ first and to the code second.
 
 The CLI and the Vite plugin both call only `hono()` (`src/core/index.ts`), which runs, stopping at
 the first failure: `parseOpenAPI` → `resolveLayout` + `makePackageRoot` → `checkPackages` →
-`writeComponents` → `writeHandlers` → `writeApp` → (opt-in) `makeClients`. Each `write*` takes the `Layout` and returns an Effect. Anything
+`writeComponents` → `writeHandlers` → `writeApp` → (opt-in) `makeClients`, and under a `#`
+`pathAlias` `completeWritten`, which completes the specifiers of the files written before the
+module they import. Each `write*` takes the `Layout` and returns an Effect. Anything
 that changes what gets generated belongs in `hono()` or below, so the two entry points cannot
 disagree. What only the plugin does (config reload, cleaning split and stale outputs) says why in
 its own comment.
@@ -522,6 +532,11 @@ the workspace root for every case and writes two trees per case:
   that answers the validated data by target, plus the case's `overlay/` (what the generated code
   imports but the generator does not write). `runtime/typecheck.test.ts` runs `tsc -p` on every
   case that has a `tsconfig.json`, and the runtime tests import the apps from here.
+
+The workspace resolves Hono 4, which hono-openapi 1.6.0 takes. An app that imports
+`hono/handler` (`defineHandler`, Hono 5) gets a `node_modules/hono` of its own, linked by
+`scripts/generate.mjs` to the Hono 5 of the `test/hono5` workspace package, which tsc and the
+test runner find first.
 
 A case is `cases/<name>/takibi-hono.config.ts` with `input` under `specs/` and every output under
 `__generated__/<name>/`; a `seed/` is copied in before the CLI runs (the merge case). A case

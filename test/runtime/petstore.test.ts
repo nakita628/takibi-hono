@@ -60,7 +60,7 @@ describe.each(cases)('$name', ({ name }) => {
       expect(await status(name, '/api/2024-01/reports')).toBe(200)
     })
 
-    it('serves a HEAD operation through .on()', async () => {
+    it('answers HEAD with the GET route of the path', async () => {
       expect(await status(name, '/api/pets', { method: 'HEAD' })).toBe(200)
     })
 

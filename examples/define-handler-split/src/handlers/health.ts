@@ -1,8 +1,10 @@
 import { Hono } from 'hono'
-
-import { getHealthHandler } from '../routes'
+import { defineHandler } from 'hono/handler'
+import * as z from 'zod'
 
 export const healthHandler = new Hono().get(
   '/health',
-  getHealthHandler(async () => ({ status: 'ok' as const })),
+  defineHandler({ response: z.object({ status: z.literal('ok') }) })(async () => ({
+    status: 'ok' as const,
+  })),
 )

@@ -9,63 +9,63 @@ export const numbersHandler = new Hono().post(
   validator(
     'json',
     v.object({
-      id: v.optional(
+      id: v.exactOptional(
         v.pipe(
           v.union([
             v.bigint(),
             v.pipe(v.number(), v.integer()),
             v.pipe(v.string(), v.regex(/^-?\d+$/)),
           ]),
-          v.transform((input) => BigInt(input)),
+          v.transform((input) => globalThis.BigInt(input)),
           v.minValue(-9223372036854775808n),
           v.maxValue(9223372036854775807n),
         ),
       ),
-      unsigned: v.optional(
+      unsigned: v.exactOptional(
         v.pipe(
           v.union([
             v.bigint(),
             v.pipe(v.number(), v.integer()),
             v.pipe(v.string(), v.regex(/^-?\d+$/)),
           ]),
-          v.transform((input) => BigInt(input)),
+          v.transform((input) => globalThis.BigInt(input)),
           v.minValue(0n),
           v.maxValue(18446744073709551615n),
         ),
       ),
-      ranged: v.optional(
+      ranged: v.exactOptional(
         v.pipe(
           v.union([
             v.bigint(),
             v.pipe(v.number(), v.integer()),
             v.pipe(v.string(), v.regex(/^-?\d+$/)),
           ]),
-          v.transform((input) => BigInt(input)),
+          v.transform((input) => globalThis.BigInt(input)),
           v.minValue(-9223372036854775808n),
           v.maxValue(9223372036854775807n),
           v.minValue(1n),
           v.maxValue(100n),
         ),
       ),
-      level: v.optional(
+      level: v.exactOptional(
         v.pipe(
           v.union([
             v.bigint(),
             v.pipe(v.number(), v.integer()),
             v.pipe(v.string(), v.regex(/^-?\d+$/)),
           ]),
-          v.transform((input) => BigInt(input)),
+          v.transform((input) => globalThis.BigInt(input)),
           v.union([v.literal(1n), v.literal(2n)]),
         ),
       ),
-      version: v.optional(
+      version: v.exactOptional(
         v.pipe(
           v.union([
             v.bigint(),
             v.pipe(v.number(), v.integer()),
             v.pipe(v.string(), v.regex(/^-?\d+$/)),
           ]),
-          v.transform((input) => BigInt(input)),
+          v.transform((input) => globalThis.BigInt(input)),
           v.literal(5n),
         ),
       ),
@@ -76,13 +76,13 @@ export const numbersHandler = new Hono().post(
             v.pipe(v.number(), v.integer()),
             v.pipe(v.string(), v.regex(/^-?\d+$/)),
           ]),
-          v.transform((input) => BigInt(input)),
+          v.transform((input) => globalThis.BigInt(input)),
           v.minValue(-9223372036854775808n),
           v.maxValue(9223372036854775807n),
         ),
         0n,
       ),
-      maybe: v.optional(
+      maybe: v.exactOptional(
         v.nullable(
           v.pipe(
             v.union([
@@ -90,13 +90,13 @@ export const numbersHandler = new Hono().post(
               v.pipe(v.number(), v.integer()),
               v.pipe(v.string(), v.regex(/^-?\d+$/)),
             ]),
-            v.transform((input) => BigInt(input)),
+            v.transform((input) => globalThis.BigInt(input)),
             v.minValue(-9223372036854775808n),
             v.maxValue(9223372036854775807n),
           ),
         ),
       ),
-      ids: v.optional(
+      ids: v.exactOptional(
         v.array(
           v.pipe(
             v.union([
@@ -104,16 +104,16 @@ export const numbersHandler = new Hono().post(
               v.pipe(v.number(), v.integer()),
               v.pipe(v.string(), v.regex(/^-?\d+$/)),
             ]),
-            v.transform((input) => BigInt(input)),
+            v.transform((input) => globalThis.BigInt(input)),
             v.minValue(-9223372036854775808n),
             v.maxValue(9223372036854775807n),
           ),
         ),
       ),
-      small: v.optional(
+      small: v.exactOptional(
         v.pipe(v.number(), v.integer(), v.minValue(-2147483648), v.maxValue(2147483647)),
       ),
-      ref: v.optional(IdSchema),
+      ref: v.exactOptional(IdSchema),
     }),
   ),
   (c) => {},

@@ -9,6 +9,7 @@ import type {
 } from 'oxc-parser'
 
 import { descendantsWhere, parseSource, textOf } from '../syntax/index.js'
+import { applyRangeOps } from '../utils/index.js'
 
 /**
  * A parsed file. The tree is read for positions and names only; every piece of text that
@@ -31,6 +32,9 @@ type RouteInfo = {
   readonly routePath: string
   /** The handler, the call's last argument, as written. */
   readonly body: string
+  /** The handler as a node of `source`, the file it is in. */
+  readonly last: Node | undefined
+  readonly source: Source
   /** The JSDoc right above the call, if any. */
   readonly comment: string | undefined
   /** The handler is still the stub the generator wrote: nothing of the user's in it. */
@@ -62,6 +66,7 @@ type VariableStatement = {
 const HANDLER_IMPORT_SOURCES = new Set<string>([
   'hono',
   'hono/factory',
+  'hono/handler',
   'hono-openapi',
   'hono-openapi/zod',
   'hono-openapi/valibot',
@@ -83,7 +88,7 @@ const HANDLER_IMPORT_SOURCES = new Set<string>([
   'effect/Schema',
 ])
 
-/** Hono's chain methods; `head` / `trace` go through `.on('METHOD', path, ...)`. */
+/** Hono's chain methods; `trace` goes through `.on('METHOD', path, ...)`. */
 const CHAIN_METHODS: ReadonlySet<string> = new Set([
   'get',
   'post',
@@ -154,16 +159,6 @@ function variableStatements(source: Source): readonly VariableStatement[] {
   })
 }
 
-/** Applied right-to-left so earlier indices are not invalidated. */
-function applyRangeOps(
-  code: string,
-  ops: readonly (readonly [start: number, end: number, text: string])[],
-) {
-  return [...ops]
-    .toSorted(([a], [b]) => b - a)
-    .reduce((acc, [start, end, text]) => acc.slice(0, start) + text + acc.slice(end), code)
-}
-
 /** `.on('METHOD', '/path'` or `.get('/path'`: the start of a route call, as the generator writes it. */
 function routeCallPrefix(method: string, routePath: string) {
   return CHAIN_METHODS.has(method)
@@ -171,25 +166,28 @@ function routeCallPrefix(method: string, routePath: string) {
     : `.on('${method.toUpperCase()}','${routePath}'`
 }
 
+/** A call as the route call it is, or nothing when it registers no route. */
+function toRouteCall(call: CallExpression): readonly RouteCall[] {
+  const { callee } = call
+  if (callee.type !== 'MemberExpression' || callee.property.type !== 'Identifier') return []
+  const name = callee.property
+  const args = call.arguments
+  if (name.name === 'on') {
+    const [methodArg, pathArg] = args
+    if (args.length < 3 || !isStringLiteral(methodArg) || !isStringLiteral(pathArg)) return []
+    return [{ name, method: methodArg.value.toLowerCase(), routePath: pathArg.value, args }]
+  }
+  const [pathArg] = args
+  if (!CHAIN_METHODS.has(name.name) || args.length < 2 || !isStringLiteral(pathArg)) return []
+  return [{ name, method: name.name, routePath: pathArg.value, args }]
+}
+
 /** Every route call in the file, outermost first — the order the tree is walked in. */
 function routeCalls(source: Source): readonly RouteCall[] {
   return descendantsWhere(
     source.program,
     (node): node is CallExpression => node.type === 'CallExpression',
-  ).flatMap((call) => {
-    const { callee } = call
-    if (callee.type !== 'MemberExpression' || callee.property.type !== 'Identifier') return []
-    const name = callee.property
-    const args = call.arguments
-    if (name.name === 'on') {
-      const [methodArg, pathArg] = args
-      if (args.length < 3 || !isStringLiteral(methodArg) || !isStringLiteral(pathArg)) return []
-      return [{ name, method: methodArg.value.toLowerCase(), routePath: pathArg.value, args }]
-    }
-    const [pathArg] = args
-    if (!CHAIN_METHODS.has(name.name) || args.length < 2 || !isStringLiteral(pathArg)) return []
-    return [{ name, method: name.name, routePath: pathArg.value, args }]
-  })
+  ).flatMap(toRouteCall)
 }
 
 /** The JSDoc that ends right before `end`, if one does. */
@@ -206,16 +204,36 @@ function isEmptyHandler(node: Node) {
   )
 }
 
+/** `defineHandler(...)`, by name. */
+function isDefineHandlerCall(node: Node): node is CallExpression {
+  return (
+    node.type === 'CallExpression' &&
+    node.callee.type === 'Identifier' &&
+    node.callee.name === 'defineHandler'
+  )
+}
+
 /**
- * The handler argument of a route call as the generator writes it: the empty handler, or a
- * `defineHandler` definition called with it alone (`getPetsHandler(async (c, { query }) => {})`).
+ * A handler written with `defineHandler`, as the app of `defineHandler` writes each route:
+ * `defineHandler({...})(auth, handler)` with options, `defineHandler(auth, handler)` without.
+ * `head` is what the middleware and the handler are handed to (`defineHandler({...})`, or
+ * `defineHandler`), `args` are those.
+ */
+function inlineHandler(node: Node | undefined) {
+  if (node?.type !== 'CallExpression') return undefined
+  if (isDefineHandlerCall(node.callee)) return { head: node.callee, args: node.arguments }
+  return isDefineHandlerCall(node) ? { head: node.callee, args: node.arguments } : undefined
+}
+
+/**
+ * The handler argument of a route call as the generator writes it: the empty handler, bare or
+ * handed alone to `defineHandler` (`defineHandler({ query })(async (c, { query }) => {})`).
  * The user's middleware before the handler, or a body, makes it theirs.
  */
 function isStubHandler(node: Node) {
   if (isEmptyHandler(node)) return true
-  if (node.type !== 'CallExpression' || node.callee.type !== 'Identifier') return false
-  const [only] = node.arguments
-  return node.arguments.length === 1 && only !== undefined && isEmptyHandler(only)
+  const [only, ...rest] = inlineHandler(node)?.args ?? []
+  return only !== undefined && rest.length === 0 && isEmptyHandler(only)
 }
 
 /**
@@ -253,6 +271,8 @@ function extractRouteInfo(source: Source) {
       method,
       routePath,
       body: last ? textOf(source.code, last) : '',
+      last,
+      source,
       comment: commentBefore(source.code, name.start - 1),
       stub: last === undefined || isStubHandler(last),
     })
@@ -269,7 +289,13 @@ function replaceRouteParts(generated: Source, existingRoutes: ReadonlyMap<string
     const existing = existingRoutes.get(`${method}:${routePath}`)
     if (!existing || existing.stub) continue
     const last = args.at(-1)
-    if (last) ops.push([last.start, last.end, existing.body])
+    if (last === undefined) continue
+    // Under the options the document has now, when the handler is given to `defineHandler`.
+    const kept =
+      existing.last === undefined
+        ? existing.body
+        : mergeHandler(generated, last, existing.source, existing.last)
+    ops.push([last.start, last.end, kept])
   }
   return applyRangeOps(generated.code, ops)
 }
@@ -278,9 +304,9 @@ function replaceRouteParts(generated: Source, existingRoutes: ReadonlyMap<string
  * Merges generated handler file with existing user-modified version.
  *
  * - Route handler bodies present in existing are preserved; generated metadata
- *   (path, describeRoute call) is taken from generated.
- * - A handler that is still the generator's stub, bare or given to a `defineHandler`
- *   definition (`getPetsHandler(async (c, { query }) => {})`), is regenerated.
+ *   (path, describeRoute call) is taken from generated. A handler given to `defineHandler`
+ *   keeps what it is called with, under the generated options (`mergeHandler`).
+ * - A handler that is still the generator's stub is regenerated.
  * - Non-handler statements in existing (helpers, constants) are preserved, except one that
  *   declares a name the generated file declares (a schema in a one-file output).
  * - Imports are reconciled: user imports kept, generator-managed imports overwritten.
@@ -298,7 +324,7 @@ export function mergeHandlerFile(existingCode: string, generatedCode: string) {
   const existingBodyFile = parseSnippet(existingCode.slice(existingImportText.length))
   const generatedNames = declaredNames(generatedFile)
   const handlerRanges = variableStatements(existingBodyFile)
-    .filter((s) => s.text.includes('Handler') || s.names.some((name) => generatedNames.has(name)))
+    .filter((s) => s.names.some((name) => name.endsWith('Handler') || generatedNames.has(name)))
     .map((s) => [s.fullStart, s.end] as const)
   const isInsideHandlerRange = (pos: number) =>
     handlerRanges.some(([start, end]) => pos >= start && pos <= end)
@@ -320,6 +346,377 @@ export function mergeHandlerFile(existingCode: string, generatedCode: string) {
     .replaceAll(/\n{3,}/gu, '\n\n')
     .trim()}\n`
   return restoreRouteComments(assembled, existingRoutes)
+}
+
+/** One call of a method chain: `.get('/pets', ...)`, from the end of what it is called on. */
+type Link = { readonly call: CallExpression; readonly start: number; readonly name: string }
+
+/** A method chain taken apart: what it starts from (`new Hono()`) and its calls, in order. */
+function chainOf(node: Node): { readonly root: Node; readonly links: readonly Link[] } {
+  if (
+    node.type !== 'CallExpression' ||
+    node.callee.type !== 'MemberExpression' ||
+    node.callee.property.type !== 'Identifier'
+  ) {
+    return { root: node, links: [] }
+  }
+  const inner = chainOf(node.callee.object)
+  const link = { call: node, start: node.callee.object.end, name: node.callee.property.name }
+  return { root: inner.root, links: [...inner.links, link] }
+}
+
+/**
+ * The handler of a regenerated route, with what the user gave the existing one: the options of
+ * `defineHandler` are the generated ones (none, when the operation validates nothing any more),
+ * and what it is called with — the middleware and the handler — the user's. A handler written
+ * bare (`(c) => ...`, of an app generated before `defineHandler`) is handed to the generated
+ * `defineHandler`; anything else the user put in its place (a handler of their own module)
+ * stays as it is.
+ */
+function mergeHandler(
+  generated: Source,
+  generatedLast: Node,
+  existing: Source,
+  existingLast: Node,
+) {
+  const written = inlineHandler(generatedLast)
+  const kept = textOf(existing.code, existingLast)
+  if (isStubHandler(existingLast)) return textOf(generated.code, generatedLast)
+  if (written === undefined) return kept
+  const head = textOf(generated.code, written.head)
+  const called = inlineHandler(existingLast)
+  if (called !== undefined) {
+    return `${head}${existing.code.slice(called.head.end, existingLast.end)}`
+  }
+  return existingLast.type === 'ArrowFunctionExpression' ||
+    existingLast.type === 'FunctionExpression'
+    ? `${head}(${kept})`
+    : kept
+}
+
+/** A regenerated route call, with the handler and the route's own middleware of the existing one. */
+function mergeRouteLink(
+  generated: Source,
+  link: Link,
+  route: RouteCall,
+  existing: Source,
+  existingRoute: RouteCall,
+) {
+  const generatedLast = route.args.at(-1)
+  const existingLast = existingRoute.args.at(-1)
+  if (generatedLast === undefined || existingLast === undefined) {
+    return generated.code.slice(link.start, link.call.end)
+  }
+  // What stands between the path and the handler is middleware the user put on the route.
+  const paths = existingRoute.name.name === 'on' ? 2 : 1
+  const middleware = existingRoute.args.slice(paths, -1).map((arg) => textOf(existing.code, arg))
+  const handler = mergeHandler(generated, generatedLast, existing, existingLast)
+  return `${generated.code.slice(link.start, generatedLast.start)}${[...middleware, handler].join(', ')}${generated.code.slice(generatedLast.end, link.call.end)}`
+}
+
+/**
+ * `.route('/', petsHandler)`: a handler file mounted by an entry written before the routes
+ * were registered on the one app. A sub-app of the user's (`.route('/admin', admin)`) is not.
+ */
+function isHandlerMount(link: Link) {
+  const [at, mounted] = link.call.arguments
+  return (
+    link.name === 'route' &&
+    isStringLiteral(at) &&
+    at.value === '/' &&
+    mounted?.type === 'Identifier' &&
+    mounted.name.endsWith('Handler')
+  )
+}
+
+/** The route a call of a chain registers, as `method:path`, or nothing. */
+function keyOfLink(link: Link) {
+  return toRouteCall(link.call).map(routeKeyOf)[0]
+}
+
+/** Where a call of the user's that registers no route stays in the regenerated chain. */
+const CHAIN_START = 'start'
+const CHAIN_END = 'end'
+
+/**
+ * The chain of the regenerated app with what the existing one holds of the user's: what the
+ * chain starts from (`new Hono<Env>()`), the handler and middleware of each route
+ * (`mergeRouteLink`), and every call that registers no route of the document's — `.use(...)`,
+ * `.onError(...)`, `.notFound(...)`. Such a call stays in front of every route it was in front
+ * of, wherever the document has them now, since a middleware runs for the routes registered
+ * behind it; one in front of every route stays in front of them all, a new one included, and
+ * one behind the last (`.notFound(...)`) stays the last. The routes are the generated ones, in
+ * their order, and so is `basePath` when the config has one.
+ */
+function mergeChain(
+  existing: Source,
+  existingInit: Node,
+  generated: Source,
+  generatedInit: Node,
+  keepsRoot: boolean,
+) {
+  const [merged = ''] = mergeChains(existing, [existingInit], generated, [generatedInit], keepsRoot)
+  return merged
+}
+
+/**
+ * `mergeChain` over the chains that hold the routes of an app between them: `api`, or the
+ * groups of a split app. The existing chains are read as one, in their order, and so are the
+ * generated ones, so that a route finds its handler in whichever chain had it and an app
+ * moves between `api` and groups with nothing lost. A call that registers no route goes to
+ * the chain that holds the route it stays in front of; one in front of every route is in the
+ * first chain and one behind the last in the last, each written once.
+ */
+function mergeChains(
+  existing: Source,
+  existingInits: readonly Node[],
+  generated: Source,
+  generatedInits: readonly Node[],
+  keepsRoot: boolean,
+) {
+  const from = existingInits.map(chainOf)
+  const fromLinks = from.flatMap((chain) => chain.links)
+  const to = generatedInits.map(chainOf)
+  const toLinks = to.flatMap((chain) => chain.links)
+  const generatedKeys = new Set(toLinks.flatMap((link) => keyOfLink(link) ?? []))
+  const existingRoutes = new Map(
+    fromLinks
+      .toReversed()
+      .flatMap((link) =>
+        toRouteCall(link.call).map((route) => [routeKeyOf(route), route] as const),
+      ),
+  )
+  // The routes of the existing chains the document still has, by their place in them.
+  const surviving = fromLinks.map((link) => {
+    const key = keyOfLink(link)
+    return key !== undefined && generatedKeys.has(key) ? key : undefined
+  })
+  const order = toLinks.flatMap((link) => keyOfLink(link) ?? [])
+  // The `basePath` of the config stands in for the existing one; without one, it is the user's.
+  // It is `app`'s: the chain of the routes (`keepsRoot` false) has none.
+  const based = !keepsRoot || toLinks.some((link) => link.name === 'basePath')
+  const kept = Map.groupBy(
+    fromLinks.flatMap((link, index) => {
+      if (keyOfLink(link) !== undefined || (link.name === 'basePath' && based)) return []
+      if (isHandlerMount(link)) return []
+      const before = surviving.slice(0, index).some((key) => key !== undefined)
+      const behind = new Set(surviving.slice(index + 1))
+      // The first route of the regenerated chains that it was in front of.
+      const next = order.find((key) => behind.has(key))
+      const anchor = next === undefined ? CHAIN_END : before ? `before ${next}` : CHAIN_START
+      return [{ anchor, text: existing.code.slice(link.start, link.call.end) }]
+    }),
+    (entry) => entry.anchor,
+  )
+  const keptAt = (anchor: string) => (kept.get(anchor) ?? []).map((entry) => entry.text).join('')
+  const firstRoute = order[0]
+  const existingRoot = from[0]?.root
+  return to.map((chain, chainIndex) => {
+    const root =
+      keepsRoot && existingRoot?.type === 'NewExpression'
+        ? textOf(existing.code, existingRoot)
+        : textOf(generated.code, chain.root)
+    const links = chain.links.map((link) => {
+      const [route] = toRouteCall(link.call)
+      if (route === undefined) return generated.code.slice(link.start, link.call.end)
+      const key = routeKeyOf(route)
+      const existingRoute = existingRoutes.get(key)
+      const merged =
+        existingRoute === undefined
+          ? generated.code.slice(link.start, link.call.end)
+          : mergeRouteLink(generated, link, route, existing, existingRoute)
+      return `${key === firstRoute ? keptAt(CHAIN_START) : ''}${keptAt(`before ${key}`)}${merged}`
+    })
+    const start = firstRoute === undefined && chainIndex === 0 ? keptAt(CHAIN_START) : ''
+    const end = chainIndex === to.length - 1 ? keptAt(CHAIN_END) : ''
+    return `${root}${links.join('')}${start}${end}`
+  })
+}
+
+/**
+ * The generated chain, started from what the existing one starts from (`new Hono<Env>()`),
+ * under the `basePath` the user gave it when the config has none.
+ */
+function keepRoot(existing: Source, existingInit: Node, generated: Source, generatedInit: Node) {
+  const from = chainOf(existingInit)
+  const to = chainOf(generatedInit)
+  const root =
+    from.root.type === 'NewExpression'
+      ? textOf(existing.code, from.root)
+      : textOf(generated.code, to.root)
+  const based = to.links.some((link) => link.name === 'basePath')
+  const basePath = from.links.find((link) => link.name === 'basePath')
+  const own =
+    based || basePath === undefined ? '' : existing.code.slice(basePath.start, basePath.call.end)
+  return `${root}${own}${generated.code.slice(to.root.end, generatedInit.end)}`
+}
+
+/**
+ * A definition as the release before the app of `defineHandler` wrote it into this file:
+ * `export const getPetsHandler = defineHandler({...})`, which nothing calls any more.
+ */
+function isFormerDefinition(statement: Statement) {
+  const node = statement.type === 'ExportNamedDeclaration' ? statement.declaration : statement
+  if (node?.type !== 'VariableDeclaration') return false
+  return node.declarations.every(
+    (d) =>
+      d.id.type === 'Identifier' &&
+      d.id.name.endsWith('Handler') &&
+      d.init !== null &&
+      isDefineHandlerCall(d.init) &&
+      d.init.arguments.length === 1 &&
+      d.init.arguments[0]?.type === 'ObjectExpression',
+  )
+}
+
+/** A top-level `const name = init`, exported or not, with the statement that declares it. */
+function variableInits(source: Source) {
+  return source.program.body.flatMap((statement) => {
+    const node = statement.type === 'ExportNamedDeclaration' ? statement.declaration : statement
+    if (node?.type !== 'VariableDeclaration') return []
+    return node.declarations.flatMap((d) =>
+      d.id.type === 'Identifier' && d.init !== null
+        ? [{ name: d.id.name, init: d.init, statement }]
+        : [],
+    )
+  })
+}
+
+/** What a top-level statement is known by: the names it declares, or `default` for the default export. */
+function statementNames(source: Source, statement: Statement) {
+  if (statement.type === 'ExportDefaultDeclaration') return ['default']
+  return declarationOf(source, statement)?.names ?? []
+}
+
+/**
+ * Whether a declaration is a chain of the routes of the app: `api`, or a group of a split app,
+ * each `app.get(...)...` (or `app` alone, for an app without routes).
+ */
+function isChainedOnApp(declaration: { readonly name: string; readonly init: Node }) {
+  const { root } = chainOf(declaration.init)
+  return declaration.name !== 'app' && root.type === 'Identifier' && root.name === 'app'
+}
+
+/** A top-level statement with the comments above it: from the end of the statement before. */
+function withLeadingComments(source: Source, index: number) {
+  const { body } = source.program
+  return source.code.slice(body[index - 1]?.end ?? 0, body[index]?.end ?? 0).trim()
+}
+
+/**
+ * Merges the regenerated app of `defineHandler` — `app`, the one Hono instance, and `api`, the
+ * routes chained on it — with the existing file.
+ *
+ * - `api` is the generated chain with the user's parts of the existing one (`mergeChain`):
+ *   each handler and the middleware in front of it, and the calls that register no route.
+ *   A file whose routes are chained on `app` itself is read the same way.
+ * - `app` keeps what the user made of it: its `Env`, the middleware chained on it.
+ * - What the generated file declares (the components, `app`, `api`, the default
+ *   export) stands in for the existing declaration of that name.
+ * - Every other statement is the user's and is kept, with the comments above it, in front of
+ *   the declaration it stood in front of: `app.use(logger())` between `app` and `api`, where
+ *   it is in front of the routes. One behind the last of them stays at the end.
+ * - Imports are reconciled as `mergeHandlerFile` does, and the JSDoc above a route restored.
+ * - An existing file that does not parse is kept as it is: its edit is still in progress.
+ */
+export function mergeInlineAppFile(existingCode: string, generatedCode: string) {
+  const existingFile = parseSnippet(existingCode)
+  if (existingFile.errors.length > 0) return existingCode
+  const generatedFile = parseSnippet(generatedCode)
+  const existing = new Map(variableInits(existingFile).map((d) => [d.name, d]))
+  const generated = new Map(variableInits(generatedFile).map((d) => [d.name, d]))
+  const existingApp = existing.get('app')
+  const generatedApp = generated.get('app')
+  // A chain of the user's that registers no route (`const guarded = app.use(auth)`) is theirs.
+  const chained = variableInits(existingFile).filter(
+    (d) =>
+      isChainedOnApp(d) &&
+      (d.name === 'api' || chainOf(d.init).links.some((link) => keyOfLink(link) !== undefined)),
+  )
+  // A file whose routes are chained on `app` itself has no chain of its own for them.
+  const routes = chained.length > 0 || existingApp === undefined ? chained : [existingApp]
+  const generatedChains = variableInits(generatedFile).filter(isChainedOnApp)
+  const chains =
+    routes.length === 0
+      ? []
+      : mergeChains(
+          existingFile,
+          routes.map((d) => d.init),
+          generatedFile,
+          generatedChains.map((d) => d.init),
+          false,
+        )
+  const ops = [
+    ...generatedChains.flatMap((d, index) => {
+      const text = chains[index]
+      return text === undefined ? [] : [[d.init.start, d.init.end, text] as const]
+    }),
+    ...(generatedApp === undefined || existingApp === undefined
+      ? []
+      : [
+          [
+            generatedApp.init.start,
+            generatedApp.init.end,
+            chained.length === 0
+              ? // Its routes went to the chains above: only what it starts from stays.
+                keepRoot(existingFile, existingApp.init, generatedFile, generatedApp.init)
+              : mergeChain(existingFile, existingApp.init, generatedFile, generatedApp.init, true),
+          ] as const,
+        ]),
+  ]
+  const merged = parseSnippet(applyRangeOps(generatedCode, ops))
+  // What the generated file declares or imports stands in for a declaration of that name.
+  const declared = new Set([
+    ...merged.program.body.flatMap((statement) => statementNames(merged, statement)),
+    ...importDeclarations(generatedFile).flatMap((decl) =>
+      decl.specifiers.map((specifier) => specifier.local.name),
+    ),
+  ])
+  // A chain of routes the app no longer has under that name (`api` of an app that is split
+  // now, the group of a path that is gone) went into the chains above, and `AppType` with it.
+  const gone = new Set(
+    [...chained.map((d) => d.name), 'AppType'].filter((name) => !declared.has(name)),
+  )
+  const generatedNames = new Set([...declared, ...gone])
+  const firstChain = generatedChains[0]?.name
+  const { body } = existingFile.program
+  // What stood in front of a chain that is gone stays in front of the routes: of the first chain.
+  const anchorOf = (index: number) => {
+    const name = body
+      .slice(index + 1)
+      .flatMap((statement) => statementNames(existingFile, statement))
+      .find((candidate) => generatedNames.has(candidate))
+    return name !== undefined && gone.has(name) ? (firstChain ?? name) : name
+  }
+  const own = Map.groupBy(
+    body.flatMap((statement, index) =>
+      statement.type === 'ImportDeclaration' ||
+      statement.type === 'ExportDefaultDeclaration' ||
+      isRedeclared(statement, generatedNames) ||
+      isFormerDefinition(statement)
+        ? []
+        : [{ anchor: anchorOf(index), text: withLeadingComments(existingFile, index) }],
+    ),
+    (entry) => entry.anchor,
+  )
+  const ownAt = (anchor: string | undefined) => (own.get(anchor) ?? []).map((entry) => entry.text)
+  const placed = new Set<string | undefined>()
+  const code = [
+    ...merged.program.body.flatMap((statement, index) => {
+      if (statement.type === 'ImportDeclaration') return []
+      const anchors = statementNames(merged, statement).filter((name) => !placed.has(name))
+      for (const name of anchors) placed.add(name)
+      return [...anchors.flatMap(ownAt), withLeadingComments(merged, index)]
+    }),
+    // What stood in front of a declaration the file no longer has, and what stood behind all.
+    ...[...own.keys()].filter((anchor) => !placed.has(anchor)).flatMap(ownAt),
+  ].join('\n\n')
+  const imports = mergeImports(existingFile, extractImportSection(merged), code)
+  const assembled = `${[imports, '', code]
+    .join('\n')
+    .replaceAll(/\n{3,}/gu, '\n\n')
+    .trim()}\n`
+  return restoreRouteComments(assembled, extractRouteInfo(existingFile))
 }
 
 /** A route as the merge knows it: `method:path`. */
@@ -375,7 +772,8 @@ function identifierNames(code: string) {
 function helperDeclarations(source: Source) {
   const statements = source.program.body.filter(
     (statement) =>
-      statement.type !== 'ImportDeclaration' && !textOf(source.code, statement).includes('Handler'),
+      statement.type !== 'ImportDeclaration' &&
+      !(declarationOf(source, statement)?.names ?? []).some((name) => name.endsWith('Handler')),
   )
   const declarations = statements.map((statement) => declarationOf(source, statement))
   return declarations.every((declaration) => declaration !== undefined) ? declarations : undefined
@@ -404,7 +802,7 @@ function referencedHelpers(
  * with the imports and the top-level helpers they refer to — a helper without its `export`, so
  * that two files never export one name, and only when neither `generatedCode` nor `ownCode`
  * (the file it is merged into next) declares its name already. For routes that moved from
- * another handler file when `fileNameCase` was switched.
+ * another handler file, as the files written before kebab case do.
  */
 export function mergeRouteBodies(existingCode: string, generatedCode: string, ownCode: string) {
   const existingFile = parseSnippet(existingCode)
@@ -455,6 +853,10 @@ export function isCarriedWhole(existingCode: string, codes: readonly string[]) {
   return helpers.every((helper) => helper.names.every((name) => declared.has(name)))
 }
 
+// `export type AppType = typeof api`: the type of the whole app, which the generator once wrote
+// below `api`. The client is typed by `api` itself now, so an entry that has the line loses it.
+const APP_TYPE = /^export\s+type\s+AppType\s*=\s*typeof\s+api\s*;?[^\S\n]*\n?/mu
+
 export function mergeAppFile(existingCode: string, generatedCode: string) {
   const existingFile = parseSnippet(existingCode)
   if (existingFile.errors.length > 0) return existingCode
@@ -466,9 +868,11 @@ export function mergeAppFile(existingCode: string, generatedCode: string) {
   if (!existingFirst || !existingLast || !generatedFirst || !generatedLast) return generatedCode
   const generatedImportText = extractImportSection(generatedFile)
   const existingImportText = extractImportSection(existingFile)
-  const betweenImportsAndRoutes = existingCode.slice(existingImportText.length, existingFirst.start)
+  const betweenImportsAndRoutes = existingCode
+    .slice(existingImportText.length, existingFirst.start)
+    .replace(APP_TYPE, '')
   const routes = generatedCode.slice(generatedFirst.start, generatedLast.end)
-  const afterRoutes = existingCode.slice(existingLast.end)
+  const afterRoutes = existingCode.slice(existingLast.end).replace(APP_TYPE, '')
   const mergedImports = mergeAppImports(
     existingFile,
     generatedImportText,
@@ -540,7 +944,7 @@ function mergeAppImports(existingFile: Source, generatedImports: string, body: s
 /**
  * The named specifiers of a generator-managed import that are the user's own — `Context`
  * in `import { Hono, type Context } from 'hono'`, `createMiddleware` beside `defineHandler`
- * from 'hono/factory' — as an import of their own, when `body` refers to one of them. The
+ * from 'hono/handler' — as an import of their own, when `body` refers to one of them. The
  * generator's names are left to the generated import.
  */
 function userSpecifiers(
@@ -573,13 +977,22 @@ function mergeImports(existingFile: Source, generatedImports: string, body: stri
       d.specifiers.map(importedName).filter((name) => name !== undefined),
     ),
   )
+  const generatedTypeSources = new Set(
+    generatedDecls.filter((d) => d.importKind === 'type').map((d) => d.source.value),
+  )
   const userImports = importDeclarations(existingFile).flatMap((decl) => {
-    // The generator never writes `import type`, so a type-only import is the user's even
+    // The generator hardly writes `import type`, so a type-only import is the user's even
     // when it names a module the generator imports from (`import type { Pet } from
     // '../components'` beside the generated `import { PetSchema } from '../components'`).
-    if (decl.importKind === 'type') return [textOf(existingFile.code, decl)]
     const spec = decl.source.value
     const named = decl.specifiers.map(importedName).filter((name) => name !== undefined)
+    // Except one it does write.
+    if (decl.importKind === 'type') {
+      return generatedTypeSources.has(spec) &&
+        named.every((name) => generatedNamedImports.has(name))
+        ? []
+        : [textOf(existingFile.code, decl)]
+    }
     if (
       HANDLER_IMPORT_SOURCES.has(spec) ||
       generatedSpecifiers.has(spec) ||

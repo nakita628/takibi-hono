@@ -66,20 +66,21 @@ export const LimitParamsSchema = resolver(
         Type.Refine(
           Type.Refine(
             Type.String({ pattern: '^-?(?:0|[1-9]\\d*)$' }),
-            (value) => Number.isSafeInteger(Number(value)),
+            (value) => globalThis.Number.isSafeInteger(globalThis.Number(value)),
             () => 'must be a safe integer',
           ),
-          (value) => Number(value) >= 1,
+          (value) => globalThis.Number(value) >= 1,
           () => 'must be >= 1',
         ),
-        (value) => Number(value) <= 100,
+        (value) => globalThis.Number(value) <= 100,
         () => 'must be <= 100',
       ),
     )
-      .Decode((value) => Number(value))
-      .Encode((value) => String(value)),
+      .Decode((value) => globalThis.Number(value))
+      .Encode((value) => globalThis.String(value)),
   ),
 )
+
 export const RequestIdParamsSchema = resolver(toStandardSchemaV1(Type.String()))
 
 export const TotalCountHeaderSchema = resolver(toStandardSchemaV1(Type.Integer()))
@@ -95,4 +96,5 @@ export const NotFoundResponse = {
   description: 'Not found',
   content: { 'application/json': { schema: resolver(toStandardSchemaV1(ErrorSchema)) } },
 }
+
 export const BadRequestResponse = { description: 'Bad request' }

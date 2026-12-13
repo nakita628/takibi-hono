@@ -7,6 +7,7 @@ import { readdir, readFile } from '../file/index.js'
 import type { Route } from '../helper/operations.js'
 import { collectRoutes, collectWebhookRoutes } from '../helper/operations.js'
 import { handlerRouteKeys, isCarriedWhole, mergeRouteBodies } from '../merge/index.js'
+import { freeFileName, looseName } from '../utils/index.js'
 import type { Layout, TakibiHonoConfig } from './layout.js'
 
 /** The groups of the handlers directory and the file each is written to. */
@@ -20,21 +21,13 @@ export type HandlerFiles = {
 }
 
 /**
- * A handler file name with its case, `-` and `_` ignored: `real-time-events` as
- * `realtimeevents`. The root keeps its own name, so that it never takes `root.ts`.
- */
-function looseName(name: string) {
-  return name === '__root' ? name : name.replaceAll(/[-_]/gu, '').toLowerCase()
-}
-
-/**
  * The file of each group: the file named as the group when there is one, else an existing file
  * whose name matches once case, `-` and `_` are ignored (`realtimeevents.ts` for
- * `real-time-events`, or a file renamed by hand), else the group's own name. A project written
- * in one case keeps its files when `fileNameCase` is switched. No file is taken twice.
+ * `real-time-events`, or a file renamed by hand), else the group's own name. A project whose
+ * files were written lowercased, before kebab case, keeps them. No file is taken twice.
  *
  * `reserved` are the files of the handlers directory that are no group's (the barrel `index`,
- * `webhooks`, the definitions), which `existing` does not list. A group of such a name
+ * `webhooks`), which `existing` does not list. A group of such a name
  * (`/index`, or `/_index` and `/{index}` in kebab case) is written to that name behind `__`
  * (`__index.ts`, which still exports `indexHandler`) rather than over the reserved file.
  */
@@ -62,11 +55,6 @@ function matchHandlerFiles(
   return new Map(names.map((name) => [name, matched.get(name) ?? name]))
 }
 
-/** `name`, behind as many more `_` as it takes to be none of `used`. */
-function freeFileName(name: string, used: ReadonlySet<string>): string {
-  return used.has(name) ? freeFileName(`_${name}`, used) : name
-}
-
 /**
  * The handler files that hold a route whose first segment is a path parameter (`/{slug}`,
  * `/{org_id}/items`). Such a route matches the first segment of every other group, so the app
@@ -80,38 +68,16 @@ export function parameterFiles(files: HandlerFiles) {
     .map(([group]) => files.fileOf.get(group) ?? group)
 }
 
-/** The groups with no handlers directory read: each group is its own file. */
-export function plainHandlerFiles(openapi: OpenAPI, config: TakibiHonoConfig): HandlerFiles {
-  const groups = collectRoutes(openapi, config.fileNameCase)
-  return {
-    groups,
-    fileOf: new Map([...groups.keys()].map((group) => [group, group])),
-    existing: new Map(),
-  }
-}
-
 /** Reads the handlers directory and works out the file of every group. */
 export function resolveHandlerFiles(openapi: OpenAPI, config: TakibiHonoConfig, layout: Layout) {
   return Effect.gen(function* () {
-    const { handlersDir, definitions } = layout
-    const groups = collectRoutes(openapi, config.fileNameCase)
+    const { handlersDir } = layout
+    const groups = collectRoutes(openapi)
     const webhooks = config.openapi === true && collectWebhookRoutes(openapi).length > 0
-    // A definitions file written into the handlers directory is not a handler file.
-    const definitionsFile =
-      definitions !== undefined &&
-      !definitions.split &&
-      path.dirname(definitions.output) === handlersDir
-        ? path.basename(definitions.output)
-        : undefined
     const entries = yield* readdir(handlersDir)
     const names = entries
       .filter((entry) => entry.endsWith('.ts'))
-      .filter(
-        (entry) =>
-          entry !== 'index.ts' &&
-          entry !== definitionsFile &&
-          !(webhooks && entry === 'webhooks.ts'),
-      )
+      .filter((entry) => entry !== 'index.ts' && !(webhooks && entry === 'webhooks.ts'))
       .map((entry) => entry.slice(0, -'.ts'.length))
       .toSorted()
     const codes = yield* Effect.forEach(names, (name) =>
@@ -122,7 +88,6 @@ export function resolveHandlerFiles(openapi: OpenAPI, config: TakibiHonoConfig, 
       fileOf: matchHandlerFiles([...groups.keys()], names, [
         'index',
         ...(webhooks ? ['webhooks'] : []),
-        ...(definitionsFile === undefined ? [] : [definitionsFile.slice(0, -'.ts'.length)]),
       ]),
       existing: new Map(codes.flatMap(([name, code]) => (code === null ? [] : [[name, code]]))),
     }
@@ -132,8 +97,8 @@ export function resolveHandlerFiles(openapi: OpenAPI, config: TakibiHonoConfig, 
 
 /**
  * Carries into the generated code of each group (`generated`) the handlers its routes have in
- * other existing files, found by method and path: switching `fileNameCase` can move a route to
- * another file (`/user_profiles` and `/user-profiles` are one group in kebab case,
+ * other existing files, found by method and path: a project whose files were written before
+ * kebab case can have a route move to another file (`/user_profiles` and `/user-profiles` are one group in kebab case,
  * `/userProfiles` and `/userprofiles` two, `{org_id}.ts` becomes `org-id.ts`). The imports and
  * helpers the handlers use come with them (`mergeRouteBodies`).
  *

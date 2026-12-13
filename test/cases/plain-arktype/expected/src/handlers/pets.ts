@@ -11,8 +11,10 @@ export const petsHandler = new Hono()
       type({
         'limit?': type('string')
           .pipe((data, ctx) => {
-            const value = /^-?(?:0|[1-9]\d*)$/.test(data) ? Number(data) : Number.NaN
-            return Number.isSafeInteger(value) ? value : ctx.error('an integer')
+            const value = /^-?(?:0|[1-9]\d*)$/.test(data)
+              ? globalThis.Number(data)
+              : globalThis.Number.NaN
+            return globalThis.Number.isSafeInteger(value) ? value : ctx.error('an integer')
           })
           .to('number.integer >= 1 & number.integer <= 100'),
         'tag?': TagSchema,
@@ -28,7 +30,6 @@ export const petsHandler = new Hono()
     sValidator('json', NewPetSchema),
     (c) => {},
   )
-  .on('HEAD', '/pets', sValidator('header', type({ 'x-request-id?': 'string' })), (c) => {})
   .get(
     '/pets/:petId',
     sValidator(
@@ -36,8 +37,10 @@ export const petsHandler = new Hono()
       type({
         petId: type('string')
           .pipe((data, ctx) => {
-            const value = /^-?(?:0|[1-9]\d*)$/.test(data) ? Number(data) : Number.NaN
-            return Number.isSafeInteger(value) ? value : ctx.error('an integer')
+            const value = /^-?(?:0|[1-9]\d*)$/.test(data)
+              ? globalThis.Number(data)
+              : globalThis.Number.NaN
+            return globalThis.Number.isSafeInteger(value) ? value : ctx.error('an integer')
           })
           .to('number.integer >= 1'),
       }),
@@ -50,8 +53,10 @@ export const petsHandler = new Hono()
       'param',
       type({
         petId: type('string').pipe((data, ctx) => {
-          const value = /^-?(?:0|[1-9]\d*)$/.test(data) ? Number(data) : Number.NaN
-          return Number.isSafeInteger(value) ? value : ctx.error('an integer')
+          const value = /^-?(?:0|[1-9]\d*)$/.test(data)
+            ? globalThis.Number(data)
+            : globalThis.Number.NaN
+          return globalThis.Number.isSafeInteger(value) ? value : ctx.error('an integer')
         }),
       }),
     ),
@@ -63,8 +68,10 @@ export const petsHandler = new Hono()
       'param',
       type({
         petId: type('string').pipe((data, ctx) => {
-          const value = /^-?(?:0|[1-9]\d*)$/.test(data) ? Number(data) : Number.NaN
-          return Number.isSafeInteger(value) ? value : ctx.error('an integer')
+          const value = /^-?(?:0|[1-9]\d*)$/.test(data)
+            ? globalThis.Number(data)
+            : globalThis.Number.NaN
+          return globalThis.Number.isSafeInteger(value) ? value : ctx.error('an integer')
         }),
       }),
     ),

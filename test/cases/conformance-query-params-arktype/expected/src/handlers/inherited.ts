@@ -11,32 +11,38 @@ export const inheritedHandler = new Hono().get(
     type('object')
       .pipe(
         (data) =>
-          typeof data === 'object' && data !== null && !Array.isArray(data)
-            ? Object.assign(Object.create(null), data)
+          typeof data === 'object' && data !== null && !globalThis.Array.isArray(data)
+            ? globalThis.Object.assign(globalThis.Object.create(null), data)
             : data,
         type({
           toString: 'string',
           'valueOf?': type('string').pipe((data, ctx) => {
-            const value = /^-?(?:0|[1-9]\d*)$/.test(data) ? Number(data) : Number.NaN
-            return Number.isSafeInteger(value) ? value : ctx.error('an integer')
+            const value = /^-?(?:0|[1-9]\d*)$/.test(data)
+              ? globalThis.Number(data)
+              : globalThis.Number.NaN
+            return globalThis.Number.isSafeInteger(value) ? value : ctx.error('an integer')
           }),
           'hasOwnProperty?': type(/^(?:true|1|yes|on|y|enabled|false|0|no|off|n|disabled)$/i).pipe(
             (data) => /^(?:true|1|yes|on|y|enabled)$/i.test(data),
           ),
           'isPrototypeOf?': type('unknown').pipe(
-            (data) => (data === undefined || Array.isArray(data) ? data : [data]),
+            (data) => (data === undefined || globalThis.Array.isArray(data) ? data : [data]),
             type(
               type('string').pipe((data, ctx) => {
-                const value = /^-?(?:0|[1-9]\d*)$/.test(data) ? Number(data) : Number.NaN
-                return Number.isSafeInteger(value) ? value : ctx.error('an integer')
+                const value = /^-?(?:0|[1-9]\d*)$/.test(data)
+                  ? globalThis.Number(data)
+                  : globalThis.Number.NaN
+                return globalThis.Number.isSafeInteger(value) ? value : ctx.error('an integer')
               }),
             ).array(),
           ),
           'toLocaleString?': type('string').pipe((data, ctx) => {
-            const value = /^-?(?:0|[1-9]\d*)$/.test(data) ? Number(data) : Number.NaN
-            return Number.isSafeInteger(value) ? value : ctx.error('an integer')
+            const value = /^-?(?:0|[1-9]\d*)$/.test(data)
+              ? globalThis.Number(data)
+              : globalThis.Number.NaN
+            return globalThis.Number.isSafeInteger(value) ? value : ctx.error('an integer')
           }),
-        }).narrow((data) => Object.hasOwn(data, 'toString')),
+        }).narrow((data) => globalThis.Object.hasOwn(data, 'toString')),
       )
       .pipe((data) => ({ ...data })),
   ),

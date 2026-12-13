@@ -1,7 +1,9 @@
 import { Hono } from 'hono'
 import { createMiddleware } from 'hono/factory'
+import { defineHandler } from 'hono/handler'
+import * as z from 'zod'
 import type { Pet } from '../components'
-import { getPetsHandler, headPetsHandler, postPetsHandler } from '../routes'
+import { NewPetSchema, PetSchema } from '../components'
 
 const LIMIT = 10
 
@@ -16,15 +18,20 @@ export const petsHandler = new Hono()
   /** Lists the pets kept in memory, up to LIMIT. */
   .get(
     '/pets',
-    getPetsHandler(countRequests, async (c, { query }) => pets.slice(0, query.limit ?? LIMIT)),
+    defineHandler({
+      query: z.object({ limit: z.coerce.number().optional() }),
+    })(countRequests, async (c, { query }) => pets.slice(0, query.limit ?? LIMIT)),
   )
   .post(
     '/pets',
-    postPetsHandler(async (c, { json }) => {
+    defineHandler({ json: NewPetSchema, response: PetSchema })(async (c, { json }) => {
       const pet = { id: pets.length + 1, ...json }
       pets.push(pet)
       c.status(201)
       return pet
     }),
   )
-  .on('HEAD', '/pets', headPetsHandler(async (c) => c.body(null, 200)))
+  .get(
+    '/pets/:petId',
+    defineHandler((c) => c.body(`no pet ${c.req.param('petId')}`, 404)),
+  )

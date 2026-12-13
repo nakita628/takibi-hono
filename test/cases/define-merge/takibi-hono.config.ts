@@ -1,12 +1,14 @@
 import { defineConfig } from 'takibi-hono/config'
 
-// Regeneration over a hand-edited defineHandler output (seed/): the handlers the user gave the
-// definitions, the middleware they put before one, their helper, their JSDoc and the import of
-// their own from hono/factory survive; the definitions module is the spec's again.
+// Regeneration over hand-edited output of `defineHandler: true` (seed/): in a handler file, what
+// the user gave each `defineHandler`, their helpers, their JSDoc and their imports survive, and
+// the options of each `defineHandler` are the spec's again; in the entry, the middleware on the
+// app, the not-found handler and the code beside the app survive, and a handler file the spec
+// added is mounted.
 export default defineConfig({
   input: 'specs/petstore.yaml',
   schema: 'zod',
-  defineHandler: { output: '__generated__/define-merge/src/routes.ts', template: true },
+  defineHandler: true,
   basePath: '/api',
   output: '__generated__/define-merge/src/handlers',
   components: { output: '__generated__/define-merge/src/components/index.ts' },

@@ -12,9 +12,9 @@ export const float32Handler = new Hono().get(
       value: type('string')
         .pipe((data, ctx) => {
           const value = /^-?(?:0|[1-9]\d*)(?:\.\d+)?(?:[eE][+-]?\d+)?$/.test(data)
-            ? Number(data)
-            : Number.NaN
-          return Number.isFinite(value) ? value : ctx.error('a number')
+            ? globalThis.Number(data)
+            : globalThis.Number.NaN
+          return globalThis.Number.isFinite(value) ? value : ctx.error('a number')
         })
         .pipe(type('number').atLeast(-3.4028234663852886e38).atMost(3.4028234663852886e38)),
     }),

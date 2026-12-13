@@ -10,11 +10,15 @@ export const requiredHandler = new Hono().get(
     'query',
     type({
       id: type('string').pipe((data, ctx) => {
-        const value = /^-?(?:0|[1-9]\d*)$/.test(data) ? Number(data) : Number.NaN
-        return Number.isSafeInteger(value) ? value : ctx.error('an integer')
+        const value = /^-?(?:0|[1-9]\d*)$/.test(data)
+          ? globalThis.Number(data)
+          : globalThis.Number.NaN
+        return globalThis.Number.isSafeInteger(value) ? value : ctx.error('an integer')
       }),
       big: type('string')
-        .pipe((data, ctx) => (/^-?\d+$/.test(data) ? BigInt(data) : ctx.error('an integer')))
+        .pipe((data, ctx) =>
+          /^-?\d+$/.test(data) ? globalThis.BigInt(data) : ctx.error('an integer'),
+        )
         .narrow(
           (data, ctx) =>
             (data >= -9223372036854775808n && data <= 9223372036854775807n) ||
@@ -25,17 +29,21 @@ export const requiredHandler = new Hono().get(
       ),
       name: 'string',
       tags: type('unknown').pipe(
-        (data) => (data === undefined || Array.isArray(data) ? data : [data]),
+        (data) => (data === undefined || globalThis.Array.isArray(data) ? data : [data]),
         type(
           type('string').pipe((data, ctx) => {
-            const value = /^-?(?:0|[1-9]\d*)$/.test(data) ? Number(data) : Number.NaN
-            return Number.isSafeInteger(value) ? value : ctx.error('an integer')
+            const value = /^-?(?:0|[1-9]\d*)$/.test(data)
+              ? globalThis.Number(data)
+              : globalThis.Number.NaN
+            return globalThis.Number.isSafeInteger(value) ? value : ctx.error('an integer')
           }),
         ).array(),
       ),
       'note?': type('string').pipe((data, ctx) => {
-        const value = /^-?(?:0|[1-9]\d*)$/.test(data) ? Number(data) : Number.NaN
-        return Number.isSafeInteger(value) ? value : ctx.error('an integer')
+        const value = /^-?(?:0|[1-9]\d*)$/.test(data)
+          ? globalThis.Number(data)
+          : globalThis.Number.NaN
+        return globalThis.Number.isSafeInteger(value) ? value : ctx.error('an integer')
       }),
     }),
   ),

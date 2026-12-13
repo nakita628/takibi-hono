@@ -49,7 +49,7 @@ export const typesHandler = new Hono().post(
             Schema.Record(Schema.String, Schema.Unknown),
           ]).check(
             Schema.makeFilter((input) =>
-              Object.entries(input).every(
+              globalThis.Object.entries(input).every(
                 ([key, value]) =>
                   ['name'].includes(key) ||
                   Schema.is(Schema.toEncoded(Schema.Number.check(Schema.isInt())))(value),

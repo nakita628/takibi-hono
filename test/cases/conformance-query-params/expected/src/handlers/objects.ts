@@ -15,18 +15,22 @@ export const objectsHandler = new Hono().get(
           age: z
             .preprocess(
               (val) =>
-                typeof val === 'string' && /^-?(?:0|[1-9]\d*)$/.test(val) ? Number(val) : val,
+                typeof val === 'string' && /^-?(?:0|[1-9]\d*)$/.test(val)
+                  ? globalThis.Number(val)
+                  : val,
               z.number().int().min(0),
             )
             .exactOptional(),
           active: z.stringbool().exactOptional(),
           ids: z
             .preprocess(
-              (val) => (val === undefined || Array.isArray(val) ? val : [val]),
+              (val) => (val === undefined || globalThis.Array.isArray(val) ? val : [val]),
               z.array(
                 z.preprocess(
                   (val) =>
-                    typeof val === 'string' && /^-?(?:0|[1-9]\d*)$/.test(val) ? Number(val) : val,
+                    typeof val === 'string' && /^-?(?:0|[1-9]\d*)$/.test(val)
+                      ? globalThis.Number(val)
+                      : val,
                   z.number().int(),
                 ),
               ),
@@ -34,14 +38,14 @@ export const objectsHandler = new Hono().get(
             .exactOptional(),
           points: z
             .preprocess(
-              (val) => (val === undefined || Array.isArray(val) ? val : [val]),
+              (val) => (val === undefined || globalThis.Array.isArray(val) ? val : [val]),
               z.array(
                 z.object({
                   x: z
                     .preprocess(
                       (val) =>
                         typeof val === 'string' && /^-?(?:0|[1-9]\d*)$/.test(val)
-                          ? Number(val)
+                          ? globalThis.Number(val)
                           : val,
                       z.number().int(),
                     )
@@ -50,7 +54,7 @@ export const objectsHandler = new Hono().get(
                     .preprocess(
                       (val) =>
                         typeof val === 'string' && /^-?(?:0|[1-9]\d*)$/.test(val)
-                          ? Number(val)
+                          ? globalThis.Number(val)
                           : val,
                       z.number().int(),
                     )
@@ -61,7 +65,7 @@ export const objectsHandler = new Hono().get(
             .exactOptional(),
           tags: z
             .preprocess(
-              (val) => (val === undefined || Array.isArray(val) ? val : [val]),
+              (val) => (val === undefined || globalThis.Array.isArray(val) ? val : [val]),
               z.array(z.string()),
             )
             .exactOptional(),
@@ -70,14 +74,18 @@ export const objectsHandler = new Hono().get(
               min: z
                 .preprocess(
                   (val) =>
-                    typeof val === 'string' && /^-?(?:0|[1-9]\d*)$/.test(val) ? Number(val) : val,
+                    typeof val === 'string' && /^-?(?:0|[1-9]\d*)$/.test(val)
+                      ? globalThis.Number(val)
+                      : val,
                   z.number().int(),
                 )
                 .exactOptional(),
               max: z
                 .preprocess(
                   (val) =>
-                    typeof val === 'string' && /^-?(?:0|[1-9]\d*)$/.test(val) ? Number(val) : val,
+                    typeof val === 'string' && /^-?(?:0|[1-9]\d*)$/.test(val)
+                      ? globalThis.Number(val)
+                      : val,
                   z.number().int(),
                 )
                 .exactOptional(),
@@ -89,13 +97,17 @@ export const objectsHandler = new Hono().get(
         .object({
           from: z.preprocess(
             (val) =>
-              typeof val === 'string' && /^-?(?:0|[1-9]\d*)$/.test(val) ? Number(val) : val,
+              typeof val === 'string' && /^-?(?:0|[1-9]\d*)$/.test(val)
+                ? globalThis.Number(val)
+                : val,
             z.number().int(),
           ),
           to: z
             .preprocess(
               (val) =>
-                typeof val === 'string' && /^-?(?:0|[1-9]\d*)$/.test(val) ? Number(val) : val,
+                typeof val === 'string' && /^-?(?:0|[1-9]\d*)$/.test(val)
+                  ? globalThis.Number(val)
+                  : val,
               z.number().int(),
             )
             .exactOptional(),
@@ -107,14 +119,18 @@ export const objectsHandler = new Hono().get(
           size: z
             .preprocess(
               (val) =>
-                typeof val === 'string' && /^-?(?:0|[1-9]\d*)$/.test(val) ? Number(val) : val,
+                typeof val === 'string' && /^-?(?:0|[1-9]\d*)$/.test(val)
+                  ? globalThis.Number(val)
+                  : val,
               z.number().int(),
             )
             .exactOptional(),
           page: z
             .preprocess(
               (val) =>
-                typeof val === 'string' && /^-?(?:0|[1-9]\d*)$/.test(val) ? Number(val) : val,
+                typeof val === 'string' && /^-?(?:0|[1-9]\d*)$/.test(val)
+                  ? globalThis.Number(val)
+                  : val,
               z.number().int(),
             )
             .exactOptional(),
@@ -126,7 +142,9 @@ export const objectsHandler = new Hono().get(
           age: z
             .preprocess(
               (val) =>
-                typeof val === 'string' && /^-?(?:0|[1-9]\d*)$/.test(val) ? Number(val) : val,
+                typeof val === 'string' && /^-?(?:0|[1-9]\d*)$/.test(val)
+                  ? globalThis.Number(val)
+                  : val,
               z.number().int(),
             )
             .exactOptional(),
@@ -135,7 +153,10 @@ export const objectsHandler = new Hono().get(
       page: z.string().exactOptional(),
       limit: z
         .preprocess(
-          (val) => (typeof val === 'string' && /^-?(?:0|[1-9]\d*)$/.test(val) ? Number(val) : val),
+          (val) =>
+            typeof val === 'string' && /^-?(?:0|[1-9]\d*)$/.test(val)
+              ? globalThis.Number(val)
+              : val,
           z.number().int(),
         )
         .exactOptional(),

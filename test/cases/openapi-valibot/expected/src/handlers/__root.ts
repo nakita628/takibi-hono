@@ -2,7 +2,7 @@ import { Hono } from 'hono'
 import { describeRoute, resolver } from 'hono-openapi'
 import * as v from 'valibot'
 
-export const rootHandler = new Hono().get(
+export const __rootHandler = new Hono().get(
   '/',
   describeRoute({
     operationId: 'health',

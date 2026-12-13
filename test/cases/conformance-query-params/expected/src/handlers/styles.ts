@@ -11,11 +11,13 @@ export const stylesHandler = new Hono().get(
     z.object({
       csv: z
         .preprocess(
-          (val) => (val === undefined || Array.isArray(val) ? val : [val]),
+          (val) => (val === undefined || globalThis.Array.isArray(val) ? val : [val]),
           z.array(
             z.preprocess(
               (val) =>
-                typeof val === 'string' && /^-?(?:0|[1-9]\d*)$/.test(val) ? Number(val) : val,
+                typeof val === 'string' && /^-?(?:0|[1-9]\d*)$/.test(val)
+                  ? globalThis.Number(val)
+                  : val,
               z.number().int(),
             ),
           ),
@@ -23,11 +25,13 @@ export const stylesHandler = new Hono().get(
         .exactOptional(),
       pipes: z
         .preprocess(
-          (val) => (val === undefined || Array.isArray(val) ? val : [val]),
+          (val) => (val === undefined || globalThis.Array.isArray(val) ? val : [val]),
           z.array(
             z.preprocess(
               (val) =>
-                typeof val === 'string' && /^-?(?:0|[1-9]\d*)$/.test(val) ? Number(val) : val,
+                typeof val === 'string' && /^-?(?:0|[1-9]\d*)$/.test(val)
+                  ? globalThis.Number(val)
+                  : val,
               z.number().int(),
             ),
           ),
@@ -35,11 +39,13 @@ export const stylesHandler = new Hono().get(
         .exactOptional(),
       spaces: z
         .preprocess(
-          (val) => (val === undefined || Array.isArray(val) ? val : [val]),
+          (val) => (val === undefined || globalThis.Array.isArray(val) ? val : [val]),
           z.array(
             z.preprocess(
               (val) =>
-                typeof val === 'string' && /^-?(?:0|[1-9]\d*)$/.test(val) ? Number(val) : val,
+                typeof val === 'string' && /^-?(?:0|[1-9]\d*)$/.test(val)
+                  ? globalThis.Number(val)
+                  : val,
               z.number().int(),
             ),
           ),
@@ -51,7 +57,9 @@ export const stylesHandler = new Hono().get(
           age: z
             .preprocess(
               (val) =>
-                typeof val === 'string' && /^-?(?:0|[1-9]\d*)$/.test(val) ? Number(val) : val,
+                typeof val === 'string' && /^-?(?:0|[1-9]\d*)$/.test(val)
+                  ? globalThis.Number(val)
+                  : val,
               z.number().int(),
             )
             .exactOptional(),
@@ -59,7 +67,7 @@ export const stylesHandler = new Hono().get(
         .exactOptional(),
       csv_str: z
         .preprocess(
-          (val) => (val === undefined || Array.isArray(val) ? val : [val]),
+          (val) => (val === undefined || globalThis.Array.isArray(val) ? val : [val]),
           z.array(z.string()),
         )
         .exactOptional(),

@@ -68,6 +68,7 @@ export function makeComponentCode(
     identifiers: makeSchemaIdentifiers(components.schemas ?? {}),
   })
   if (options.split) return entries.map(({ fileName, code }) => ({ fileName, code }))
-  const code = entries.map((entry) => entry.code).join(';')
+  // A blank line between the declarations, as between the schemas: the formatter keeps one.
+  const code = entries.map((entry) => entry.code).join('\n\n')
   return code === '' ? [] : [{ fileName: 'index', code }]
 }

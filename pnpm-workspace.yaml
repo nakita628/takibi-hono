@@ -3,6 +3,9 @@ packages:
   - fixtures/*
   - examples/*
   - test
+  # Hono 5 for the `defineHandler` cases of test/: hono-openapi, which the other cases run, takes
+  # Hono 4 (see test/scripts/generate.mjs).
+  - test/hono5
 # TypeSpec ships every @typespec/* package in one release, so each workspace package takes its
 # version from this catalog (`"catalog:"`) and Renovate moves them together (see renovate.json).
 # Strict mode makes `pnpm add` refuse a version outside the catalog.
@@ -18,3 +21,5 @@ allowBuilds:
   esbuild: false
 minimumReleaseAgeExclude:
   - hono-takibi@0.32.5
+  - oas-truth@0.15.0
+  - schema-truth@0.16.0

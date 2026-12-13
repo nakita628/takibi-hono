@@ -11,7 +11,9 @@ export const httpurlHandler = new Hono().get(
     Schema.toStandardSchemaV1(
       Schema.Struct({
         value: Schema.String.check(
-          Schema.makeFilter((input) => URL.canParse(input) && /^https?:\/\//.test(input)),
+          Schema.makeFilter(
+            (input) => globalThis.URL.canParse(input) && /^https?:\/\//.test(input),
+          ),
         ),
       }),
     ),

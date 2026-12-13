@@ -10,7 +10,7 @@ export const urlHandler = new Hono().get(
     'param',
     Schema.toStandardSchemaV1(
       Schema.Struct({
-        value: Schema.String.check(Schema.makeFilter((input) => URL.canParse(input))),
+        value: Schema.String.check(Schema.makeFilter((input) => globalThis.URL.canParse(input))),
       }),
     ),
   ),

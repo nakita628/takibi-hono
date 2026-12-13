@@ -1,4 +1,4 @@
-import { freeName } from '../helper/identifiers.js'
+import { capitalizeFirst, freeName } from '../utils/index.js'
 
 /**
  * What the typed client is created with, `hc(baseUrl)`: `/` for the same origin, an
@@ -67,14 +67,6 @@ function makeBaseUrl(baseUrl: BaseUrl) {
   }
 }
 
-// `books` to `Books`, and `__root` to `__Root`: the letter is what is capitalized.
-function capitalizeFirst(name: string) {
-  return name.replace(
-    /^([_$]*)(.)/u,
-    (_, lead: string, first: string) => `${lead}${first.toUpperCase()}`,
-  )
-}
-
 /**
  * The typed clients of the generated app, as the `hcWithType` of the Hono guide: the type of a
  * client is declared once, so that it is worked out when this file is compiled and not again
@@ -84,6 +76,7 @@ function capitalizeFirst(name: string) {
  */
 export function makeClientCode(options: ClientCodeOptions) {
   const { imports, declarations, url, names } = makeBaseUrl(options.baseUrl)
+  // The whole app is typed by the `api` its entry exports; a group by its own export.
   const apps = options.groups ?? ['api']
   const clients = apps.map((app) =>
     options.groups === undefined

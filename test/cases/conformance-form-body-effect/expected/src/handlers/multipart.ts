@@ -10,15 +10,15 @@ export const multipartHandler = new Hono().post(
     'form',
     Schema.toStandardSchemaV1(
       Schema.Struct({
-        file: Schema.instanceOf(File),
+        file: Schema.instanceOf(globalThis.File),
         age: Schema.optionalKey(
           Schema.String.check(Schema.isPattern(/^-?(?:0|[1-9]\d*)$/))
             .pipe(
               Schema.decodeTo(
                 Schema.Finite,
                 SchemaTransformation.transform({
-                  decode: (input) => Number(input),
-                  encode: (output) => String(output),
+                  decode: (input) => globalThis.Number(input),
+                  encode: (output) => globalThis.String(output),
                 }),
               ),
             )
@@ -42,7 +42,8 @@ export const multipartHandler = new Hono().post(
             Schema.decodeTo(
               Schema.Unknown,
               SchemaTransformation.transform<unknown, unknown>({
-                decode: (input) => (input === undefined || Array.isArray(input) ? input : [input]),
+                decode: (input) =>
+                  input === undefined || globalThis.Array.isArray(input) ? input : [input],
                 encode: (output) => output,
               }),
             ),
@@ -53,8 +54,8 @@ export const multipartHandler = new Hono().post(
                     Schema.decodeTo(
                       Schema.Finite,
                       SchemaTransformation.transform({
-                        decode: (input) => Number(input),
-                        encode: (output) => String(output),
+                        decode: (input) => globalThis.Number(input),
+                        encode: (output) => globalThis.String(output),
                       }),
                     ),
                   )

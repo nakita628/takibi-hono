@@ -135,33 +135,6 @@ export function usePostPets<TError = unknown>(options?: {
   }
 }
 
-export function getHeadPetsKey() {
-  return ['pets', '/pets', 'HEAD'] as const
-}
-
-export function useHeadPets<TError = unknown>(options?: {
-  mutation?: SWRMutationConfiguration<
-    Awaited<ReturnType<typeof parseResponse<Awaited<ReturnType<typeof client.pets.$head>>>>>,
-    TError,
-    Key,
-    InferRequestType<typeof client.pets.$head>
-  > & { swrKey?: Key; throwOnError?: boolean }
-  options?: ClientRequestOptions
-}) {
-  const { mutation: mutationOptions, options: clientOptions } = options ?? {}
-  const { swrKey: customKey, ...restMutationOptions } = mutationOptions ?? {}
-  const swrKey = customKey ?? getHeadPetsKey()
-  return {
-    swrKey,
-    ...useSWRMutation(
-      swrKey,
-      async (_: Key, { arg }: { arg: InferRequestType<typeof client.pets.$head> }) =>
-        parseResponse(client.pets.$head(arg, clientOptions)),
-      restMutationOptions,
-    ),
-  }
-}
-
 export function getGetPetsPetIdKey(args: InferRequestType<(typeof client.pets)[':petId']['$get']>) {
   return ['pets', '/pets/:petId', args] as const
 }

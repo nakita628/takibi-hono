@@ -11,7 +11,7 @@ export type CountAlias = z.infer<typeof CountAliasSchema>
 
 export const BigSchema = z
   .union([z.bigint(), z.number().int(), z.string().regex(/^-?\d+$/)])
-  .transform((val) => BigInt(val))
+  .transform((val) => globalThis.BigInt(val))
   .pipe(z.int64())
   .meta({ ref: 'Big' })
 
@@ -31,7 +31,19 @@ export const LevelSchema = z
 
 export type Level = z.infer<typeof LevelSchema>
 
-export const NameSchema = z.string().min(2).meta({ ref: 'Name' })
+export const NameSchema = z
+  .string()
+  .check((ctx) => {
+    if ([...ctx.value].length < 2)
+      ctx.issues.push({
+        code: 'too_small',
+        minimum: 2,
+        origin: 'string',
+        inclusive: true,
+        input: ctx.value,
+      })
+  })
+  .meta({ ref: 'Name' })
 
 export type Name = z.infer<typeof NameSchema>
 

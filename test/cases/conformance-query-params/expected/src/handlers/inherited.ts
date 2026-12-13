@@ -10,15 +10,17 @@ export const inheritedHandler = new Hono().get(
     'query',
     z.preprocess(
       (val) =>
-        typeof val === 'object' && val !== null && !Array.isArray(val)
-          ? Object.assign(Object.create(null), val)
+        typeof val === 'object' && val !== null && !globalThis.Array.isArray(val)
+          ? globalThis.Object.assign(globalThis.Object.create(null), val)
           : val,
       z.object({
         toString: z.string(),
         valueOf: z
           .preprocess(
             (val) =>
-              typeof val === 'string' && /^-?(?:0|[1-9]\d*)$/.test(val) ? Number(val) : val,
+              typeof val === 'string' && /^-?(?:0|[1-9]\d*)$/.test(val)
+                ? globalThis.Number(val)
+                : val,
             z.number().int(),
           )
           .default(3)
@@ -26,11 +28,13 @@ export const inheritedHandler = new Hono().get(
         hasOwnProperty: z.stringbool().exactOptional(),
         isPrototypeOf: z
           .preprocess(
-            (val) => (val === undefined || Array.isArray(val) ? val : [val]),
+            (val) => (val === undefined || globalThis.Array.isArray(val) ? val : [val]),
             z.array(
               z.preprocess(
                 (val) =>
-                  typeof val === 'string' && /^-?(?:0|[1-9]\d*)$/.test(val) ? Number(val) : val,
+                  typeof val === 'string' && /^-?(?:0|[1-9]\d*)$/.test(val)
+                    ? globalThis.Number(val)
+                    : val,
                 z.number().int(),
               ),
             ),
@@ -39,7 +43,9 @@ export const inheritedHandler = new Hono().get(
         toLocaleString: z
           .preprocess(
             (val) =>
-              typeof val === 'string' && /^-?(?:0|[1-9]\d*)$/.test(val) ? Number(val) : val,
+              typeof val === 'string' && /^-?(?:0|[1-9]\d*)$/.test(val)
+                ? globalThis.Number(val)
+                : val,
             z.number().int(),
           )
           .exactOptional(),

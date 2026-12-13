@@ -7,8 +7,9 @@ import { emitFiles } from '../emit/index.js'
 import { COMPONENT_KINDS, makeComponentCode } from '../generator/components.js'
 import { makeSchemaDeclarations, makeSchemasPrologue } from '../generator/schemas.js'
 import type { ImportEntry } from '../helper/imports.js'
-import { makeBarrel, withImports } from '../helper/imports.js'
+import { withImports } from '../helper/imports.js'
 import { makeInlineAdapter, makeLibraryImports } from '../helper/library.js'
+import { makeBarrel } from '../utils/index.js'
 import type { Layout, TakibiHonoConfig, Target } from './layout.js'
 import { makeSpecifier } from './layout.js'
 
@@ -31,7 +32,7 @@ function placeEntries(
     const file = path.join(target.output, `${entry.fileName}.ts`)
     return { path: file, code: module(entry.code, file) }
   })
-  const barrel = makeBarrel(entries.map((entry) => entry.fileName))
+  const barrel = makeBarrel(entries.map((entry) => entry.fileName).toSorted())
   return [...files, { path: path.join(target.output, 'index.ts'), code: barrel }]
 }
 
@@ -90,8 +91,8 @@ export function writeComponents(openapi: OpenAPI, config: TakibiHonoConfig, layo
   const prologue = declarations.length > 0 ? makeSchemasPrologue(schemaOptions) : ''
 
   if (layout.aggregate) {
-    // The definitions file holds the components: the definitions writer writes them together.
-    if (layout.aggregate === layout.definitions?.output) return Effect.void
+    // The app of `defineHandler` holds the components: its writer writes them together.
+    if (layout.single && layout.aggregate === layout.app) return Effect.void
     const { parts } = makeAggregateCode(openapi, config, layout)
     if (parts.length === 0) return Effect.void
     return emitFiles([

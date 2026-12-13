@@ -36,7 +36,8 @@ describe('merge', () => {
     const listed = await request('/api/pets?limit=10')
     expect(await listed.json()).toStrictEqual([{ id: 1, name: 'Rex', tag: 'dog' }])
 
-    // A `.on('HEAD', ...)` body and a body on a parameterized path survive too.
+    // HEAD is answered by the GET route: the seed's `.on('HEAD', ...)`, which Hono never calls,
+    // is not written again. A body on a parameterized path survives too.
     const head = await request('/api/pets', { method: 'HEAD' })
     expect(head.status).toBe(200)
     const moved = await request('/api/pets/5')

@@ -15,7 +15,7 @@ export const creditcardHandler = new Hono().get(
         .refine((val) => {
           let sum = 0
           for (let i = 0; i < val.length; i++) {
-            let digit = Number(val[val.length - 1 - i])
+            let digit = globalThis.Number(val[val.length - 1 - i])
             if (i % 2 === 1) {
               digit *= 2
               if (digit > 9) digit -= 9

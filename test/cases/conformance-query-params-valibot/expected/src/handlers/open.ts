@@ -8,20 +8,22 @@ export const openHandler = new Hono().get(
   describeRoute({ operationId: 'queryOpen', responses: { '200': FieldsResponse } }),
   validator(
     'query',
-    v.partial(
-      v.object({
-        page: v.pipe(
+    v.object({
+      page: v.exactOptional(
+        v.pipe(
           v.string(),
           v.regex(/^-?(?:0|[1-9]\d*)$/),
           v.metadata({ type: 'integer' }),
-          v.transform((input) => Number(input)),
+          v.transform((input) => globalThis.Number(input)),
           v.number(),
           v.safeInteger(),
         ),
-        extra: v.pipe(
-          v.partial(v.looseObject({ known: v.string() })),
+      ),
+      extra: v.exactOptional(
+        v.pipe(
+          v.looseObject({ known: v.exactOptional(v.string()) }),
           v.check((input) =>
-            Object.entries(input).every(
+            globalThis.Object.entries(input).every(
               ([key, value]) =>
                 ['known'].includes(key) ||
                 v.safeParse(
@@ -29,7 +31,7 @@ export const openHandler = new Hono().get(
                     v.string(),
                     v.regex(/^-?(?:0|[1-9]\d*)$/),
                     v.metadata({ type: 'integer' }),
-                    v.transform((input) => Number(input)),
+                    v.transform((input) => globalThis.Number(input)),
                     v.number(),
                     v.safeInteger(),
                   ),
@@ -38,8 +40,8 @@ export const openHandler = new Hono().get(
             ),
           ),
         ),
-      }),
-    ),
+      ),
+    }),
   ),
   (c) => {},
 )

@@ -1,13 +1,11 @@
 import { Hono } from 'hono'
 
-import { healthHandler, postsHandler, usersHandler } from './handlers'
+import { healthHandler, usersHandler, postsHandler } from './handlers'
 
-const app = new Hono().basePath('/api')
+export const app = new Hono().basePath('/api')
 
-export const health = app.route('/', healthHandler)
+app.notFound((c) => c.json({ message: 'no such route' }, 404))
 
-export const posts = app.route('/', postsHandler)
-
-export const users = app.route('/', usersHandler)
+export const api = app.route('/', healthHandler).route('/', usersHandler).route('/', postsHandler)
 
 export default app
