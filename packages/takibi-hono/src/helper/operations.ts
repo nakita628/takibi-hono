@@ -1,5 +1,5 @@
 import type { OpenAPI, Operation, Parameter, PathItem, Reference } from 'oas-truth'
-import { schemaRefToName } from 'oas-truth'
+import { isRecord, schemaRefToName } from 'oas-truth'
 
 import { startsAtParameter, toKebabCase } from '../utils/index.js'
 
@@ -21,6 +21,20 @@ export type Route = {
 
 function isInline<T extends object>(value: T | Reference): value is T {
   return !('$ref' in value && typeof value.$ref === 'string')
+}
+
+/**
+ * The Path Items of the document, by path. `paths` is optional (a document may hold only
+ * `webhooks`), and it may carry specification extensions, which are no Path Item whatever
+ * they hold (`x-context-root: /api`, `x-internal: null`): only what is under a path is read.
+ */
+export function pathItemsOf(openapi: OpenAPI): { readonly [path: string]: PathItem } {
+  const paths: { readonly [path: string]: PathItem | undefined } | undefined = openapi.paths
+  return Object.fromEntries(
+    Object.entries(paths ?? {}).flatMap(([path, pathItem]) =>
+      path.startsWith('x-') || !isRecord(pathItem) ? [] : [[path, pathItem]],
+    ),
+  )
 }
 
 /** Follows a local `$ref` into its Components map (`undefined` when it does not resolve). */
@@ -64,7 +78,7 @@ export function makeHandlerFileName(path: string) {
  */
 export function nameHandlerFiles(openapi: OpenAPI) {
   const statics = new Set(
-    Object.keys(openapi.paths)
+    Object.keys(pathItemsOf(openapi))
       .filter((path) => !startsAtParameter(path))
       .map(makeHandlerFileName),
   )
@@ -77,9 +91,8 @@ export function nameHandlerFiles(openapi: OpenAPI) {
 }
 
 export function collectRoutes(openapi: OpenAPI) {
-  const paths: { readonly [path: string]: PathItem } = openapi.paths
   const nameOf = nameHandlerFiles(openapi)
-  return Object.entries(paths).reduce((groups, [path, pathItem]) => {
+  return Object.entries(pathItemsOf(openapi)).reduce((groups, [path, pathItem]) => {
     const routes = makeRoutes(path.replaceAll(/\{([^}]+)\}/gu, ':$1'), pathItem, openapi)
     const name = nameOf(path)
     return routes.length > 0 ? groups.set(name, [...(groups.get(name) ?? []), ...routes]) : groups
@@ -89,6 +102,6 @@ export function collectRoutes(openapi: OpenAPI) {
 /** OAS 3.1 webhooks, each served as `/<name>`. */
 export function collectWebhookRoutes(openapi: OpenAPI) {
   return Object.entries(openapi.webhooks ?? {}).flatMap(([name, pathItem]) =>
-    makeRoutes(`/${name}`, pathItem, openapi),
+    isRecord(pathItem) ? makeRoutes(`/${name}`, pathItem, openapi) : [],
   )
 }

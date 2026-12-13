@@ -618,6 +618,20 @@ export default app2`)
   })
 })
 
+describe('makeAppCode for a document with no operation', () => {
+  it.each([false, true])('imports no handlers module, and exports api (split: %s)', (split) => {
+    expect(makeAppCode([], { basePath: undefined, handlersImport: './handlers', split })).toBe(
+      `import{Hono}from'hono'
+
+const app=new Hono()
+
+export const api=app
+
+export default app`,
+    )
+  })
+})
+
 describe('makeInlineAppCode', () => {
   const context = { lib: 'zod', components: components as never } as const
 

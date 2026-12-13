@@ -793,6 +793,126 @@ export default app
     })
   })
 
+  describe('a document with nothing under paths to route', () => {
+    const EMPTY = "openapi: 3.0.0\ninfo: { title: Empty, version: '1' }\npaths: {}\n"
+    const WEBHOOKS = `openapi: 3.1.0
+info: { title: Webhooks only, version: 1.0.0 }
+webhooks:
+  ping:
+    post:
+      responses:
+        '200': { description: ok }
+`
+    const EMPTY_APP = `import { Hono } from 'hono'
+
+const app = new Hono()
+
+export const api = app
+
+export default app
+`
+
+    it.each([
+      ['no operation', EMPTY],
+      ['webhooks and no paths', WEBHOOKS],
+    ])('writes an app that imports no handlers module (%s)', async (_, spec) => {
+      await fsp.writeFile('doc.yaml', spec)
+      await runGenerator(hono({ input: 'doc.yaml', schema: 'zod' }))
+      expect(list('src')).toStrictEqual(['index.ts'])
+      expect(read('src/index.ts')).toBe(EMPTY_APP)
+    })
+
+    it('writes the webhooks of a document without paths, with hono-openapi', async () => {
+      await fsp.writeFile('doc.yaml', WEBHOOKS)
+      await runGenerator(hono({ input: 'doc.yaml', schema: 'zod', openapi: true }))
+      expect(list('src')).toStrictEqual(['handlers/webhooks.ts', 'index.ts'])
+      expect(read('src/index.ts')).toBe(EMPTY_APP)
+      expect(read('src/handlers/webhooks.ts')).toBe(`import { Hono } from 'hono'
+import { describeRoute } from 'hono-openapi'
+
+export const webhooksHandler = new Hono().post(
+  '/ping',
+  describeRoute({ responses: { '200': { description: 'ok' } } }),
+  (c) => {},
+)
+`)
+    })
+
+    it('writes the one client of api for a split app with no group', async () => {
+      await fsp.writeFile('doc.yaml', EMPTY)
+      await runGenerator(
+        hono({
+          input: 'doc.yaml',
+          schema: 'zod',
+          split: true,
+          client: { output: 'src/client.ts', baseUrl: '/' },
+        }),
+      )
+      expect(read('src/index.ts')).toBe(EMPTY_APP)
+      expect(read('src/client.ts')).toBe(`import { hc } from 'hono/client'
+import type { api } from '.'
+
+type Client = ReturnType<typeof hc<typeof api>>
+
+const hcWithType = (...args: Parameters<typeof hc>): Client => hc<typeof api>(...args)
+
+export const client = hcWithType('/')
+`)
+    })
+
+    it.each([
+      ['layout: split', {}],
+      ['layout: single', { layout: 'single' }],
+    ] as const)('writes the app of defineHandler with no route (%s)', async (_, defineHandler) => {
+      await fsp.writeFile('doc.yaml', EMPTY)
+      await runGenerator(hono({ input: 'doc.yaml', schema: 'zod', defineHandler, split: true }))
+      expect(list('src')).toStrictEqual(['index.ts'])
+      expect(read('src/index.ts')).toBe(`import { Hono } from 'hono'
+
+export const app = new Hono()
+
+export const api = app
+
+export default app
+`)
+    })
+
+    it('reads the paths beside the extensions of paths', async () => {
+      await fsp.writeFile(
+        'doc.yaml',
+        `openapi: 3.0.0
+info: { title: Thing API, version: 0.0.0 }
+paths:
+  x-an-extension-null: null
+  x-codegen-contextRoot: /apis/registry/v2
+  /thing:
+    get:
+      responses:
+        default: { description: ok }
+`,
+      )
+      await runGenerator(
+        hono({
+          input: 'doc.yaml',
+          schema: 'zod',
+          client: { output: 'src/client.ts', baseUrl: '/' },
+          rpc: { output: 'src/rpc.ts' },
+        }),
+      )
+      expect(list('src')).toStrictEqual([
+        'client.ts',
+        'handlers/index.ts',
+        'handlers/thing.ts',
+        'index.ts',
+        'rpc.ts',
+      ])
+      expect(read('src/handlers/thing.ts')).toBe(`import { Hono } from 'hono'
+
+export const thingHandler = new Hono().get('/thing', (c) => {})
+`)
+    })
+  })
+
   describe('a HEAD operation', () => {
     it('writes no route for it: Hono answers HEAD with the GET route of the path', async () => {
       await fsp.writeFile(

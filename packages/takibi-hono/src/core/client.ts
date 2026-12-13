@@ -162,14 +162,14 @@ function writeClient(
     const target = layout.client
     if (client === undefined || target === undefined) return
     const output = yield* resolveWithin(baseDir, target.output)
+    // A document with no operation has no group: its client is the one of `api`, as unsplit.
+    const groups = config.split === true ? makeGroups(openapi, config, layout, handlerFiles) : []
     const code = makeClientCode({
       appImport: yield* appSpecifier(layout, client, target),
       baseUrl: client.baseUrl,
       basePath: config.basePath,
       credentials: client.credentials,
-      ...(config.split === true && {
-        groups: makeGroups(openapi, config, layout, handlerFiles),
-      }),
+      ...(groups.length > 0 && { groups }),
     })
     yield* emit(code, path.dirname(output), output)
   })

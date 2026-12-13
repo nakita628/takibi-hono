@@ -5,6 +5,7 @@ import {
   collectWebhookRoutes,
   makeHandlerFileName,
   nameHandlerFiles,
+  pathItemsOf,
   resolveRef,
 } from './operations.js'
 
@@ -49,6 +50,61 @@ describe('collectRoutes', () => {
         ],
       ],
       ['shared', [{ method: 'delete', path: '/shared', operation: ok, parameters: [] }]],
+    ])
+  })
+})
+
+describe('pathItemsOf', () => {
+  it('reads no Path Item from a document that has webhooks and no paths', () => {
+    expect(
+      pathItemsOf({
+        openapi: '3.1.0',
+        info: { title: 't', version: '1' },
+        webhooks: { ping: { post: ok } },
+      } as never),
+    ).toStrictEqual({})
+  })
+
+  it('leaves out the extensions of paths, whatever they hold', () => {
+    expect(
+      pathItemsOf({
+        openapi: '3.0.0',
+        info: { title: 't', version: '1' },
+        paths: {
+          'x-an-extension-null': null,
+          'x-context-root': '/apis/registry/v2',
+          'x-internal': { get: ok },
+          '/thing': { get: ok },
+        },
+      } as never),
+    ).toStrictEqual({ '/thing': { get: ok } })
+  })
+})
+
+describe('collectRoutes: a document with no Path Item to read', () => {
+  it('collects no route from a document without paths', () => {
+    expect([
+      ...collectRoutes({
+        openapi: '3.1.0',
+        info: { title: 't', version: '1' },
+        webhooks: { ping: { post: ok } },
+      } as never),
+    ]).toStrictEqual([])
+  })
+
+  it('collects the routes beside an extension of paths', () => {
+    expect([
+      ...collectRoutes({
+        openapi: '3.0.0',
+        info: { title: 't', version: '1' },
+        paths: {
+          'x-an-extension-null': null,
+          'x-context-root': '/apis/registry/v2',
+          '/thing': { get: ok },
+        },
+      } as never),
+    ]).toStrictEqual([
+      ['thing', [{ method: 'get', path: '/thing', operation: ok, parameters: [] }]],
     ])
   })
 })

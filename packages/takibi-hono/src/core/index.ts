@@ -3,6 +3,7 @@ import type { OpenAPI, SchemaLib } from 'oas-truth'
 
 import { ImportStyle, makeImportStyle, completeWritten } from '../file/specifier.js'
 import { FormatOptions } from '../format/index.js'
+import { pathItemsOf } from '../helper/operations.js'
 import { parseOpenAPI } from '../openapi/index.js'
 import { makeClients } from './client.js'
 import { writeComponents } from './components.js'
@@ -20,7 +21,10 @@ import { makePackageRoot } from './packages.js'
  */
 export function hono(config: TakibiHonoConfig) {
   return Effect.gen(function* () {
-    const openapi = yield* parseOpenAPI(config.input)
+    const parsed = yield* parseOpenAPI(config.input)
+    // Every generator below, the client generators included, reads `paths` as the Path Items
+    // of the document: without the extensions it may carry, and empty when it is left out.
+    const openapi = { ...parsed, paths: pathItemsOf(parsed) }
     const shape = resolveLayout(config)
     yield* generate(openapi, config, shape).pipe(
       Effect.provideService(ImportStyle, makeImportStyle(config.pathAlias, shape.appDir)),

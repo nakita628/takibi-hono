@@ -407,7 +407,8 @@ function makeAppDeclarations(
   handlers: readonly string[] = [],
 ) {
   const app = `export const app=${makeHono(basePath)}`
-  if (groups === undefined) {
+  // A document with no operation has no group to divide into: its app is `api`, as unsplit.
+  if (groups === undefined || routes.length === 0) {
     return [app, ...handlers, `export const api=app${calls.join('')}`, 'export default app'].join(
       '\n\n',
     )
@@ -642,15 +643,19 @@ export function makeAppCode(
   const handlerOf = nameHandlers(handlerFileNames)
   const groupOf = nameGroups(handlerFileNames)
   const names = files.map(handlerOf)
-  const app = options.split === true ? freeName('app', files.map(groupOf)) : 'app'
+  // A document with no operation has no group to divide into: its app is `api`, as unsplit.
+  const split = options.split === true && files.length > 0
+  const app = split ? freeName('app', files.map(groupOf)) : 'app'
   const created = options.basePath
     ? `new Hono().basePath(${JSON.stringify(options.basePath)})`
     : 'new Hono()'
-  const routes =
-    options.split === true
-      ? files
-          .map((file) => `export const ${groupOf(file)}=${app}.route('/',${handlerOf(file)})`)
-          .join('\n\n')
-      : `export const api=app${names.map((name) => `.route('/',${name})`).join('')}`
-  return `import{Hono}from'hono'\nimport{${files.map(handlerOf).join(',')}}from'${options.handlersImport}'\n\n${options.exportApp === true ? 'export ' : ''}const ${app}=${created}\n\n${routes}\n\nexport default ${app}`
+  const routes = split
+    ? files
+        .map((file) => `export const ${groupOf(file)}=${app}.route('/',${handlerOf(file)})`)
+        .join('\n\n')
+    : `export const api=app${names.map((name) => `.route('/',${name})`).join('')}`
+  // A document with no operation has no handler file, and so no handlers module to import.
+  const imported =
+    names.length > 0 ? `import{${names.join(',')}}from'${options.handlersImport}'\n` : ''
+  return `import{Hono}from'hono'\n${imported}\n${options.exportApp === true ? 'export ' : ''}const ${app}=${created}\n\n${routes}\n\nexport default ${app}`
 }
