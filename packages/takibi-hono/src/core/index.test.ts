@@ -972,6 +972,36 @@ export default app
     })
   })
 
+  describe('a handler file with thousands of routes', () => {
+    // One call per route in one chain: reading the file back for its imports and for the
+    // merge walks a tree as deep as the chain.
+    it('is generated, and merged on the next run', async () => {
+      const paths = Object.fromEntries(
+        Array.from({ length: 2500 }, (_, i) => [
+          `/api/r${i}`,
+          { get: { operationId: `get${i}`, responses: { '200': { description: 'OK' } } } },
+        ]),
+      )
+      await fsp.writeFile(
+        'many.json',
+        JSON.stringify({ openapi: '3.0.0', info: { title: 'Many', version: '1' }, paths }),
+      )
+      const config = { input: 'many.json', schema: 'zod' } as const
+      await runGenerator(hono(config))
+      const file = 'src/handlers/api.ts'
+      await fsp.writeFile(file, read(file).replace('(c) => {}', "(c) => c.text('kept')"))
+      await runGenerator(hono(config))
+      const lines = read(file).split('\n')
+      expect(lines.slice(0, 4)).toStrictEqual([
+        "import { Hono } from 'hono'",
+        '',
+        'export const apiHandler = new Hono()',
+        "  .get('/api/r0', (c) => c.text('kept'))",
+      ])
+      expect(lines.length).toBe(2504)
+    })
+  })
+
   describe('a HEAD operation', () => {
     it('writes no route for it: Hono answers HEAD with the GET route of the path', async () => {
       await fsp.writeFile(

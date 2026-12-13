@@ -44,20 +44,24 @@ function isNode(value: unknown): value is Node {
  * walked over its fields.
  */
 export function walk(node: Node, visit: (node: Node) => void): void {
-  visit(node)
-  const keys =
-    visitorKeys[node.type] ?? Object.keys(node).filter((key) => key !== 'type' && key !== 'parent')
-  for (const key of keys) {
+  // An explicit stack, not recursion: a handler file chains one call per route, so its tree
+  // is as deep as it has routes, and a few thousand of them overflow the call stack.
+  const pending: Node[] = [node]
+  while (pending.length > 0) {
+    const current = pending.pop()
+    if (current === undefined) return
+    visit(current)
+    const keys =
+      visitorKeys[current.type] ??
+      Object.keys(current).filter((key) => key !== 'type' && key !== 'parent')
     // Read by name rather than through `Object.entries`: a node has many more fields than
     // children.
-    const child: unknown = Reflect.get(node, key)
-    if (Array.isArray(child)) {
-      for (const item of child) {
-        if (isNode(item)) walk(item, visit)
-      }
-    } else if (isNode(child)) {
-      walk(child, visit)
-    }
+    const children = keys.flatMap((key): readonly unknown[] => {
+      const child: unknown = Reflect.get(current, key)
+      return Array.isArray(child) ? child : [child]
+    })
+    // Pushed last to first, so that the first child is the next one visited.
+    pending.push(...children.filter(isNode).toReversed())
   }
 }
 
