@@ -101,13 +101,17 @@ const LIBRARIES: { readonly [K in SchemaLib]: Library } = {
       entry: STANDARD_VALIDATOR,
       wrap: (expr) => `Schema.toStandardSchemaV1(${expr})`,
     },
-    reserved: ['Schema', 'Effect', 'SchemaTransformation'],
+    reserved: ['Schema', 'Effect', 'SchemaTransformation', 'SchemaGetter', 'SchemaIssue'],
     imports: [
       { name: 'Effect', from: 'effect' },
       { name: 'Schema', from: 'effect' },
       // schema-truth spells the string transforms (`x-toLowerCase`, `x-toUpperCase`,
       // the boolean decode) through `SchemaTransformation`.
       { name: 'SchemaTransformation', from: 'effect' },
+      // and an `allOf` it cannot merge as a decode through `SchemaGetter` that fails with a
+      // `SchemaIssue`.
+      { name: 'SchemaGetter', from: 'effect' },
+      { name: 'SchemaIssue', from: 'effect' },
     ],
   },
 }

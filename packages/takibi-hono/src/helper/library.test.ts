@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vite-plus/test'
 
-import { makeInlineAdapter } from './library.js'
+import { withImports } from './imports.js'
+import { makeInlineAdapter, makeLibraryImports } from './library.js'
 
 describe('makeInlineAdapter', () => {
   it('drops code-injection x-* keys from inline schemas', () => {
@@ -35,4 +36,28 @@ describe('makeInlineAdapter', () => {
     expect(adapter.wrapSchema?.('X', 'response-content')).toBe('resolver(X)')
     expect(adapter.wrapSchema?.('X', 'header')).toBe('X')
   })
+})
+
+describe('makeLibraryImports', () => {
+  // schema-truth writes an `allOf` it cannot merge as a decode through `SchemaGetter` that
+  // fails with a `SchemaIssue`.
+  it('imports every effect module the code of a schema names', () => {
+    expect(
+      withImports(
+        'export const CSchema=Schema.Unknown.pipe(Schema.decodeTo(Schema.Unknown,{decode:SchemaGetter.transformEffect((input)=>Effect.fail(new SchemaIssue.InvalidValue(input))),encode:SchemaGetter.passthrough()}))',
+        makeLibraryImports('effect'),
+      ),
+    ).toBe(`import{Effect,Schema,SchemaGetter,SchemaIssue}from'effect'
+
+export const CSchema=Schema.Unknown.pipe(Schema.decodeTo(Schema.Unknown,{decode:SchemaGetter.transformEffect((input)=>Effect.fail(new SchemaIssue.InvalidValue(input))),encode:SchemaGetter.passthrough()}))`)
+  })
+
+  it.each(['SchemaGetter', 'SchemaIssue'])(
+    'keeps %s from a type alias of the effect adapter',
+    (name) => {
+      expect(
+        makeInlineAdapter('effect', { resolver: false }).reservedTypeNames?.includes(name),
+      ).toBe(true)
+    },
+  )
 })
