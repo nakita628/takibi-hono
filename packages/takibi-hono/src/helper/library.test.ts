@@ -55,9 +55,7 @@ export const CSchema=Schema.Unknown.pipe(Schema.decodeTo(Schema.Unknown,{decode:
   it.each(['SchemaGetter', 'SchemaIssue'])(
     'keeps %s from a type alias of the effect adapter',
     (name) => {
-      expect(
-        makeInlineAdapter('effect', { resolver: false }).reservedTypeNames?.includes(name),
-      ).toBe(true)
+      expect(makeInlineAdapter('effect', { resolver: false }).reservedTypeNames).toContain(name)
     },
   )
 })

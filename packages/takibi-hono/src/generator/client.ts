@@ -90,7 +90,11 @@ export function makeClientCode(options: ClientCodeOptions) {
   )
   // An app is imported under its own name, unless the file binds that name itself: an
   // environment object exported as `api`, or a group `hc`. It is then imported as `<app>App`.
-  const own = ['hc', ...names, ...clients.flatMap((c) => [c.client, c.type, c.factory])]
+  const own = [
+    'hc',
+    ...names,
+    ...clients.flatMap((entry) => [entry.client, entry.type, entry.factory]),
+  ]
   const imported = (app: string) =>
     own.includes(app) ? freeName(`${app}App`, [...own, ...apps]) : app
   const specifiers = apps.map((app) => (imported(app) === app ? app : `${app} as ${imported(app)}`))

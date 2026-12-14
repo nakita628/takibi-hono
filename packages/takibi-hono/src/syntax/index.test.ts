@@ -29,8 +29,7 @@ describe('walk', () => {
     const calls = Array.from({ length: routes }, (_, i) => `.get('/api/r${i}',(c)=>{})`)
     const program = parseModule(`export const apiHandler=new Hono()${calls.join('')}`)
     expect(
-      descendantsWhere(program, (node): node is typeof node => node.type === 'CallExpression')
-        .length,
-    ).toBe(routes)
+      descendantsWhere(program, (node): node is typeof node => node.type === 'CallExpression'),
+    ).toHaveLength(routes)
   })
 })

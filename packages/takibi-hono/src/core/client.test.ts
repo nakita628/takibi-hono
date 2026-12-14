@@ -9,7 +9,7 @@ import { parseOpenAPI } from '../openapi/index.js'
 import { runGenerator, runGeneratorError } from '../testing/index.js'
 import { ClientError, makeClients } from './client.js'
 import type { ClientConfig, ClientOptions, Layout } from './layout.js'
-import { resolveLayout } from './layout.js'
+import { HOOK_LIBRARIES, resolveLayout } from './layout.js'
 
 const MINI_YAML = `openapi: 3.0.3
 info:
@@ -99,7 +99,7 @@ const client = (output: string, rest: Partial<ClientOptions> = {}): ClientOption
   ...rest,
 })
 
-const read = (dir: string, file: string) => fsp.readFile(path.join(dir, file), 'utf-8')
+const read = (dir: string, file: string) => fsp.readFile(path.join(dir, file), 'utf8')
 
 // Two packages: `web/` and everything else.
 const packageOf = (file: string) => (file.startsWith('web') ? 'web' : 'root')
@@ -148,7 +148,7 @@ describe('makeClients', () => {
         { basePath: '/v1' },
       ),
     )
-    expect(await read(d, 'client.ts')).toBe(`import { hc } from 'hono/client'
+    await expect(read(d, 'client.ts')).resolves.toBe(`import { hc } from 'hono/client'
 import type { api } from './src'
 
 type Client = ReturnType<typeof hc<typeof api>>
@@ -168,7 +168,7 @@ export const client = hcWithType('/', { init: { credentials: 'include' } }).v1
         }),
       }),
     )
-    expect(await read(d, 'src/client.ts')).toBe(`import { hc } from 'hono/client'
+    await expect(read(d, 'src/client.ts')).resolves.toBe(`import { hc } from 'hono/client'
 import type { api } from '.'
 
 const baseUrl = import.meta.env.VITE_API_URL!
@@ -186,7 +186,8 @@ export const client = hcWithType(baseUrl)
     await runGenerator(
       await generate(d, { client: client('lib/client.ts'), rpc: { output: 'rpc.ts' } }),
     )
-    expect(await read(d, 'rpc.ts')).toBe(`import type { ClientRequestOptions } from 'hono/client'
+    await expect(read(d, 'rpc.ts')).resolves
+      .toBe(`import type { ClientRequestOptions } from 'hono/client'
 import { client } from './lib/client'
 
 export async function getPing(options?: ClientRequestOptions) {
@@ -204,7 +205,7 @@ export async function getPing(options?: ClientRequestOptions) {
         { basePath: '/api', split: true },
       ),
     )
-    expect(await read(d, 'client.ts')).toBe(`import { hc } from 'hono/client'
+    await expect(read(d, 'client.ts')).resolves.toBe(`import { hc } from 'hono/client'
 import type { ping } from './src'
 
 type PingClient = ReturnType<typeof hc<typeof ping>>
@@ -213,7 +214,8 @@ const hcPingWithType = (...args: Parameters<typeof hc>): PingClient => hc<typeof
 
 export const pingClient = hcPingWithType('/').api
 `)
-    expect(await read(d, 'rpc.ts')).toBe(`import type { ClientRequestOptions } from 'hono/client'
+    await expect(read(d, 'rpc.ts')).resolves
+      .toBe(`import type { ClientRequestOptions } from 'hono/client'
 import { pingClient } from './client'
 
 export async function getPing(options?: ClientRequestOptions) {
@@ -222,10 +224,28 @@ export async function getPing(options?: ClientRequestOptions) {
 `)
   })
 
+  it.concurrent.each(HOOK_LIBRARIES)(
+    'calls the client of the group of each operation from the %s hooks of a split app',
+    async (library) => {
+      const d = tmpDir(`split_${library}`)
+      await runGenerator(
+        await generate(
+          d,
+          { client: client('client.ts'), [library]: { output: 'hooks.ts' } },
+          { basePath: '/api', split: true },
+        ),
+      )
+      const hooks = await read(d, 'hooks.ts')
+      expect(hooks).toContain("import { pingClient } from './client'")
+      expect(hooks).toContain('pingClient.ping.$get(')
+      expect(hooks).not.toContain(' client.')
+    },
+  )
+
   it.concurrent('delegated type output declares the app type derived from the spec', async () => {
     const d = tmpDir('type_content')
     await runGenerator(await generate(d, { type: { output: 'types.ts' } }))
-    expect(await read(d, 'types.ts'))
+    await expect(read(d, 'types.ts')).resolves
       .toBe(`declare const routes: import('@hono/zod-openapi').OpenAPIHono<
   import('hono/types').Env,
   {
@@ -247,7 +267,8 @@ export default routes
       ),
     )
     // The client is handed out below the base path, so rpc addresses the document's paths.
-    expect(await read(d, 'rpc.ts')).toBe(`import type { ClientRequestOptions } from 'hono/client'
+    await expect(read(d, 'rpc.ts')).resolves
+      .toBe(`import type { ClientRequestOptions } from 'hono/client'
 import { parseResponse } from 'hono/client'
 import { client } from './client'
 
@@ -269,7 +290,7 @@ export async function getPing(options?: ClientRequestOptions) {
         { packageOf },
       ),
     )
-    expect(await read(d, 'web/rpc.ts')).toContain("import { client } from '@acme/client'")
+    await expect(read(d, 'web/rpc.ts')).resolves.toContain("import { client } from '@acme/client'")
   })
 
   it.concurrent('fails when rpc imports the client of another package that names none', async () => {
@@ -299,7 +320,9 @@ export async function getPing(options?: ClientRequestOptions) {
         { packageOf },
       ),
     )
-    expect(await read(d, 'web/client.ts')).toContain("import type { api } from '@acme/api'")
+    await expect(read(d, 'web/client.ts')).resolves.toContain(
+      "import type { api } from '@acme/api'",
+    )
   })
 
   it.concurrent('fails when the client imports the app of another package unnamed', async () => {

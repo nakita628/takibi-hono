@@ -4,8 +4,8 @@ type DeepReadonly<T> = T extends (infer R)[]
     ? { readonly [K in keyof T]: DeepReadonly<T[K]> }
     : T
 type Tag = 'dog' | 'cat' | 'bird'
-type Pet = { id: number; name: string; tag?: Tag | undefined }
-type NewPet = { name: string; tag?: Tag | undefined }
+type Pet = { id: number; name: string; tag?: Tag }
+type NewPet = { name: string; tag?: Tag }
 type Error = { message: string }
 declare const routes: import('@hono/zod-openapi').OpenAPIHono<
   import('hono/types').Env,
@@ -15,22 +15,22 @@ declare const routes: import('@hono/zod-openapi').OpenAPIHono<
     } & {
       '/pets': {
         $get: {
-          input: { query: { limit?: number | undefined; tag?: Tag | undefined } } & {
-            header: { 'X-Request-Id'?: string | undefined }
-          } & { cookie: { session?: string | undefined } }
+          input: { query: { limit?: unknown; tag?: Tag } } & {
+            header: { 'X-Request-Id'?: string }
+          } & { cookie: { session?: string } }
           output: Pet[]
           outputFormat: 'json'
           status: 200
         }
         $post:
           | {
-              input: { header: { 'X-Request-Id'?: string | undefined } } & { json: NewPet }
+              input: { header: { 'X-Request-Id'?: string } } & { json: NewPet }
               output: Pet
               outputFormat: 'json'
               status: 201
             }
           | {
-              input: { header: { 'X-Request-Id'?: string | undefined } } & { json: NewPet }
+              input: { header: { 'X-Request-Id'?: string } } & { json: NewPet }
               output: {}
               outputFormat: string
               status: 400
@@ -39,15 +39,15 @@ declare const routes: import('@hono/zod-openapi').OpenAPIHono<
     } & {
       '/pets/:petId': {
         $get:
-          | { input: { param: { petId: number } }; output: Pet; outputFormat: 'json'; status: 200 }
+          | { input: { param: { petId: unknown } }; output: Pet; outputFormat: 'json'; status: 200 }
           | {
-              input: { param: { petId: number } }
+              input: { param: { petId: unknown } }
               output: Error
               outputFormat: 'json'
               status: 404
             }
         $delete: {
-          input: { param: { petId: number } }
+          input: { param: { petId: unknown } }
           output: {}
           outputFormat: string
           status: 204
@@ -56,9 +56,7 @@ declare const routes: import('@hono/zod-openapi').OpenAPIHono<
     } & {
       '/pets/:petId/photos': {
         $post: {
-          input: { param: { petId: number } } & {
-            json: { caption: string; featured?: boolean | undefined }
-          } & { form: { caption: string; featured?: boolean | undefined } }
+          input: { param: { petId: unknown } } & { form: { caption: string; featured?: boolean } }
           output: {}
           outputFormat: string
           status: 201

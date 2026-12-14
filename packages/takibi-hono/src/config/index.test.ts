@@ -20,7 +20,7 @@ function parseError(config: unknown) {
 
 describe('parseConfig', () => {
   it('accepts the minimal config', async () => {
-    expect(await parse(base)).toStrictEqual(base)
+    await expect(parse(base)).resolves.toStrictEqual(base)
   })
 
   it.each([
@@ -32,13 +32,13 @@ describe('parseConfig', () => {
     'https://example.com/api/v1-json',
     'http://localhost:3000/doc',
   ])('accepts %s as input', async (input) => {
-    expect(await parse({ ...base, input })).toStrictEqual({ ...base, input })
+    await expect(parse({ ...base, input })).resolves.toStrictEqual({ ...base, input })
   })
 
   it.each(['zod', 'valibot', 'typebox', 'arktype', 'effect'])(
     'accepts schema %s',
     async (schema) => {
-      expect(await parse({ ...base, schema })).toStrictEqual({ ...base, schema })
+      await expect(parse({ ...base, schema })).resolves.toStrictEqual({ ...base, schema })
     },
   )
 
@@ -76,7 +76,7 @@ describe('parseConfig', () => {
         mediaTypes: { output: 'src/media', split: false },
       },
     }
-    expect(await parse(config)).toStrictEqual({
+    await expect(parse(config)).resolves.toStrictEqual({
       ...config,
       rpc: { output: 'src/rpc/index.ts', parseResponse: true, docs: false },
       components: {
@@ -112,23 +112,23 @@ describe('parseConfig', () => {
     ['the same origin', '/', '/'],
   ])('accepts a client baseUrl of %s, filling in its defaults', async (_, baseUrl, decoded) => {
     const config = { ...base, client: { output: 'src/client.ts', baseUrl } }
-    expect(await parse(config)).toStrictEqual({
+    await expect(parse(config)).resolves.toStrictEqual({
       ...config,
       client: { ...config.client, baseUrl: decoded },
     })
   })
 
   it('creates the client for the same origin when baseUrl is left out', async () => {
-    expect(await parse({ ...base, client: { output: 'src/client.ts' } })).toStrictEqual({
+    await expect(parse({ ...base, client: { output: 'src/client.ts' } })).resolves.toStrictEqual({
       ...base,
       client: { output: 'src/client.ts', baseUrl: '/' },
     })
   })
 
   it('writes Hono request examples into the docs unless curl is asked for', async () => {
-    expect(
-      await parse({ ...base, docs: { output: 'docs/api.md', entry: 'src/index.ts' } }),
-    ).toStrictEqual({
+    await expect(
+      parse({ ...base, docs: { output: 'docs/api.md', entry: 'src/index.ts' } }),
+    ).resolves.toStrictEqual({
       ...base,
       docs: { output: 'docs/api.md', entry: 'src/index.ts', curl: false },
     })
@@ -139,38 +139,40 @@ describe('parseConfig', () => {
       ...base,
       components: { output: 'src/components/index.ts', package: '@acme/components' },
     }
-    expect(await parse(config)).toStrictEqual(config)
+    await expect(parse(config)).resolves.toStrictEqual(config)
   })
 
-  it.each([true, {}, { layout: 'split' }, { layout: 'single' }])(
+  it.each([true, {}, { split: true }, { split: false }])(
     'accepts defineHandler %j',
     async (defineHandler) => {
       const config = { ...base, defineHandler }
-      expect(await parse(config)).toStrictEqual(config)
+      await expect(parse(config)).resolves.toStrictEqual(config)
     },
   )
 
-  describe.each([{}, { layout: 'split' }, { layout: 'single' }])(
-    'defineHandler %j',
-    (defineHandler) => {
-      it.each([
-        ['client', { client: { output: 'src/client.ts', baseUrl: '/' } }],
-        ['type', { type: { output: 'src/types.ts' } }],
-        ['docs', { docs: { output: 'docs/api.md', curl: true, baseUrl: 'http://localhost:3000' } }],
-        ['output, the directory index.ts stands beside', { output: 'src/server/handlers' }],
-        ['split, the routes divided into groups', { split: true }],
-      ])('takes %s', async (_, extra) => {
-        const config = { ...base, defineHandler, ...extra }
-        expect(await parse(config)).toStrictEqual(config)
-      })
-    },
-  )
+  describe.each([{}, { split: true }])('defineHandler %j', (defineHandler) => {
+    it.each([
+      ['client', { client: { output: 'src/client.ts', baseUrl: '/' } }],
+      ['type', { type: { output: 'src/types.ts' } }],
+      ['docs', { docs: { output: 'docs/api.md', curl: true, baseUrl: 'http://localhost:3000' } }],
+      ['output, the directory index.ts stands beside', { output: 'src/server/handlers' }],
+      ['split, the routes divided into groups', { split: true }],
+    ])('takes %s', async (_, extra) => {
+      const config = { ...base, defineHandler, ...extra }
+      await expect(parse(config)).resolves.toStrictEqual(config)
+    })
+  })
 
   it.each([
     [
       'defineHandler with openapi',
       { ...base, defineHandler: {}, openapi: true },
       'Invalid config: defineHandler cannot be combined with openapi: hono-openapi reads the validators in front of a handler, and defineHandler validates inside it.',
+    ],
+    [
+      'defineHandler.layout, which defineHandler.split replaced',
+      { ...base, defineHandler: { layout: 'single' } },
+      "Invalid config: defineHandler.layout: layout was removed: the handlers are written inline in the app entry unless defineHandler.split is true, which writes a handler file per first path segment (the former default, layout: 'split'). The former layout: 'single', handler files whose handlers the entry registered by name, is no longer generated.",
     ],
     [
       'defineHandler with typebox',
@@ -406,17 +408,20 @@ describe('readConfig', () => {
     inConfigDir({
       'takibi-hono.config.ts': "export default { input: 'openapi.yaml', schema: 'valibot' }\n",
     })
-    expect(await read()).toStrictEqual({ input: 'openapi.yaml', schema: 'valibot' })
+    await expect(read()).resolves.toStrictEqual({ input: 'openapi.yaml', schema: 'valibot' })
   })
 
   it('loads the config file it is given', async () => {
     inConfigDir({ 'api.config.ts': "export default { input: 'main.tsp', schema: 'effect' }\n" })
-    expect(await read('api.config.ts')).toStrictEqual({ input: 'main.tsp', schema: 'effect' })
+    await expect(read('api.config.ts')).resolves.toStrictEqual({
+      input: 'main.tsp',
+      schema: 'effect',
+    })
   })
 
   it('reports a missing config as notFound, naming the path it looked for', async () => {
     const dir = inConfigDir({})
-    expect(await readError()).toStrictEqual(
+    await expect(readError()).resolves.toStrictEqual(
       new ConfigError({
         message: `Config not found: ${path.join(dir, 'takibi-hono.config.ts')}\nCreate takibi-hono.config.ts in the current directory. See https://github.com/nakita628/takibi-hono#configuration for an example.`,
         notFound: true,
@@ -429,7 +434,7 @@ describe('readConfig', () => {
     ['exports undefined by default', 'export default undefined\n'],
   ])('rejects a config that %s', async (_, source) => {
     const dir = inConfigDir({ 'takibi-hono.config.ts': source })
-    expect(await readError()).toStrictEqual(
+    await expect(readError()).resolves.toStrictEqual(
       new ConfigError({
         message: `Config must export default object from ${path.join(dir, 'takibi-hono.config.ts')}\nDid you forget \`export default defineConfig({ ... })\`?`,
       }),
@@ -438,12 +443,12 @@ describe('readConfig', () => {
 
   it('reports an exception thrown while importing', async () => {
     inConfigDir({ 'takibi-hono.config.ts': "throw new Error('boom')\n" })
-    expect(await readError()).toStrictEqual(new ConfigError({ message: 'boom' }))
+    await expect(readError()).resolves.toStrictEqual(new ConfigError({ message: 'boom' }))
   })
 
   it('reports validation failures verbatim', async () => {
     inConfigDir({ 'takibi-hono.config.ts': "export default { input: 'a.yaml', schema: 'yup' }\n" })
-    expect(await readError()).toStrictEqual(
+    await expect(readError()).resolves.toStrictEqual(
       new ConfigError({
         message:
           'Invalid config: schema: Expected "zod" | "valibot" | "typebox" | "arktype" | "effect"',

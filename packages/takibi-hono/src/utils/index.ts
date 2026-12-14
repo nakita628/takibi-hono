@@ -18,7 +18,7 @@ export function toKebabCase(segment: string) {
 }
 
 /** Whether the first segment of `path` holds a path parameter (`/{slug}`, `/{org_id}/items`). */
-export function startsAtParameter(path: string) {
+export function isParameterPath(path: string) {
   return path.split('/').find(Boolean)?.includes('{') === true
 }
 
@@ -78,7 +78,7 @@ export function toHandlerVarName(fileName: string) {
   const head = first.replace(/^[A-Z]+(?=s?(?:[^A-Za-z]|$))|^[A-Z]+(?=[A-Z][a-z])|^[A-Z]/u, (caps) =>
     caps.toLowerCase(),
   )
-  const base = `${head}${rest.map((w) => w.charAt(0).toUpperCase() + w.slice(1)).join('')}`
+  const base = `${head}${rest.map((word) => word.charAt(0).toUpperCase() + word.slice(1)).join('')}`
   // A path segment can start with a digit (`/2010-04-01`).
   return `${/^[0-9]/u.test(base) ? '_' : ''}${base}Handler`
 }

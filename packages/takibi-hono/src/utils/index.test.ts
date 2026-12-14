@@ -8,7 +8,7 @@ import {
   freeName,
   looseName,
   makeBarrel,
-  startsAtParameter,
+  isParameterPath,
   toHandlerVarName,
   toKebabCase,
   toSpecifier,
@@ -27,14 +27,14 @@ describe('toKebabCase', () => {
   })
 })
 
-describe('startsAtParameter', () => {
+describe('isParameterPath', () => {
   it.each([
     ['/{slug}', true],
     ['/{org_id}/items', true],
     ['/pets/{petId}', false],
     ['/', false],
   ])('%s → %s', (path, expected) => {
-    expect(startsAtParameter(path)).toBe(expected)
+    expect(isParameterPath(path)).toBe(expected)
   })
 })
 
@@ -151,7 +151,7 @@ describe('debounce', () => {
     vi.advanceTimersByTime(60)
     expect(callback).toHaveBeenCalledTimes(0)
     vi.advanceTimersByTime(40)
-    expect(callback).toHaveBeenCalledTimes(1)
+    expect(callback).toHaveBeenCalledOnce()
     vi.useRealTimers()
   })
 })

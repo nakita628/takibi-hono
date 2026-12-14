@@ -25,13 +25,7 @@ type HandlerContext = {
   /** Component identifiers the handler may reference, with their module specifier. */
   readonly imports: readonly ImportEntry[]
   /**
-   * `defineHandler: { layout: 'single' }`: the handler of each route, by {@link routeKey},
-   * which the handler file exports as `defineHandler({...})(handler)` for the app entry to
-   * register, in place of a `new Hono()` of its own.
-   */
-  readonly handlers?: ReadonlyMap<string, string> | undefined
-  /**
-   * `defineHandler: { layout: 'split' }`: the handler of each route is written in the route,
+   * `defineHandler: { split: true }`: the handler of each route is written in the route,
    * `defineHandler({...})(handler)`, in place of the validator middleware.
    */
   readonly inline?: boolean | undefined
@@ -208,7 +202,10 @@ function makeDescribeRoute(
     Object.entries(operation)
       // A TypeSpec document compiles to an Operation that carries `summary: undefined`;
       // `describeRoute` types the field as `string`, so an undefined one is left out.
-      .filter(([key, value]) => DESCRIBE_ROUTE_KEYS.has(key) && value !== undefined)
+      .filter(
+        ([key, value]: readonly [string, unknown]) =>
+          DESCRIBE_ROUTE_KEYS.has(key) && value !== undefined,
+      )
       // YAML reads an unquoted `operationId: true` (or `404`) as a boolean (or number).
       .map(([key, value]): [string, unknown] => {
         if (key === 'operationId' && (typeof value === 'boolean' || typeof value === 'number')) {
@@ -273,9 +270,12 @@ type TextRefContext = {
  * stays a reference, and so keeps its `$ref` in the document; a recursive one stays too.
  */
 function inlineTextRefs(schema: Schema, context: TextRefContext): Schema {
-  const name = schema.$ref?.startsWith('#/components/schemas/') && schemaRefToName(schema.$ref)
-  const target = name ? context.schemas?.[name] : undefined
-  if (name && target && !context.seen.has(name)) {
+  const name =
+    schema.$ref?.startsWith('#/components/schemas/') === true
+      ? schemaRefToName(schema.$ref)
+      : undefined
+  const target = name === undefined ? undefined : context.schemas?.[name]
+  if (name !== undefined && target !== undefined && !context.seen.has(name)) {
     const inlined = inlineTextRefs(target, { ...context, seen: new Set([...context.seen, name]) })
     const { adapter, paramIn } = context
     if (adapter.toExpression(inlined, paramIn) !== adapter.toExpression(inlined)) {
@@ -374,7 +374,8 @@ function makeValidators(
   const body = resolveRef(route.operation.requestBody, components?.requestBodies)
   const media = Object.entries(body?.content ?? {}).flatMap(([type, value]) => {
     const target = bodyTarget(type)
-    return target && 'schema' in value && value.schema
+    // A media type written with a `schema:` key and nothing after it holds no schema.
+    return target !== undefined && 'schema' in value && isRecord(value.schema)
       ? [{ type, target, schema: value.schema }]
       : []
   })
@@ -413,7 +414,9 @@ function makeResponseSchema(
     .flatMap(([, raw]) => {
       const response = resolveRef(raw, components?.responses)
       return Object.entries(response?.content ?? {}).flatMap(([type, media]) =>
-        bodyTarget(type) === 'json' && 'schema' in media && media.schema ? [media.schema] : [],
+        bodyTarget(type) === 'json' && 'schema' in media && isRecord(media.schema)
+          ? [media.schema]
+          : [],
       )
     })
   // Two responses that spell the same schema (`200` and `201` both `Pet`) are one schema.
@@ -449,31 +452,6 @@ function makeInlineHandler(route: Route, context: InlineAppContext, adapter: Com
   return `defineHandler({${options.join(',')}})(async(c${input})=>{})`
 }
 
-/**
- * The app entry of `defineHandler: { layout: 'single' }` (`makeAppDeclarations`): every route
- * is registered on the one Hono instance by the handler its handler file exports. `routes` are
- * in the order they are registered.
- */
-export function makeRegisteredAppCode(
-  routes: readonly Route[],
-  names: ReadonlyMap<string, string>,
-  options: {
-    readonly basePath: string | undefined
-    readonly handlersImport: string
-    readonly groups?: RouteGroups | undefined
-  },
-) {
-  const handlers = routes.map(
-    (route) => names.get(routeKey(route)) ?? toOperationVarName(route.method, route.path),
-  )
-  const calls = routes.map((route, index) =>
-    makeRouteCall(route.method, [quote(route.path), handlers[index] ?? '']),
-  )
-  const imported =
-    handlers.length > 0 ? `import{${handlers.join(',')}}from'${options.handlersImport}'\n` : ''
-  return `import{Hono}from'hono'\n${imported}\n${makeAppDeclarations(options.basePath, routes, calls, options.groups)}`
-}
-
 /** What a `defineHandler` is built from: the library and the schemas it may refer to. */
 export type InlineAppContext = Pick<HandlerContext, 'lib' | 'components'>
 
@@ -489,7 +467,8 @@ export function nameOperations(routes: readonly Route[]) {
 }
 
 /**
- * The app of `defineHandler: { layout: 'single' }`, without imports (`makeAppDeclarations`):
+ * The app of `defineHandler` with its handlers inline, without imports
+ * (`makeAppDeclarations`):
  * the handler of each route is a declaration of its own,
  * `const getPetsHandler=defineHandler({...})(handler)`, and the routes are chained on the one
  * Hono instance by name (`.get('/pets',getPetsHandler)`). A handler declared apart is typed
@@ -581,18 +560,6 @@ export function makeHandlerCode(
   routes: readonly Route[],
   context: HandlerContext,
 ) {
-  const handlers = context.handlers
-  if (handlers !== undefined) {
-    const adapter = makeInlineAdapter(context.lib, { resolver: false })
-    const declarations = routes.map((route) => {
-      const name = handlers.get(routeKey(route)) ?? toOperationVarName(route.method, route.path)
-      return `export const ${name}=${makeInlineHandler(route, context, adapter)}`
-    })
-    return withImports(declarations.join('\n\n'), [
-      ...makeLibraryImports(context.lib).filter((entry) => entry.name !== 'Hono'),
-      ...context.imports,
-    ])
-  }
   if (context.inline === true) {
     const adapter = makeInlineAdapter(context.lib, { resolver: false })
     const calls = routes.map((route) =>

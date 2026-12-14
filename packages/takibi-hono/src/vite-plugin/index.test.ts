@@ -91,7 +91,7 @@ describe('takibiHonoVite', () => {
   })
 
   it('loads the config, watches it and its input documents, generates and reloads', async () => {
-    const log = vi.spyOn(console, 'log').mockImplementation(() => undefined)
+    const log = vi.spyOn(console, 'log').mockReturnValue(undefined)
     const plugin = takibiHonoVite()
     const { server, addedPaths, sentMessages } = createMockServer()
     plugin.configureServer(server)
@@ -116,7 +116,7 @@ describe('takibiHonoVite', () => {
   })
 
   it('watches no file for a document behind a URL', async () => {
-    vi.spyOn(console, 'log').mockImplementation(() => undefined)
+    vi.spyOn(console, 'log').mockReturnValue(undefined)
     const plugin = takibiHonoVite()
     const input = 'https://example.com/api/v1-json'
     const { server, addedPaths, sentMessages } = createMockServer({ input, schema: 'zod' })
@@ -146,7 +146,7 @@ describe('takibiHonoVite', () => {
       '❌ config: boom',
     ],
   ])('reports %s and does not generate', async (_, override, message) => {
-    const error = vi.spyOn(console, 'error').mockImplementation(() => undefined)
+    const error = vi.spyOn(console, 'error').mockReturnValue(undefined)
     const plugin = takibiHonoVite()
     const { server } = createMockServer()
     plugin.configureServer({ ...server, ...override })
@@ -158,20 +158,20 @@ describe('takibiHonoVite', () => {
   })
 
   it('reports a generation failure as a log line', async () => {
-    const log = vi.spyOn(console, 'log').mockImplementation(() => undefined)
+    const log = vi.spyOn(console, 'log').mockReturnValue(undefined)
     vi.mocked(hono).mockReturnValueOnce(Effect.fail(new OpenAPIError({ message: 'parse failed' })))
     const plugin = takibiHonoVite()
     const { server, sentMessages } = createMockServer()
     plugin.configureServer(server)
 
     await vi.waitFor(() => {
-      expect(sentMessages.length).toBe(1)
+      expect(sentMessages).toHaveLength(1)
     })
     expect(log.mock.calls.at(-1)).toStrictEqual(['❌ takibi-hono: parse failed'])
   })
 
   it('invalidates the cached config module before loading it', async () => {
-    vi.spyOn(console, 'log').mockImplementation(() => undefined)
+    vi.spyOn(console, 'log').mockReturnValue(undefined)
     const invalidated: unknown[] = []
     const plugin = takibiHonoVite()
     const { server, sentMessages } = createMockServer()
@@ -189,18 +189,18 @@ describe('takibiHonoVite', () => {
     })
 
     await vi.waitFor(() => {
-      expect(sentMessages.length).toBe(1)
+      expect(sentMessages).toHaveLength(1)
     })
     expect(invalidated).toStrictEqual([node])
   })
 
   it('regenerates once for a burst of input changes and ignores other files', async () => {
-    vi.spyOn(console, 'log').mockImplementation(() => undefined)
+    vi.spyOn(console, 'log').mockReturnValue(undefined)
     const plugin = takibiHonoVite()
     const { server, watcherCallbacks, sentMessages } = createMockServer()
     plugin.configureServer(server)
     await vi.waitFor(() => {
-      expect(sentMessages.length).toBe(1)
+      expect(sentMessages).toHaveLength(1)
     })
     const [onChange] = watcherCallbacks
     onChange?.('change', path.join(process.cwd(), 'src', 'handler.ts'))
@@ -208,13 +208,13 @@ describe('takibiHonoVite', () => {
     onChange?.('change', path.join(process.cwd(), 'spec', 'models.tsp'))
 
     await vi.waitFor(() => {
-      expect(sentMessages.length).toBe(2)
+      expect(sentMessages).toHaveLength(2)
     })
     expect(vi.mocked(hono)).toHaveBeenCalledTimes(2)
   })
 
   it('reloads the config when it changes, removing generated outputs it no longer names', async () => {
-    const log = vi.spyOn(console, 'log').mockImplementation(() => undefined)
+    const log = vi.spyOn(console, 'log').mockReturnValue(undefined)
     const plugin = takibiHonoVite()
     const { server, sentMessages, state } = createMockServer({
       input: 'openapi.yaml',
@@ -227,7 +227,7 @@ describe('takibiHonoVite', () => {
     write(path.join(cwd, 'old/components.ts'))
     plugin.configureServer(server)
     await vi.waitFor(() => {
-      expect(sentMessages.length).toBe(1)
+      expect(sentMessages).toHaveLength(1)
     })
 
     const next = {
@@ -239,10 +239,10 @@ describe('takibiHonoVite', () => {
     state.config = next
     const configFile = path.join(cwd, 'takibi-hono.config.ts')
     expect(plugin.handleHotUpdate({ file: configFile, server })).toStrictEqual([])
-    expect(plugin.handleHotUpdate({ file: 'src/other.ts', server })).toBe(undefined)
+    expect(plugin.handleHotUpdate({ file: 'src/other.ts', server })).toBeUndefined()
 
     await vi.waitFor(() => {
-      expect(sentMessages.length).toBe(2)
+      expect(sentMessages).toHaveLength(2)
     })
     expect(fs.existsSync(path.join(cwd, 'old/components.ts'))).toBe(false)
     expect(fs.readFileSync(path.join(cwd, 'old/handlers/users.ts'), 'utf8')).toBe('handler body')
@@ -257,7 +257,7 @@ describe('takibiHonoVite', () => {
   })
 
   it('removes the typed client when the reloaded config no longer names it', async () => {
-    const log = vi.spyOn(console, 'log').mockImplementation(() => undefined)
+    const log = vi.spyOn(console, 'log').mockReturnValue(undefined)
     const plugin = takibiHonoVite()
     const base = { input: 'openapi.yaml', schema: 'zod' }
     const { server, sentMessages, state } = createMockServer({
@@ -270,7 +270,7 @@ describe('takibiHonoVite', () => {
     write(path.join(cwd, 'old/rpc.ts'))
     plugin.configureServer(server)
     await vi.waitFor(() => {
-      expect(sentMessages.length).toBe(1)
+      expect(sentMessages).toHaveLength(1)
     })
 
     state.config = {
@@ -280,7 +280,7 @@ describe('takibiHonoVite', () => {
     }
     plugin.handleHotUpdate({ file: path.join(cwd, 'takibi-hono.config.ts'), server })
     await vi.waitFor(() => {
-      expect(sentMessages.length).toBe(2)
+      expect(sentMessages).toHaveLength(2)
     })
     expect(fs.existsSync(path.join(cwd, 'old/client.ts'))).toBe(false)
     expect(fs.existsSync(path.join(cwd, 'old/rpc.ts'))).toBe(false)
@@ -288,7 +288,7 @@ describe('takibiHonoVite', () => {
   })
 
   it('empties split directories before generating, leaving handlers and other files alone', async () => {
-    const log = vi.spyOn(console, 'log').mockImplementation(() => undefined)
+    const log = vi.spyOn(console, 'log').mockReturnValue(undefined)
     const cwd = process.cwd()
     write(path.join(cwd, 'src/handlers/users.ts'), 'users handler body')
     write(path.join(cwd, 'src/handlers/pets.ts'), 'pets handler body')
@@ -308,7 +308,7 @@ describe('takibiHonoVite', () => {
     plugin.configureServer(server)
 
     await vi.waitFor(() => {
-      expect(sentMessages.length).toBe(1)
+      expect(sentMessages).toHaveLength(1)
     })
     expect(fs.readdirSync(path.join(cwd, 'src/handlers')).sort()).toStrictEqual([
       'README.md',

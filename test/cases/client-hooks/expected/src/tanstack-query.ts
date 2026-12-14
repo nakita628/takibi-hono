@@ -47,7 +47,7 @@ export function getQueryOptions<
   })
 }
 
-export function use<
+export function useGet<
   TData = Awaited<ReturnType<typeof parseResponse<Awaited<ReturnType<typeof client.$get>>>>>,
   TError = DefaultError,
 >(
@@ -72,7 +72,7 @@ export function use<
   )
 }
 
-export function useSuspense<
+export function useSuspenseGet<
   TData = Awaited<ReturnType<typeof parseResponse<Awaited<ReturnType<typeof client.$get>>>>>,
   TError = DefaultError,
 >(

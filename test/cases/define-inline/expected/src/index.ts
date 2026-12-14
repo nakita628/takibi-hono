@@ -1,8 +1,15 @@
+import { Hono } from 'hono'
 import { defineHandler } from 'hono/handler'
 import * as z from 'zod'
-import { TagSchema, PetSchema, NewPetSchema } from '../components'
+import { TagSchema, PetSchema, NewPetSchema } from './components'
 
-export const getPetsHandler = defineHandler({
+export const app = new Hono()
+
+const getHandler = defineHandler({ response: z.object({ status: z.literal('ok') }) })(async (
+  c,
+) => {})
+
+const getPetsHandler = defineHandler({
   query: z.object({
     limit: z
       .preprocess(
@@ -18,13 +25,13 @@ export const getPetsHandler = defineHandler({
   response: z.array(PetSchema),
 })(async (c, { query, header, cookie }) => {})
 
-export const postPetsHandler = defineHandler({
+const postPetsHandler = defineHandler({
   header: z.object({ 'x-request-id': z.string().exactOptional() }),
   json: NewPetSchema,
   response: PetSchema,
 })(async (c, { header, json }) => {})
 
-export const getPetsPetIdHandler = defineHandler({
+const getPetsPetIdHandler = defineHandler({
   param: z.object({
     petId: z.preprocess(
       (val) =>
@@ -35,7 +42,7 @@ export const getPetsPetIdHandler = defineHandler({
   response: PetSchema,
 })(async (c, { param }) => {})
 
-export const deletePetsPetIdHandler = defineHandler({
+const deletePetsPetIdHandler = defineHandler({
   param: z.object({
     petId: z.preprocess(
       (val) =>
@@ -45,7 +52,7 @@ export const deletePetsPetIdHandler = defineHandler({
   }),
 })(async (c, { param }) => {})
 
-export const postPetsPetIdPhotosHandler = defineHandler({
+const postPetsPetIdPhotosHandler = defineHandler({
   param: z.object({
     petId: z.preprocess(
       (val) =>
@@ -55,3 +62,16 @@ export const postPetsPetIdPhotosHandler = defineHandler({
   }),
   form: z.object({ caption: z.string().min(1), featured: z.stringbool().exactOptional() }),
 })(async (c, { param, form }) => {})
+
+const get202401ReportsHandler = defineHandler({ response: z.array(z.string()) })(async (c) => {})
+
+export const api = app
+  .get('/', getHandler)
+  .get('/pets', getPetsHandler)
+  .post('/pets', postPetsHandler)
+  .get('/pets/:petId', getPetsPetIdHandler)
+  .delete('/pets/:petId', deletePetsPetIdHandler)
+  .post('/pets/:petId/photos', postPetsPetIdPhotosHandler)
+  .get('/2024-01/reports', get202401ReportsHandler)
+
+export default app

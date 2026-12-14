@@ -1,6 +1,6 @@
 import path from 'node:path'
 
-import { Context, Effect, FileSystem } from 'effect'
+import { Effect, FileSystem } from 'effect'
 import { parseSync } from 'oxc-parser'
 
 /** The alias a `#` `pathAlias` stands for: its prefix and the directory it maps. */
@@ -15,11 +15,11 @@ type Alias = { readonly prefix: string; readonly directory: string }
  * collects the files of the run, whose specifiers are completed once every one of them exists
  * (`completeWritten`). As hono-takibi writes its files under a `#` alias.
  */
-export const ImportStyle = Context.Reference<{
+export type ImportStyle = {
   readonly fullySpecified: boolean
   readonly alias?: Alias
   readonly written?: Set<string>
-}>('takibi-hono/ImportStyle', { defaultValue: () => ({ fullySpecified: false }) })
+}
 
 /** Whether `pathAlias` is a package.json `imports` alias, which Node resolves. */
 export function isImportsAlias(pathAlias: string | undefined) {
@@ -27,7 +27,7 @@ export function isImportsAlias(pathAlias: string | undefined) {
 }
 
 /** The import style a `pathAlias` asks for, the alias standing for `appDir`. */
-export function makeImportStyle(pathAlias: string | undefined, appDir: string) {
+export function makeImportStyle(pathAlias: string | undefined, appDir: string): ImportStyle {
   if (pathAlias === undefined || !isImportsAlias(pathAlias)) return { fullySpecified: false }
   return {
     fullySpecified: true,
@@ -87,6 +87,7 @@ export function completeSpecifier(specifier: string, file: string, alias: Alias 
  */
 export function fullySpecify(code: string, file: string, alias: Alias | undefined) {
   return Effect.gen(function* () {
+    // oxlint-disable-next-line node/no-sync -- parses a string in memory; nothing is read or awaited
     const { program, errors } = parseSync('module.ts', code, { lang: 'ts', sourceType: 'module' })
     if (errors.length > 0) return code
     const sources = program.body.flatMap((statement) =>
@@ -116,21 +117,22 @@ export function fullySpecify(code: string, file: string, alias: Alias | undefine
  * Completes the specifiers of the files a run wrote, now that every one of them exists: a file written
  * before the module it imports was there keeps that specifier as written until this pass.
  */
-export function completeWritten() {
+export function completeWritten(style: ImportStyle) {
   return Effect.gen(function* () {
-    const style = yield* ImportStyle
     if (!style.fullySpecified || style.written === undefined) return
+    yield* Effect.forEach([...style.written], (file) => completeFile(file, style.alias), {
+      discard: true,
+    })
+  })
+}
+
+/** Completes the specifiers of one written file; a file that is gone is left alone. */
+function completeFile(file: string, alias: Alias | undefined) {
+  return Effect.gen(function* () {
     const fs = yield* FileSystem.FileSystem
-    yield* Effect.forEach(
-      [...style.written],
-      (file) =>
-        Effect.gen(function* () {
-          const code = yield* fs.readFileString(file).pipe(Effect.orElseSucceed(() => null))
-          if (code === null) return
-          const completed = yield* fullySpecify(code, file, style.alias)
-          if (completed !== code) yield* fs.writeFileString(file, completed)
-        }),
-      { discard: true },
-    )
+    const code = yield* fs.readFileString(file).pipe(Effect.orElseSucceed(() => null))
+    if (code === null) return
+    const completed = yield* fullySpecify(code, file, alias)
+    if (completed !== code) yield* fs.writeFileString(file, completed)
   })
 }

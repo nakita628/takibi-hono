@@ -46,7 +46,7 @@ describe('resolveLayout', () => {
         parameters: { output: 'src/parameters.ts', split: true, exportTypes: true },
       },
     })
-    expect(layout.aggregate).toBe(undefined)
+    expect(layout.aggregate).toBeUndefined()
     expect(layout.targets).toStrictEqual({
       schemas: {
         output: 'src/components/index.ts',
@@ -75,7 +75,6 @@ function flags(layout: ReturnType<typeof resolveLayout>) {
   return {
     single: layout.single,
     inline: layout.inline,
-    registered: layout.registered,
     app: layout.app,
     handlersDir: layout.handlersDir,
     aggregate: layout.aggregate,
@@ -87,17 +86,27 @@ describe('resolveLayout: defineHandler', () => {
     [
       'without defineHandler: handler files the entry mounts',
       {},
-      { single: false, inline: false, registered: false, app: 'src/server/index.ts' },
+      { single: false, inline: false, app: 'src/server/index.ts' },
     ],
     [
-      'layout split: handler files with each handler in its route, which the entry mounts',
-      { defineHandler: { layout: 'split' } },
-      { single: false, inline: true, registered: false, app: 'src/server/index.ts' },
+      'split: handler files with each handler in its route, which the entry mounts',
+      { defineHandler: { split: true } },
+      { single: false, inline: true, app: 'src/server/index.ts' },
     ],
     [
-      'true, the same as layout split',
+      'no split: the handlers inline in the entry, and no handler file',
+      { defineHandler: {} },
+      { single: true, inline: false, app: 'src/server/index.ts' },
+    ],
+    [
+      'split false, the same as none',
+      { defineHandler: { split: false } },
+      { single: true, inline: false, app: 'src/server/index.ts' },
+    ],
+    [
+      'true, the same as no split',
       { defineHandler: true },
-      { single: false, inline: true, registered: false, app: 'src/server/index.ts' },
+      { single: true, inline: false, app: 'src/server/index.ts' },
     ],
   ] as const)('%s', (_, config, expected) => {
     const layout = resolveLayout({ ...base, ...config, output: 'src/server/handlers' })
@@ -108,28 +117,11 @@ describe('resolveLayout: defineHandler', () => {
     })
   })
 
-  it('keeps handler files under layout single, their handlers registered by the entry', () => {
-    const layout = resolveLayout({
-      ...base,
-      defineHandler: { layout: 'single' },
-      output: 'src/server/handlers',
-    })
-    expect(flags(layout)).toStrictEqual({
-      single: false,
-      inline: false,
-      registered: true,
-      app: 'src/server/index.ts',
-      handlersDir: 'src/server/handlers',
-      aggregate: 'src/components/index.ts',
-    })
-  })
-
   it('makes the file the one-shot mode names the whole app, which holds the components', () => {
     const layout = resolveLayout({ ...base, defineHandler: { output: 'src/server/app.ts' } })
     expect(flags(layout)).toStrictEqual({
       single: true,
       inline: false,
-      registered: false,
       app: 'src/server/app.ts',
       handlersDir: 'src/handlers',
       aggregate: 'src/server/app.ts',
