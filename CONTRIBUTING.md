@@ -624,8 +624,8 @@ autofixes markdownlint and textlint. oxfmt (`pnpm fix`) wraps Markdown prose and
 `README.md` is the user documentation: install, setup (minimal and full config), the CLI, the
 Vite plugin, handler merge and a worked example. It exists **twice, identically**: the root copy
 is what GitHub shows, `packages/takibi-hono/README.md` is what npm shows. Edit one and copy it
-over the other in the same change. `scripts/readme.ts`, part of `pnpm lint`, fails when the
-copies differ or the README is empty: an empty file passes every Markdown linter.
+over the other in the same change (`cmp README.md packages/takibi-hono/README.md` is silent when
+they match).
 
 - Links are absolute `https://github.com/...` / `https://...` URLs: a relative link breaks on npm.
 - A change to the config, the CLI or the Vite plugin updates the matching section — the
