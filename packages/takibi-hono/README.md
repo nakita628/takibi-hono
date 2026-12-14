@@ -1,0 +1,224 @@
+# Takibi Hono
+
+![Takibi Hono demo](https://github.com/nakita628/takibi-hono/blob/main/assets/takibi-hono.gif)
+
+**[Takibi Hono](https://www.npmjs.com/package/takibi-hono)** generates type-safe [Hono](https://hono.dev/) code from [OpenAPI](https://www.openapis.org/) / [TypeSpec](https://typespec.io/) specifications.
+
+- Validation schemas (`zod` | `valibot` | `typebox` | `arktype` | `effect`)
+- Handlers with the validator middleware, [hono-openapi](https://hono.dev/examples/hono-openapi)'s `describeRoute`, or Hono 5's [`defineHandler`](https://hono.dev/docs/guides/best-practices#use-definehandler)
+- A typed [Hono client](https://hono.dev/docs/guides/rpc), with RPC functions and query hooks over it
+- Regeneration that keeps the code you wrote
+- A Vite plugin that regenerates when the spec changes
+
+## Install
+
+```bash
+npm install -D takibi-hono
+```
+
+## Setup
+
+```ts
+// takibi-hono.config.ts
+import { defineConfig } from 'takibi-hono/config'
+
+export default defineConfig({
+  input: 'openapi.yaml', // .yaml, .yml, .json, .tsp, or the http(s) URL of an OpenAPI document
+  schema: 'zod',
+})
+```
+
+```bash
+npx takibi-hono                               # runs ./takibi-hono.config.ts
+npx takibi-hono --config config/api.config.ts # another config file (-c)
+npx takibi-hono openapi.yaml -o src/index.ts  # one file, no config
+```
+
+This writes the components to `src/components/index.ts`, a handler file per first path segment
+to `src/handlers`, and the app to `src/index.ts`.
+
+Or regenerate on every change of the spec or the config:
+
+```ts
+// vite.config.ts
+import { takibiHonoVite } from 'takibi-hono/vite-plugin'
+import { defineConfig } from 'vite'
+
+export default defineConfig({
+  plugins: [takibiHonoVite()],
+})
+```
+
+## Config
+
+```ts
+// takibi-hono.config.ts
+import { defineConfig } from 'takibi-hono/config'
+
+export default defineConfig({
+  // .yaml, .yml, .json, .tsp, or the http(s) URL of an OpenAPI document
+  input: 'openapi.yaml',
+
+  // 'zod' | 'valibot' | 'typebox' | 'arktype' | 'effect'
+  schema: 'zod',
+
+  // The handlers directory (default 'src/handlers'). The app is index.ts beside it.
+  output: 'src/handlers',
+
+  // A prefix for every route
+  basePath: '/api',
+
+  // hono-openapi output: describeRoute in front of each handler
+  openapi: true,
+
+  // Hono 5's defineHandler in place of the validator middleware. See defineHandler below.
+  // defineHandler: {},
+
+  // A group and a client per first path segment. See split below.
+  split: false,
+
+  // Adds .readonly() to the schemas
+  readonly: true,
+
+  // The import prefix of generated files: '@/' (tsconfig paths) or '#/' (package.json imports)
+  pathAlias: '@/',
+
+  // Components in one file (the default, src/components/index.ts) ...
+  // components: { output: 'src/components/index.ts' },
+  // ... or a block per kind: schemas, parameters, headers, responses, requestBodies, examples,
+  // securitySchemes, links, callbacks, pathItems, mediaTypes. `split: true` writes a file per
+  // component into the directory.
+  components: {
+    schemas: { output: 'src/components/schemas', split: true, exportTypes: true },
+    responses: { output: 'src/components/responses.ts' },
+  },
+
+  // The typed Hono client. baseUrl is '/' (the default) or an environment variable.
+  client: {
+    output: 'src/client.ts',
+    baseUrl: { env: 'VITE_API_URL' },
+    credentials: 'include', // 'include' | 'same-origin' | 'omit'
+  },
+
+  // RPC functions and query hooks over the client
+  rpc: { output: 'src/rpc.ts', parseResponse: true, docs: false },
+  swr: { output: 'src/swr.ts' },
+  'tanstack-query': { output: 'src/tanstack-query.ts' },
+  'svelte-query': { output: 'src/svelte-query.ts' },
+  'vue-query': { output: 'src/vue-query.ts' },
+  'preact-query': { output: 'src/preact-query.ts' },
+  'solid-query': { output: 'src/solid-query.ts' },
+  'angular-query': { output: 'src/angular-query.ts' },
+
+  // A self-contained type of the app
+  type: { output: 'src/types.ts', readonly: true },
+
+  // API reference in Markdown
+  docs: { output: 'docs/api.md', curl: true, baseUrl: 'http://localhost:3000' },
+
+  // oxfmt options for the generated code
+  // format: {},
+})
+```
+
+## defineHandler
+
+Every handler is a `defineHandler({...})(handler)` from `hono/handler`, which validates the
+request and the response. It needs Hono 5 and does not combine with `openapi` or
+`schema: 'typebox'`.
+
+```ts
+// takibi-hono.config.ts
+export default defineConfig({
+  input: 'openapi.yaml',
+  schema: 'zod',
+  // The handlers inline in src/index.ts, registered by name. `true` is the same.
+  defineHandler: {},
+  // Or a handler file per first path segment, mounted by src/index.ts:
+  // defineHandler: { split: true },
+})
+```
+
+```ts
+// src/index.ts — defineHandler: {}
+import { Hono } from 'hono'
+import { defineHandler } from 'hono/handler'
+
+import { NewPetSchema, PetSchema } from './components'
+
+export const app = new Hono()
+
+const postPetsHandler = defineHandler({ json: NewPetSchema, response: PetSchema })(async (
+  c,
+  { json },
+) => {})
+
+export const api = app.post('/pets', postPetsHandler)
+
+export default app
+```
+
+```ts
+// src/handlers/pets.ts — defineHandler: { split: true }
+import { Hono } from 'hono'
+import { defineHandler } from 'hono/handler'
+
+import { NewPetSchema, PetSchema } from '../components'
+
+export const petsHandler = new Hono().post(
+  '/pets',
+  defineHandler({ json: NewPetSchema, response: PetSchema })(async (c, { json }) => {}),
+)
+```
+
+Up to 0.13, `defineHandler: {}` wrote handler files: that is `{ split: true }` now, and
+`defineHandler.layout` is gone. A project that has handler files is not regenerated inline;
+takibi-hono stops and says so.
+
+## split
+
+```ts
+// takibi-hono.config.ts
+export default defineConfig({
+  input: 'openapi.yaml',
+  schema: 'zod',
+  split: true,
+  client: { output: 'src/client.ts' },
+})
+```
+
+`split: true` exports a group per first path segment in place of `api`, and `client` writes a
+client per group, typed by the routes of its group alone, so the type a caller works out stays
+small. `rpc` and the hooks call the client of their group. Every route is still registered on
+the one app.
+
+```ts
+// src/index.ts — split: true
+export const pets = app.route('/', petsHandler)
+
+export const users = app.route('/', usersHandler)
+```
+
+```ts
+// src/client.ts
+export const petsClient = hcPetsWithType('/')
+
+export const usersClient = hcUsersWithType('/')
+```
+
+## Regeneration
+
+Running takibi-hono again keeps what you wrote:
+
+- handler bodies, and the middleware in front of them
+- your imports, helpers and constants
+- in `src/index.ts`: what you made of `app`, your statements between `app` and the routes
+  (`app.use(logger())`), and what you chained beside the generated routes
+- JSDoc comments on routes
+
+Validators, `describeRoute` and the options of a `defineHandler` are written again from the
+spec. A new route gets a stub, and a route that is gone from the spec is removed.
+
+## License
+
+Distributed under the MIT License. See [LICENSE](https://github.com/nakita628/takibi-hono?tab=MIT-1-ov-file) for more information.
