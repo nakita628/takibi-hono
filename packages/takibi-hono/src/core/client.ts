@@ -1,14 +1,16 @@
 import path from 'node:path'
 
 import { Data, Effect } from 'effect'
+import type { FileSystem } from 'effect'
 import { docs } from 'hono-takibi/docs'
 import { hooks } from 'hono-takibi/hooks'
 import { rpc } from 'hono-takibi/rpc'
-import * as typeModule from 'hono-takibi/type'
+import { type as typeDeclarations } from 'hono-takibi/type'
 import type { OpenAPI } from 'oas-truth'
 
+import { WriteOptions } from '../context/index.js'
 import { emit } from '../emit/index.js'
-import { completeSpecifier, ImportStyle } from '../file/specifier.js'
+import { completeSpecifier } from '../file/specifier.js'
 import { makeClientCode } from '../generator/client.js'
 import { nameGroups } from '../generator/handler.js'
 import { collectRoutes, nameHandlerFiles, pathItemsOf } from '../helper/operations.js'
@@ -26,7 +28,9 @@ type ClientOpenAPI = Parameters<typeof rpc>[0]
 const HOOKS: readonly Parameters<typeof hooks>[3][] =
   HOOK_LIBRARIES satisfies readonly HookLibrary[]
 
-const isTsPath = (output: string): output is `${string}.ts` => output.endsWith('.ts')
+function isTsPath(output: string): output is `${string}.ts` {
+  return output.endsWith('.ts')
+}
 
 /** A client generator failed, or was handed an output path it must not write to. */
 export class ClientError extends Data.TaggedError('ClientError')<{ readonly message: string }> {}
@@ -53,7 +57,7 @@ function resolveWithin(baseDir: string, output: string) {
 }
 
 /** Whether `from` (a file to write) and `target` sit in different packages. */
-function crossesPackage(layout: Layout, from: string, target: Target) {
+function isCrossPackage(layout: Layout, from: string, target: Target) {
   return layout.packageRoot(from) !== layout.packageRoot(targetModule(target))
 }
 
@@ -69,7 +73,7 @@ function appSpecifier(layout: Layout, client: ClientOptions, target: Target) {
     exportTypes: false,
     package: undefined,
   }
-  return crossesPackage(layout, target.output, app)
+  return isCrossPackage(layout, target.output, app)
     ? Effect.fail(
         new ClientError({
           message: `client imports the app from another package: set client.import to the name of the package ${app.output} is written into.`,
@@ -91,7 +95,7 @@ function clientSpecifier(layout: Layout, key: string, output: string) {
       }),
     )
   }
-  return crossesPackage(layout, output, target) && target.package === undefined
+  return isCrossPackage(layout, output, target) && target.package === undefined
     ? Effect.fail(
         new ClientError({
           message: `${key} imports the client from another package: set client.package to the name of the package ${target.output} is written into.`,
@@ -222,6 +226,37 @@ function withoutHead(openapi: OpenAPI): OpenAPI {
   }
 }
 
+/** The query hooks of one library, by hono-takibi, over the client (of each group of a split app). */
+function writeHooks(
+  openapi: ClientOpenAPI,
+  library: HookLibrary,
+  configured: string,
+  run: {
+    readonly config: TakibiHonoConfig
+    readonly layout: Layout
+    readonly baseDir: string
+    readonly grouping: (route: string) => string
+    readonly specified: (
+      specifier: string,
+      output: string,
+    ) => Effect.Effect<string, never, FileSystem.FileSystem>
+  },
+) {
+  return Effect.gen(function* () {
+    const { basePath } = run.config
+    const output = yield* resolveWithin(run.baseDir, configured)
+    const importPath = yield* run.specified(
+      yield* clientSpecifier(run.layout, library, configured),
+      output,
+    )
+    yield* hooks(openapi, output, importPath, library, {
+      clientName: 'client',
+      ...(basePath !== undefined && { basePath }),
+      ...(run.config.split === true && { grouping: run.grouping }),
+    })
+  })
+}
+
 /** rpc, the query hooks, the types and the docs, by hono-takibi. */
 function delegateClients(
   openapi: OpenAPI,
@@ -235,9 +270,9 @@ function delegateClients(
   return Effect.gen(function* () {
     // hono-takibi writes these files itself, and the client is the one generated file each
     // imports: under a `#` `pathAlias` its specifier is completed to the file here.
-    const style = yield* ImportStyle
+    const style = (yield* WriteOptions).importStyle
     const specified = (specifier: string, output: string) =>
-      style.fullySpecified
+      style?.fullySpecified === true
         ? completeSpecifier(specifier, output, style.alias)
         : Effect.succeed(specifier)
     // hono-takibi declares its own (structurally equivalent) OpenAPI document type.
@@ -250,20 +285,9 @@ function delegateClients(
       HOOKS,
       (library) => {
         const cfg = config[library]
-        return cfg
-          ? Effect.gen(function* () {
-              const output = yield* resolveWithin(baseDir, cfg.output)
-              const importPath = yield* specified(
-                yield* clientSpecifier(layout, library, cfg.output),
-                output,
-              )
-              yield* hooks(oa, output, importPath, library, {
-                clientName: 'client',
-                ...(basePath !== undefined && { basePath }),
-                ...(config.split === true && { grouping }),
-              })
-            })
-          : Effect.void
+        return cfg === undefined
+          ? Effect.void
+          : writeHooks(oa, library, cfg.output, { config, layout, baseDir, grouping, specified })
       },
       { discard: true },
     )
@@ -291,7 +315,7 @@ function delegateClients(
           message: `type output "${config.type.output}" must end with ".ts".`,
         })
       }
-      yield* typeModule.type(oa, output, config.type.readonly)
+      yield* typeDeclarations(oa, output, config.type.readonly)
     }
     if (config.docs) {
       const output = yield* resolveWithin(baseDir, config.docs.output)

@@ -19,7 +19,7 @@
     "@typespec/http": "catalog:",
     "@typespec/openapi": "catalog:",
     "arktype": "2.2.10",
-    "effect": "4.1.4",
+    "effect": "4.1.7",
     "hono": "4.13.19",
     "hono-openapi": "1.6.0",
     "takibi-hono": "workspace:*",

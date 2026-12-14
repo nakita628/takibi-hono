@@ -9,7 +9,7 @@ export default defineConfig({
   input: 'specs/petstore.yaml',
   schema: 'zod',
   pathAlias: '#src/',
-  defineHandler: true,
+  defineHandler: { split: true },
   basePath: '/api',
   output: '__generated__/hash-alias/src/handlers',
   components: {

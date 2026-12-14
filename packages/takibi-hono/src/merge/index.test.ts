@@ -532,7 +532,7 @@ describe('mergeHandlerFile', () => {
 
     const result = mergeHandlerFile(existing, generated)
     const importLines = result.split('\n').filter((l) => l.includes('@/components'))
-    expect(importLines.length).toBe(1)
+    expect(importLines).toHaveLength(1)
     expect(result).toBe(
       [
         "import{Hono}from'hono'",
@@ -2043,9 +2043,9 @@ describe('mergeHandlerFile: import type relative path preservation', () => {
     const result = mergeHandlerFile(existing, generated)
     // type-only relative import must survive even though value relative imports
     // (e.g. `import { PetSchema } from '../components/schemas'`) are generator-managed.
-    expect(result.includes("import type { Pet } from '../components/schemas'")).toBe(true)
+    expect(result).toContain("import type { Pet } from '../components/schemas'")
     // user-written non-stub body is also preserved.
-    expect(result.includes('c.json([] satisfies Pet[])')).toBe(true)
+    expect(result).toContain('c.json([] satisfies Pet[])')
   })
 
   it('keeps a type-only import from a module the generator also imports from', () => {
@@ -2098,7 +2098,7 @@ describe('mergeHandlerFile: import type relative path preservation', () => {
       '',
     ].join('\n')
     const result = mergeHandlerFile(existing, generated)
-    expect(result.includes("from '../legacy/helper'")).toBe(false)
+    expect(result).not.toContain("from '../legacy/helper'")
   })
 })
 
@@ -2121,7 +2121,7 @@ describe('mergeHandlerFile: STUBS boundary', () => {
       '',
     ].join('\n')
     const result = mergeHandlerFile(existing, generated)
-    expect(result.includes('sValidator')).toBe(true)
+    expect(result).toContain('sValidator')
   })
 
   it('preserves any user-written body that is not in the STUBS set', () => {
@@ -2142,7 +2142,7 @@ describe('mergeHandlerFile: STUBS boundary', () => {
       '',
     ].join('\n')
     const result = mergeHandlerFile(existing, generated)
-    expect(result.includes('return undefined')).toBe(true)
+    expect(result).toContain('return undefined')
   })
 })
 

@@ -234,18 +234,19 @@ export function takibiHonoVite(): any {
   }
   const absoluteConfigFilePath = toAbsolutePath(DEFAULT_CONFIG_FILE)
 
-  const regenerate = (server?: ViteDevServer) =>
-    Effect.gen(function* () {
+  function regenerate(server?: ViteDevServer) {
+    return Effect.gen(function* () {
       if (!pluginState.current) return
       yield* Console.log('🔥 takibi-hono')
       const logs = yield* runGeneration(pluginState.current)
       for (const log of logs) yield* Console.log(log)
       if (server) server.ws.send({ type: 'full-reload' })
     })
+  }
 
   /** Loads the config; on success, remembers it and starts watching its input documents. */
-  const loadConfig = (server: ViteDevServer) =>
-    Effect.gen(function* () {
+  function loadConfig(server: ViteDevServer) {
+    return Effect.gen(function* () {
       const next = yield* Effect.result(readConfigWithHotReload(server))
       if (Result.isFailure(next)) {
         yield* Console.error(`❌ config: ${next.failure.message}`)
@@ -262,11 +263,38 @@ export function takibiHonoVite(): any {
         : addInputGlobsToWatcher(server, toAbsolutePath(next.success.input))
       return true
     })
+  }
 
-  const handleConfigChange = (server: ViteDevServer) =>
-    Effect.gen(function* () {
+  function handleConfigChange(server: ViteDevServer) {
+    return Effect.gen(function* () {
       if (yield* loadConfig(server)) yield* regenerate(server)
     })
+  }
+
+  /** Loads the config, generates once, and regenerates when the config or a document changes. */
+  function start(server: ViteDevServer) {
+    return Effect.gen(function* () {
+      if (!(yield* loadConfig(server))) return
+      server.watcher.add(absoluteConfigFilePath)
+      const debouncedRegenerate = debounce(200, () => {
+        void run(regenerate(server))
+      })
+      server.watcher.on('all', (_eventType, filePath) => {
+        const absoluteChanged = path.resolve(filePath)
+        if (absoluteChanged === absoluteConfigFilePath) {
+          void run(handleConfigChange(server))
+          return
+        }
+        if (
+          pluginState.inputDirectory &&
+          isInputFile(absoluteChanged, pluginState.inputDirectory)
+        ) {
+          debouncedRegenerate()
+        }
+      })
+      yield* regenerate(server)
+    })
+  }
 
   return {
     name: 'takibi-hono-vite',
@@ -279,28 +307,7 @@ export function takibiHonoVite(): any {
       return []
     },
     configureServer(server: ViteDevServer) {
-      const start = Effect.gen(function* () {
-        if (!(yield* loadConfig(server))) return
-        server.watcher.add(absoluteConfigFilePath)
-        const debouncedRegenerate = debounce(200, () => {
-          void run(regenerate(server))
-        })
-        server.watcher.on('all', (_eventType, filePath) => {
-          const absoluteChanged = path.resolve(filePath)
-          if (absoluteChanged === absoluteConfigFilePath) {
-            void run(handleConfigChange(server))
-            return
-          }
-          if (
-            pluginState.inputDirectory &&
-            isInputFile(absoluteChanged, pluginState.inputDirectory)
-          ) {
-            debouncedRegenerate()
-          }
-        })
-        yield* regenerate(server)
-      })
-      run(start).catch((error: unknown) => {
+      run(start(server)).catch((error: unknown) => {
         console.error('❌ watch error:', error)
       })
     },

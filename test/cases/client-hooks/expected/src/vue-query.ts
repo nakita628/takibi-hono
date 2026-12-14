@@ -35,7 +35,7 @@ export function getQueryOptions(options?: ClientRequestOptions) {
   }
 }
 
-export function use<
+export function useGet<
   TData = Awaited<ReturnType<typeof parseResponse<Awaited<ReturnType<typeof client.$get>>>>>,
   TError = DefaultError,
 >(

@@ -25,7 +25,10 @@ function placeEntries(
   if (entries.length === 0) return []
   if (!target.split) {
     return [
-      { path: target.output, code: module(entries.map((e) => e.code).join('\n\n'), target.output) },
+      {
+        path: target.output,
+        code: module(entries.map((entry) => entry.code).join('\n\n'), target.output),
+      },
     ]
   }
   const files = entries.map((entry) => {
@@ -56,13 +59,13 @@ export function makeAggregateCode(openapi: OpenAPI, config: TakibiHonoConfig, la
   return {
     prologue: declarations.length > 0 ? makeSchemasPrologue(schemaOptions) : '',
     parts: [
-      ...declarations.map((d) => d.code),
+      ...declarations.map((declaration) => declaration.code),
       ...COMPONENT_KINDS.flatMap((kind) =>
         makeComponentCode(kind, components, adapter, {
           exportTypes: false,
           readonly,
           split: false,
-        }).map((e) => e.code),
+        }).map((entry) => entry.code),
       ),
     ],
   }
@@ -105,9 +108,9 @@ export function writeComponents(openapi: OpenAPI, config: TakibiHonoConfig, layo
 
   const schemasTarget = layout.targets.schemas
   // Split schema files import each other by file name; a single file declares them all.
-  const siblingSchemas: readonly ImportEntry[] = declarations.map((d) => ({
-    name: d.varName,
-    from: `./${d.fileName}`,
+  const siblingSchemas: readonly ImportEntry[] = declarations.map((declaration) => ({
+    name: declaration.varName,
+    from: `./${declaration.fileName}`,
   }))
   const schemaFiles = schemasTarget
     ? placeEntries(schemasTarget, declarations, (code) =>
@@ -116,8 +119,8 @@ export function writeComponents(openapi: OpenAPI, config: TakibiHonoConfig, layo
     : []
   const schemaImports = (file: string): readonly ImportEntry[] =>
     schemasTarget
-      ? declarations.map((d) => ({
-          name: d.varName,
+      ? declarations.map((declaration) => ({
+          name: declaration.varName,
           from: makeSpecifier(layout, path.dirname(file), schemasTarget),
         }))
       : []

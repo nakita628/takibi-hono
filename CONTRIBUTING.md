@@ -160,12 +160,12 @@ the `lint` section of `packages/takibi-hono/vite.config.ts`, each with a message
 directory may import:
 
 ```text
-leaves       config  file  format  openapi  syntax  utils   (no project-internal imports)
+leaves       config  context  file  format  openapi  syntax  utils   (no project-internal imports)
 merge     -> syntax, utils
 helper    -> helper, syntax, utils
 generator -> helper, utils
-emit      -> format, file
-core      -> helper, generator, emit, file, format, merge, openapi, utils
+emit      -> context, format, file
+core      -> context, helper, generator, emit, file, format, merge, openapi, utils
 cli       -> config, core
 vite-plugin -> config, core, file, utils
 testing   -> file                                     (test-only; nothing in dist imports it)
@@ -176,6 +176,17 @@ package, no constant), declares nothing at its top level but exported functions,
 of it reads another. A function that needs a constant or another function is a helper: it goes to
 `helper/`. `custom/utils-self-contained` (`packages/takibi-hono/lint/custom.js`, an oxlint JS
 plugin) reports each of the three.
+
+The same plugin holds the conventions of nakita628/hono-takibi's, each documented where it is
+enabled in `vite.config.ts` with its purpose and an NG / OK pair: an Effect program is the
+return value of a named function (`effect-gen-return`, `no-effect-fn`, `no-effect-flatmap`),
+runs only at a boundary (`no-effect-run`) and keeps a rejection in the error channel
+(`effect-promise-import`); a module-level function is a declaration (`function-declaration`), a
+predicate is named `is*` / `has*` / `can*` (`predicate-is-name`), a binding is camelCase,
+PascalCase or UPPER_SNAKE_CASE (`identifier-case`, `type-pascal-case`); shipped code imports
+only declared dependencies (`no-undeclared-dependency`); a test compares the whole value
+(`no-partial-assertion`); and a comment names only Markdown files that exist
+(`no-dangling-doc-reference`).
 
 Wanting to reach an upper layer means the design is wrong — pass the value in, or move the shared
 code down. `core` cannot import `config`, which is why `core/layout.ts` declares its own
@@ -189,7 +200,8 @@ first and to the code second.
 | `config/`      | the Effect Schema config, `defineConfig`, `parseConfig`, `readConfig`, `ConfigError`                                                                                                                                                                                                                            | import anything internal                                 |
 | `openapi/`     | `parseOpenAPI`: oas-truth's parser wrapped in an Effect, `OpenAPIError`                                                                                                                                                                                                                                         | generate code                                            |
 | `file/`        | every file operation, over `FileSystem`, plus `fileSystemLayer`; `specifier.ts` completes import specifiers to their files under a `#` `pathAlias`                                                                                                                                                              | decide what to write                                     |
-| `format/`      | oxfmt through the `FormatOptions` reference, `FormatError`                                                                                                                                                                                                                                                      | touch the filesystem                                     |
+| `context/`     | the one `Context` service of a run: `WriteOptions` (the `format` of the config and the import style of its `pathAlias`), read by `emit` and `core`                                                                                                                                                              | import anything internal                                 |
+| `format/`      | oxfmt over the `FormatConfig` it is handed (`fmt(input, config)`), `FormatError`                                                                                                                                                                                                                                | touch the filesystem                                     |
 | `emit/`        | format → mkdir → write (`emit`, `emitFiles`)                                                                                                                                                                                                                                                                    | build code                                               |
 | `syntax/`      | oxc-parser wrapped for reading TypeScript: `parseSource` / `parseModule`, `textOf`, `walk`, `descendantsWhere`                                                                                                                                                                                                  | generate or rewrite code                                 |
 | `merge/`       | pure merges of regenerated code into the existing handler and app files, over `syntax`; an existing file that does not parse is kept as it is                                                                                                                                                                   | know about OpenAPI or the filesystem                     |
@@ -467,8 +479,11 @@ export function readFile(path: string) {
   forced, `mkdir` recursive, `writeFile`). Never `node:fs`. Only "not there" is absorbed.
 - `writeFile` skips identical bytes. That skip is contract: the Vite plugin watches the project,
   and a rewrite would feed a change event back into it.
-- oxfmt options travel as the `FormatOptions` reference (`src/format`), provided per run from the
-  config's `format` block, so two runs in one process cannot leak options into each other.
+- What a run shares travels as the `WriteOptions` reference (`src/context`): the config's
+  `format` block and the import style of its `pathAlias`, provided once per run by `hono()`, so
+  two runs in one process cannot leak options into each other. It is the only `Context` service
+  (`custom/no-effect-context`): `emit` reads it, and `fmt(input, config)` and
+  `writeFile(path, content, style)` take what they need as arguments.
 
 ### The config schema
 
@@ -499,7 +514,9 @@ suite in `test/` drives the packaged CLI from `dist` (build first); `pnpm test` 
 - **Exact matches only**: `toBe` / `toStrictEqual`. `toContain`, `toMatch` and other partial
   matchers are banned — they miss formatting drift and import-order changes. The one exception is
   array membership (`expect(files).toContain('pets.ts')`). Generated code is compared as the whole
-  string.
+  string. `jest/no-restricted-matchers` and `custom/no-partial-assertion` enforce it, snapshots
+  and `toEqual` included; `toContain` is not in the rule's list yet, because the `core` and
+  `merge` suites still read single lines out of generated files with it. Do not add to those.
 - An equality matcher over `toBe(true)` on a comparison (`vitest/prefer-equality-matcher`);
   `toThrow` names its message (`vitest/require-to-throw-message`).
 - Hooks sit at the top of their `describe`, in order

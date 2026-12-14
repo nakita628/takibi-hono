@@ -2,7 +2,8 @@ import * as NodeFileSystem from '@effect/platform-node/NodeFileSystem'
 import { Effect, FileSystem } from 'effect'
 import type { PlatformError } from 'effect'
 
-import { ImportStyle, fullySpecify } from './specifier.js'
+import type { ImportStyle } from './specifier.js'
+import { fullySpecify } from './specifier.js'
 
 /**
  * Node's `FileSystem` implementation.
@@ -70,16 +71,15 @@ export function readFile(path: string) {
  * change it just caused, so it is part of the contract, not an optimization. An
  * unreadable existing file falls through to the write rather than failing here.
  *
- * Under a fully specified import style (a `#` `pathAlias`) the specifiers of a module are
- * completed to their files first, and the file is recorded for the pass that completes the
- * ones whose target is written later.
+ * Under a fully specified import style `style` (a `#` `pathAlias`) the specifiers of a module
+ * are completed to their files first, and the file is recorded for the pass that completes
+ * the ones whose target is written later.
  */
-export function writeFile(path: string, data: string) {
+export function writeFile(path: string, content: string, style?: ImportStyle) {
   return Effect.gen(function* () {
     const fs = yield* FileSystem.FileSystem
-    const style = yield* ImportStyle
-    const isModule = style.fullySpecified && path.endsWith('.ts')
-    const final = isModule ? yield* fullySpecify(data, path, style.alias) : data
+    const isModule = style?.fullySpecified === true && path.endsWith('.ts')
+    const final = isModule ? yield* fullySpecify(content, path, style.alias) : content
     if (isModule) style.written?.add(path)
     const existing = yield* fs.readFileString(path).pipe(Effect.orElseSucceed(() => null))
     if (existing === final) return

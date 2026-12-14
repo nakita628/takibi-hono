@@ -1,5 +1,5 @@
 import { Data, Effect } from 'effect'
-import * as truth from 'oas-truth'
+import { parseOpenAPI as parseDocument } from 'oas-truth'
 
 /** The document could not be read, compiled or parsed into an OpenAPI object. */
 export class OpenAPIError extends Data.TaggedError('OpenAPIError')<{
@@ -10,7 +10,7 @@ export class OpenAPIError extends Data.TaggedError('OpenAPIError')<{
  * Whether oas-truth's `parseOpenAPI` takes this input: a `.yaml`, `.yml`, `.json` or `.tsp`
  * path, or an http(s) URL. oas-truth dropped its own `isOpenAPIInput` in 0.8.
  */
-function isOpenAPIInput(input: string): input is Parameters<typeof truth.parseOpenAPI>[0] {
+function isOpenAPIInput(input: string): input is Parameters<typeof parseDocument>[0] {
   return (
     ['.yaml', '.yml', '.json', '.tsp'].some((extension) => input.endsWith(extension)) ||
     input.startsWith('http://') ||
@@ -20,8 +20,8 @@ function isOpenAPIInput(input: string): input is Parameters<typeof truth.parseOp
 
 /**
  * Parses an OpenAPI (`.yaml` / `.json`) or TypeSpec (`.tsp`) document through oas-truth.
- * oas-truth never throws and answers with a result; this is where that result becomes
- * the error channel.
+ * oas-truth answers with a result; this is where that result becomes the error channel, and
+ * a rejection it did not foresee with it.
  */
 export function parseOpenAPI(input: string) {
   return Effect.gen(function* () {
@@ -30,7 +30,11 @@ export function parseOpenAPI(input: string) {
         message: `Not an OpenAPI (.yaml / .yml / .json), TypeSpec (.tsp) or http(s) input: ${input}`,
       })
     }
-    const result = yield* Effect.promise(() => truth.parseOpenAPI(input))
+    const result = yield* Effect.tryPromise({
+      try: () => parseDocument(input),
+      catch: (cause) =>
+        new OpenAPIError({ message: cause instanceof Error ? cause.message : String(cause) }),
+    })
     if (!result.ok) return yield* new OpenAPIError({ message: result.error })
     return result.value
   })

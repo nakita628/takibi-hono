@@ -16,8 +16,13 @@ export type LocalEntry = {
   readonly declaration: string
 }
 
-const isLocal = (entry: ImportEntry | LocalEntry): entry is LocalEntry => 'declaration' in entry
-const isImport = (entry: ImportEntry | LocalEntry): entry is ImportEntry => !isLocal(entry)
+function isLocal(entry: ImportEntry | LocalEntry): entry is LocalEntry {
+  return 'declaration' in entry
+}
+
+function isImport(entry: ImportEntry | LocalEntry): entry is ImportEntry {
+  return !isLocal(entry)
+}
 
 function renderImport(from: string, entries: readonly ImportEntry[]) {
   const namespace = entries.find((entry) => entry.style === 'namespace')
@@ -37,7 +42,7 @@ export function makeImports(code: string, candidates: readonly ImportEntry[]) {
   const used = collectFreeIdentifiers(code)
   const referenced = candidates.filter((entry) => used.has(entry.name))
   const modules = referenced
-    .filter((entry, index) => referenced.findIndex((e) => e.name === entry.name) === index)
+    .filter((entry, index) => referenced.findIndex((other) => other.name === entry.name) === index)
     .reduce(
       (acc, entry) => acc.set(entry.from, [...(acc.get(entry.from) ?? []), entry]),
       new Map<string, readonly ImportEntry[]>(),

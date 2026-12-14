@@ -40,7 +40,7 @@ export function getQueryOptions<
   })
 }
 
-export function create<
+export function createGet<
   TData = Awaited<ReturnType<typeof parseResponse<Awaited<ReturnType<typeof client.$get>>>>>,
   TError = DefaultError,
 >(

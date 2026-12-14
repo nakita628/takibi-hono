@@ -9,6 +9,7 @@ import { collectRoutes, collectWebhookRoutes } from '../helper/operations.js'
 import { handlerRouteKeys, isCarriedWhole, mergeRouteBodies } from '../merge/index.js'
 import { freeFileName, looseName } from '../utils/index.js'
 import type { Layout, TakibiHonoConfig } from './layout.js'
+import { LayoutError } from './layout.js'
 
 /** The groups of the handlers directory and the file each is written to. */
 export type HandlerFiles = {
@@ -141,4 +142,30 @@ export function carryMovedRoutes(files: HandlerFiles, generated: ReadonlyMap<str
     )
     .map(([file]) => file)
   return { codes, kept }
+}
+
+/**
+ * Fails when the handlers are to be written inline (`defineHandler` without `split`) and the
+ * handlers directory still holds handler files with routes: those of an app generated with
+ * handler files, which was what `defineHandler: {}` wrote before `defineHandler.split`. Their
+ * handlers are the user's, and the inline app would start from stubs beside them.
+ */
+export function checkNoHandlerFiles(layout: Layout) {
+  return Effect.gen(function* () {
+    const { handlersDir } = layout
+    const entries = yield* readdir(handlersDir)
+    const names = entries
+      .filter((entry) => entry.endsWith('.ts') && entry !== 'index.ts')
+      .toSorted()
+    const codes = yield* Effect.forEach(names, (name) => readFile(path.join(handlersDir, name)))
+    const held = names.filter((_, index) => {
+      const code = codes[index]
+      return code !== null && code !== undefined && handlerRouteKeys(code)?.size !== 0
+    })
+    if (held.length > 0) {
+      yield* new LayoutError({
+        message: `defineHandler writes the handlers inline in ${layout.app}, and ${handlersDir} holds handler files (${held.join(', ')}). Set defineHandler: { split: true } to keep a handler file per first path segment, or move their handlers and delete the files to have them inline.`,
+      })
+    }
+  })
 }

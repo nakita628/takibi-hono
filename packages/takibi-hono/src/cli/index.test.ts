@@ -103,8 +103,9 @@ export const pingHandler = new Hono().get('/ping', (c) => {})
 
     const result = await runCli([])
 
+    const help = await runCli(['--help'])
     expect(result.ok).toBe(false)
-    expect(result.stdout.startsWith('DESCRIPTION\n')).toBe(true)
+    expect(result.stdout).toBe(help.stdout)
     expect(result.stderr.trim()).toBe(
       `ERROR\n  Config not found: ${path.join(dir, 'takibi-hono.config.ts')}\nCreate takibi-hono.config.ts in the current directory. See https://github.com/nakita628/takibi-hono#configuration for an example.`,
     )
@@ -135,14 +136,17 @@ export const pingHandler = new Hono().get('/ping', (c) => {})
   })
 
   it('reports a generation failure', async () => {
-    useTmpDir({
+    const dir = useTmpDir({
       'takibi-hono.config.ts': "export default { input: 'missing.yaml', schema: 'zod' }\n",
     })
 
     const result = await runCli([])
 
+    const file = path.join(dir, 'missing.yaml')
     expect(result.ok).toBe(false)
-    expect(result.stderr.trim().startsWith('ERROR\n  Error opening file ')).toBe(true)
+    expect(result.stderr.trim()).toBe(
+      `ERROR\n  Error opening file ${file}: ENOENT: no such file or directory, open '${file}'`,
+    )
   })
 
   it('rejects an unknown flag', async () => {
@@ -310,8 +314,9 @@ export default app
 
       const result = await runCli(['-o', 'api.ts'])
 
+      const help = await runCli(['--help'])
       expect(result.ok).toBe(false)
-      expect(result.stdout.startsWith('DESCRIPTION\n')).toBe(true)
+      expect(result.stdout).toBe(help.stdout)
       expect(result.stderr.trim()).toBe(`ERROR\n  ${message}`)
     })
 
@@ -336,8 +341,9 @@ export default app
 
       const result = await runCli(argv)
 
+      const help = await runCli(['--help'])
       expect(result.ok).toBe(false)
-      expect(result.stdout.startsWith('DESCRIPTION\n')).toBe(true)
+      expect(result.stdout).toBe(help.stdout)
       expect(result.stderr.trim()).toBe(`ERROR\n  ${message}`)
     })
 

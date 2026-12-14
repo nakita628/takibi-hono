@@ -21,7 +21,9 @@ function named(node: Node): Span | undefined {
     return node.computed || node.key.type !== 'Identifier' ? undefined : node.key
   }
   if (node.type === 'TSQualifiedName') return node.right
-  if (node.type === 'VariableDeclarator') return node.id.type === 'Identifier' ? node.id : undefined
+  if (node.type === 'VariableDeclarator') {
+    return node.id.type === 'Identifier' ? node.id : undefined
+  }
   if (node.type === 'TSTypeAliasDeclaration') return node.id
   return undefined
 }
@@ -46,7 +48,9 @@ export function collectFreeIdentifiers(code: string): ReadonlySet<string> {
       const node = statement.type === 'ExportNamedDeclaration' ? statement.declaration : statement
       if (node?.type === 'TSTypeAliasDeclaration') return [node.id.name]
       if (node?.type !== 'VariableDeclaration') return []
-      return node.declarations.flatMap((d) => (d.id.type === 'Identifier' ? [d.id.name] : []))
+      return node.declarations.flatMap((decl) =>
+        decl.id.type === 'Identifier' ? [decl.id.name] : [],
+      )
     }),
   )
   return new Set(

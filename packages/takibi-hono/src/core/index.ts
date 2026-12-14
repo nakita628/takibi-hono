@@ -1,21 +1,22 @@
 import { Effect } from 'effect'
 import type { OpenAPI, SchemaLib } from 'oas-truth'
 
-import { ImportStyle, makeImportStyle, completeWritten } from '../file/specifier.js'
-import { FormatOptions } from '../format/index.js'
+import { WriteOptions } from '../context/index.js'
+import type { ImportStyle } from '../file/specifier.js'
+import { makeImportStyle, completeWritten } from '../file/specifier.js'
 import { pathItemsOf } from '../helper/operations.js'
 import { parseOpenAPI } from '../openapi/index.js'
 import { makeClients } from './client.js'
 import { writeComponents } from './components.js'
-import { resolveHandlerFiles } from './handler-files.js'
-import { writeApp, writeHandlers, writeInlineApp, writeRegisteredApp } from './handlers.js'
+import { checkNoHandlerFiles, resolveHandlerFiles } from './handler-files.js'
+import { writeApp, writeHandlers, writeInlineApp } from './handlers.js'
 import type { TakibiHonoConfig } from './layout.js'
 import { checkPackages, resolveLayout } from './layout.js'
 import { makePackageRoot } from './packages.js'
 
 /**
- * Parses the spec and writes components, then the handlers and the app entry (or, with
- * `defineHandler`, the one app that holds its handlers) and (opt-in) clients, in that order,
+ * Parses the spec and writes components, then the handlers and the app entry (or, with the
+ * handlers of `defineHandler` inline, the one app that holds them) and (opt-in) clients, in that order,
  * formatting with the config's `format` block. The
  * `FileSystem` everything writes through comes from the caller's environment.
  */
@@ -26,10 +27,11 @@ export function hono(config: TakibiHonoConfig) {
     // of the document: without the extensions it may carry, and empty when it is left out.
     const openapi = { ...parsed, paths: pathItemsOf(parsed) }
     const shape = resolveLayout(config)
-    yield* generate(openapi, config, shape).pipe(
-      Effect.provideService(ImportStyle, makeImportStyle(config.pathAlias, shape.appDir)),
+    const importStyle = makeImportStyle(config.pathAlias, shape.appDir)
+    yield* generate(openapi, config, shape, importStyle).pipe(
+      Effect.provideService(WriteOptions, { format: config.format ?? {}, importStyle }),
     )
-  }).pipe(Effect.provideService(FormatOptions, config.format ?? {}))
+  })
 }
 
 /**
@@ -40,10 +42,11 @@ function generate(
   openapi: OpenAPI,
   config: TakibiHonoConfig,
   shape: ReturnType<typeof resolveLayout>,
+  importStyle: ImportStyle,
 ) {
   return Effect.gen(function* () {
     yield* write(openapi, config, shape)
-    yield* completeWritten()
+    yield* completeWritten(importStyle)
   })
 }
 
@@ -55,15 +58,16 @@ function write(
   return Effect.gen(function* () {
     const layout = { ...shape, packageRoot: yield* makePackageRoot(shape) }
     yield* checkPackages(openapi, layout)
+    // The one-shot mode names its file; a config with the handlers inline has a handlers
+    // directory it does not write, which may hold the handler files of an earlier run.
+    if (layout.single && layout.aggregate !== layout.app) yield* checkNoHandlerFiles(layout)
     yield* writeComponents(openapi, config, layout)
     if (layout.single) {
       yield* writeInlineApp(openapi, config, layout)
     } else {
       const handlerFiles = yield* resolveHandlerFiles(openapi, config, layout)
       const fileOf = yield* writeHandlers(openapi, config, layout, handlerFiles)
-      yield* layout.registered
-        ? writeRegisteredApp(openapi, config, layout, fileOf)
-        : writeApp(handlerFiles, config, layout)
+      yield* writeApp(handlerFiles, config, layout)
       return yield* makeClients(openapi, config, layout, process.cwd(), fileOf)
     }
     return yield* makeClients(openapi, config, layout, process.cwd())

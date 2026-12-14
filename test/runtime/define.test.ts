@@ -1,6 +1,6 @@
 // The defineHandler cases, as running apps.
 //
-// cases/define-<lib> generate the petstore with `defineHandler: true`: each handler file is a
+// cases/define-<lib> generate the petstore with `defineHandler: { split: true }`: each handler file is a
 // Hono with its routes, each handler a `defineHandler({...})(handler)` written in its route,
 // whose options validate the request targets and the response, and src/index.ts mounts them on
 // `app` as `api`. The stubs are filled by scripts/generate.mjs with a handler that
@@ -71,7 +71,7 @@ describe.each(LIBRARIES.map((lib) => ({ name: `define-${lib}` })))('$name', ({ n
   })
 })
 
-// Regeneration over hand-edited output of `defineHandler: true` (cases/define-merge): the
+// Regeneration over hand-edited output of `defineHandler: { split: true }` (cases/define-merge): the
 // user's handlers run behind the regenerated options, with the middleware they put before one
 // and on the app.
 describe('define-merge', () => {
@@ -112,9 +112,9 @@ describe('define-merge', () => {
   })
 })
 
-// cases/define-single (`defineHandler: { layout: 'single' }`): a single Hono instance in
-// src/index.ts, every route registered on it by the handler its handler file exports.
-describe.each([{ name: 'define-single', base: '' }])('$name', ({ name, base }) => {
+// cases/define-inline (`defineHandler: {}`): a single Hono instance in src/index.ts, every
+// route registered on it by the handler declared for it in that file.
+describe.each([{ name: 'define-inline', base: '' }])('$name', ({ name, base }) => {
   it('serves the routes, validated by the defineHandler of each', async () => {
     const listed = await validated(name, `${base}/pets?limit=5`)
     expect(listed['query']).toStrictEqual({ limit: 5 })

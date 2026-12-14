@@ -1,7 +1,7 @@
 import type { OpenAPI, Operation, Parameter, PathItem, Reference } from 'oas-truth'
 import { isRecord, schemaRefToName } from 'oas-truth'
 
-import { startsAtParameter, toKebabCase } from '../utils/index.js'
+import { isParameterPath, toKebabCase } from '../utils/index.js'
 
 /**
  * The methods a route is written for. `head` is not one of them: Hono answers a HEAD request
@@ -86,12 +86,12 @@ export function makeHandlerFileName(path: string) {
 export function nameHandlerFiles(openapi: OpenAPI) {
   const statics = new Set(
     Object.keys(pathItemsOf(openapi))
-      .filter((path) => !startsAtParameter(path))
+      .filter((path) => !isParameterPath(path))
       .map(makeHandlerFileName),
   )
   return (path: string) => {
     const name = makeHandlerFileName(path)
-    return startsAtParameter(path) && statics.has(name)
+    return isParameterPath(path) && statics.has(name)
       ? (path.split('/').find(Boolean) ?? name).toLowerCase()
       : name
   }
