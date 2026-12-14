@@ -51,38 +51,75 @@ export default defineConfig({
 
 ## Config
 
-| Option          | Default        | What it does                                                                                                                         |
-| --------------- | -------------- | ------------------------------------------------------------------------------------------------------------------------------------ |
-| `input`         |                | The OpenAPI or TypeSpec document                                                                                                     |
-| `schema`        |                | `zod`, `valibot`, `typebox`, `arktype` or `effect`                                                                                   |
-| `output`        | `src/handlers` | The handlers directory; the app is `index.ts` beside it                                                                              |
-| `basePath`      |                | A prefix for every route (`/api`)                                                                                                    |
-| `openapi`       | `false`        | hono-openapi output: `describeRoute` in front of each handler                                                                        |
-| `defineHandler` |                | Hono 5's `defineHandler`: see [defineHandler](#definehandler)                                                                        |
-| `split`         | `false`        | A group and a client per first path segment: see [split](#split)                                                                     |
-| `readonly`      | `false`        | Adds `.readonly()` to the schemas                                                                                                    |
-| `pathAlias`     |                | The import prefix of generated files: `@/` (tsconfig `paths`) or `#/` (`imports`)                                                    |
-| `components`    |                | Where each kind of component goes: one `output`, or a block per kind                                                                 |
-| `client`        |                | The typed Hono client: `{ output, baseUrl, credentials }`                                                                            |
-| `rpc`           |                | RPC functions over the client: `{ output, parseResponse, docs }`                                                                     |
-| `swr`, ...      |                | Query hooks, each `{ output }`: `swr`, `tanstack-query`, `svelte-query`, `vue-query`, `preact-query`, `solid-query`, `angular-query` |
-| `type`          |                | A self-contained type of the app: `{ output, readonly }`                                                                             |
-| `docs`          |                | API reference in Markdown: `{ output, curl, baseUrl }`                                                                               |
-| `format`        |                | oxfmt options for the generated code                                                                                                 |
-
-`components` takes one file for everything, or a block per kind (`schemas`, `parameters`,
-`headers`, `responses`, `requestBodies`, `examples`, `securitySchemes`, `links`, `callbacks`,
-`pathItems`, `mediaTypes`):
-
 ```ts
-components: {
-  schemas: { output: 'src/schemas', split: true, exportTypes: true }, // a file per schema
-  responses: { output: 'src/responses.ts' },
-}
-```
+// takibi-hono.config.ts
+import { defineConfig } from 'takibi-hono/config'
 
-`client.baseUrl` is `'/'` (the default) for the same origin, or `{ env: 'VITE_API_URL' }` for an
-environment variable. `rpc` and the hooks need `client`.
+export default defineConfig({
+  // .yaml, .yml, .json, .tsp, or the http(s) URL of an OpenAPI document
+  input: 'openapi.yaml',
+
+  // 'zod' | 'valibot' | 'typebox' | 'arktype' | 'effect'
+  schema: 'zod',
+
+  // The handlers directory (default 'src/handlers'). The app is index.ts beside it.
+  output: 'src/handlers',
+
+  // A prefix for every route
+  basePath: '/api',
+
+  // hono-openapi output: describeRoute in front of each handler
+  openapi: true,
+
+  // Hono 5's defineHandler in place of the validator middleware. See defineHandler below.
+  // defineHandler: {},
+
+  // A group and a client per first path segment. See split below.
+  split: false,
+
+  // Adds .readonly() to the schemas
+  readonly: true,
+
+  // The import prefix of generated files: '@/' (tsconfig paths) or '#/' (package.json imports)
+  pathAlias: '@/',
+
+  // Components in one file (the default, src/components/index.ts) ...
+  // components: { output: 'src/components/index.ts' },
+  // ... or a block per kind: schemas, parameters, headers, responses, requestBodies, examples,
+  // securitySchemes, links, callbacks, pathItems, mediaTypes. `split: true` writes a file per
+  // component into the directory.
+  components: {
+    schemas: { output: 'src/components/schemas', split: true, exportTypes: true },
+    responses: { output: 'src/components/responses.ts' },
+  },
+
+  // The typed Hono client. baseUrl is '/' (the default) or an environment variable.
+  client: {
+    output: 'src/client.ts',
+    baseUrl: { env: 'VITE_API_URL' },
+    credentials: 'include', // 'include' | 'same-origin' | 'omit'
+  },
+
+  // RPC functions and query hooks over the client
+  rpc: { output: 'src/rpc.ts', parseResponse: true, docs: false },
+  swr: { output: 'src/swr.ts' },
+  'tanstack-query': { output: 'src/tanstack-query.ts' },
+  'svelte-query': { output: 'src/svelte-query.ts' },
+  'vue-query': { output: 'src/vue-query.ts' },
+  'preact-query': { output: 'src/preact-query.ts' },
+  'solid-query': { output: 'src/solid-query.ts' },
+  'angular-query': { output: 'src/angular-query.ts' },
+
+  // A self-contained type of the app
+  type: { output: 'src/types.ts', readonly: true },
+
+  // API reference in Markdown
+  docs: { output: 'docs/api.md', curl: true, baseUrl: 'http://localhost:3000' },
+
+  // oxfmt options for the generated code
+  // format: {},
+})
+```
 
 ## defineHandler
 
@@ -90,10 +127,17 @@ Every handler is a `defineHandler({...})(handler)` from `hono/handler`, which va
 request and the response. It needs Hono 5 and does not combine with `openapi` or
 `schema: 'typebox'`.
 
-| `defineHandler`   | Handlers                           | `src/index.ts`                                            |
-| ----------------- | ---------------------------------- | --------------------------------------------------------- |
-| `{}` or `true`    | Inline, declared in `src/index.ts` | Registers every route: `app.get('/pets', getPetsHandler)` |
-| `{ split: true }` | A file per first path segment      | Mounts the files: `app.route('/', petsHandler)`           |
+```ts
+// takibi-hono.config.ts
+export default defineConfig({
+  input: 'openapi.yaml',
+  schema: 'zod',
+  // The handlers inline in src/index.ts, registered by name. `true` is the same.
+  defineHandler: {},
+  // Or a handler file per first path segment, mounted by src/index.ts:
+  // defineHandler: { split: true },
+})
+```
 
 ```ts
 // src/index.ts — defineHandler: {}
@@ -132,6 +176,16 @@ Up to 0.13, `defineHandler: {}` wrote handler files: that is `{ split: true }` n
 takibi-hono stops and says so.
 
 ## split
+
+```ts
+// takibi-hono.config.ts
+export default defineConfig({
+  input: 'openapi.yaml',
+  schema: 'zod',
+  split: true,
+  client: { output: 'src/client.ts' },
+})
+```
 
 `split: true` exports a group per first path segment in place of `api`, and `client` writes a
 client per group, typed by the routes of its group alone, so the type a caller works out stays
