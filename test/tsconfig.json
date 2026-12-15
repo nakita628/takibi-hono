@@ -10,6 +10,7 @@
     "conformance/host.ts",
     "conformance/*/app.ts",
     "pnpm-fix/*.test.ts",
+    "typespec-lockfile/*.test.ts",
     "vite-plugin/*.test.ts",
     "vite.config.ts"
   ]
