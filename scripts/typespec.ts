@@ -10,17 +10,60 @@
 
 import { readFileSync } from 'node:fs'
 import process from 'node:process'
+import { fileURLToPath } from 'node:url'
 
 import semver from 'semver'
-import { parse } from 'yaml'
+import { parseAllDocuments } from 'yaml'
 
 const SCOPE = '@typespec/'
 
 type LockedPackage = { readonly peerDependencies?: Readonly<Record<string, string>> }
+type Lockfile = {
+  readonly importers?: Readonly<Record<string, Readonly<Record<string, unknown>>>>
+  readonly packages?: Readonly<Record<string, LockedPackage>>
+}
 
-const lockfile: { readonly packages?: Readonly<Record<string, LockedPackage>> } = parse(
-  readFileSync(new URL('../pnpm-lock.yaml', import.meta.url), 'utf8'),
-)
+// The lockfile to check: the repository's own, or the one named on the command line (the test in
+// test/typespec-lockfile/ writes its own).
+const lockfilePath = process.argv[2] ?? fileURLToPath(new URL('../pnpm-lock.yaml', import.meta.url))
+
+const fail = (reason: string, details: readonly string[] = []): never => {
+  console.error(`typespec: ${reason}`)
+  for (const detail of details) {
+    console.error(`  ${detail}`)
+  }
+  process.exit(1)
+}
+
+// pnpm 11 writes the lockfile as one YAML document. pnpm 12 writes two: one that pins pnpm
+// itself (`packageManagerDependencies` on its importer, and a `packages` map of pnpm's own
+// binaries), and one that resolves the workspace. Only the workspace one holds the TypeSpec
+// packages, so every document is parsed and that one is picked by what it holds, not by where
+// it stands. `parseAllDocuments` collects syntax errors instead of throwing them.
+const documents = [...parseAllDocuments(readFileSync(lockfilePath, 'utf8'))]
+const syntaxErrors = documents.flatMap((document) => document.errors)
+if (syntaxErrors.length > 0) {
+  fail(
+    `${lockfilePath} is not valid YAML`,
+    syntaxErrors.map((error) => error.message),
+  )
+}
+const workspaces = documents
+  .map((document): Lockfile => document.toJS() ?? {})
+  .filter(
+    (candidate) =>
+      !Object.values(candidate.importers ?? {}).some(
+        (importer) => importer['packageManagerDependencies'] !== undefined,
+      ),
+  )
+// Anything but exactly one is a layout this check does not know: reading none, or a guess among
+// several, would pass a lockfile whose TypeSpec packages were never looked at.
+if (workspaces.length !== 1) {
+  fail(
+    `expected one workspace document in ${lockfilePath}, found ${workspaces.length} among ${documents.length}`,
+  )
+}
+const lockfile = workspaces[0] ?? {}
 
 // `packages` has one key per resolved version — `@typespec/http@1.16.0` — whatever the peers it
 // was installed with (those are `snapshots`), so two keys for one name are two versions.

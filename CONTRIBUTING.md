@@ -573,7 +573,8 @@ without a `tsconfig.json` is golden only, and its config says why (components-ef
 upstream oas-truth type error). The Vite plugin case is self-contained in `vite-plugin/`
 because the plugin reads its config from the working directory. `pnpm-fix/` reads the plan
 `vp run --dry-run` resolves for the root `pnpm fix`, which CI never runs, and pins the command it
-starts in each workspace.
+starts in each workspace. `typespec-lockfile/` runs the root `scripts/typespec.ts` on lockfile
+samples it writes in both layouts pnpm has (one YAML document, and two since pnpm 12).
 
 - A change in generated output fails `golden.test.ts` with a diff of the generated source. Read
   it; if the new output is right, `pnpm -F @takibi-hono/test update-expected` regenerates and
@@ -740,6 +741,10 @@ the three prose linters.
 - `scripts/typespec.ts` reads `packages` in `pnpm-lock.yaml`: it fails on two versions of one
   `@typespec/*` package, on 1.x packages of different releases, and on an unsatisfied peer range
   between them, and prints the command that realigns them.
+  pnpm 12 writes the lockfile as two YAML documents, the first pinning pnpm itself: the script
+  parses every document and reads the one without `packageManagerDependencies`, and fails on a
+  syntax error or when it does not find exactly one such document. It takes another lockfile as
+  its argument (`node scripts/typespec.ts <path>`), which is how `test/typespec-lockfile/` runs it.
 - secretlint scans every tracked file with the recommended preset. There is no allowlist; a
   finding is a real leak to remove.
 
