@@ -96,14 +96,12 @@ export default defineConfig({
           toThrowErrorMatchingInlineSnapshot: 'Name the error the call throws.',
           toEqual: 'Use toStrictEqual: toEqual passes on undefined properties and other classes.',
           // A matcher that checks part of a value lets a regression in the rest of it pass. The
-          // rule matches the start of the chain, so `expect(x).not.toMatch()` is
-          // `not.toMatch`: each matcher is restricted behind every modifier too.
-          // `toContain` / `toContainEqual` are not in the list yet, as they are in
-          // hono-takibi's: some 80 assertions of the `core` and `merge` suites read one
-          // import or one route out of a generated file with them. A new test compares the
-          // whole file, as the tests beside those do.
+          // rule matches the start of the chain, so `expect(x).not.toContain()` is
+          // `not.toContain`: each matcher is restricted behind every modifier too.
           ...Object.fromEntries(
             Object.entries({
+              toContain: 'Compare the whole value with toBe / toStrictEqual.',
+              toContainEqual: 'Compare the whole value with toStrictEqual.',
               toMatch: 'Compare the whole string with toBe.',
               toMatchObject: 'Compare the whole object with toStrictEqual.',
               toHaveProperty: 'Compare the whole object with toStrictEqual.',
@@ -153,9 +151,41 @@ export default defineConfig({
       // OK:      function toKey(name: string) { return name.toLowerCase() }
       // OK:      const handler: RouteHandler<typeof route> = async (c) => c.json({})
       'custom/function-declaration': 'error',
+      // Purpose: keep a step that is one short expression where it is used. A private function
+      //          that returns three lines or fewer and is named in one place gives the reader a
+      //          jump and nothing else.
+      //          A comment above it says why it has a name, a type guard narrows only as a
+      //          function, and an Effect program is a named function by `effect-gen-return`.
+      // NG:      function makeFullPath(base: string, path: string) { return `${base}${path}` }
+      //          const fullPath = makeFullPath(options.basePath, samplePath)
+      // OK:      const fullPath = `${options.basePath}${samplePath}`
+      // OK:      /** Headers curl sets by itself. */
+      //          function isReservedHeader(name: string) { return RESERVED.includes(name) }
+      // OK:      function isParameter(value: unknown): value is Parameter { return isRecord(value) }
+      // OK:      function load(path: string) { return Effect.gen(function* () { ... }) }
+      'custom/no-single-use-wrapper': 'error',
       // Purpose: make a function that answers yes/no read as a question at the call site.
       // NG:      function nullable(schema: Schema) { return schema.nullable === true }
       // OK:      function isNullable(schema: Schema) { return schema.nullable === true }
+      // Purpose: keep a type that is one short line where it is used, as `no-single-use-wrapper`
+      //          keeps an expression. A private alias named in one place gives the reader a
+      //          jump and nothing else. A comment above it says why it has a name.
+      // NG:      type Style = { readonly fullySpecified: boolean }
+      //          function writeFile(path: string, style: Style) { ... }
+      // OK:      function writeFile(path: string, style: { readonly fullySpecified: boolean }) { ... }
+      // OK:      /** The alias a `#` `pathAlias` stands for. */
+      //          type Alias = { readonly prefix: string; readonly directory: string }
+      'custom/no-single-use-type': 'error',
+      // Purpose: name a value of a package where it is used. A module-level constant that only
+      //          renames an import is one more name for the same thing.
+      // NG:      export const fileSystemLayer = NodeFileSystem.layer
+      // OK:      Effect.provide(NodeFileSystem.layer)
+      'custom/no-import-alias': 'error',
+      // Purpose: keep a missing value missing. An empty string in its place hands the
+      //          question to whoever reads it next, who can no longer tell the two apart.
+      // NG:      const basePath = config.basePath ?? ''
+      // OK:      const { basePath } = config   // and ask `basePath !== undefined` where it is read
+      'custom/no-empty-string-fallback': 'error',
       'custom/predicate-is-name': 'error',
       // Purpose: make a test compare the whole value, so a regression in the rest cannot pass.
       // NG:      expect(code.includes('z.string()')).toBe(true)
@@ -589,16 +619,25 @@ export default defineConfig({
       'max-nested-callbacks': ['error', 4],
       'max-classes-per-file': ['error', 2],
 
-      // Conditions. A condition is a boolean, a string or a number that is there, or an
-      // explicit question: an `any`, an object the types call always present and a union of
-      // a schema with a boolean (`items`, `additionalProperties`) are compared or asked
-      // through a guard, so `0`, `false` and `null` are never dropped by accident. An optional
-      // string stays a condition: `if (basePath)` means "written and not empty", and that is
-      // what it should mean.
+      // Conditions. A condition is a boolean, or a string that is always there. Whoever writes
+      // it says which "nothing" is meant: a value that may be missing is compared with
+      // `undefined` or `null`, whichever its type holds, and a string that may be missing
+      // says whether the empty one counts. As nakita628/hakodate-developer-conference-2026.
+      // NG:      if (target) { ... }             // target: Target | undefined
+      // OK:      if (target !== undefined) { ... }
+      // NG:      if (basePath) { ... }           // basePath: string | undefined
+      // OK:      if (basePath !== undefined && basePath !== '') { ... }
+      // NG:      found.filter((_, index) => removed[index])   // boolean | undefined
+      // OK:      found.filter((_, index) => removed[index] === true)
       // A number is never a condition (`allowNumber: false`): `if (minimum)` loses `0`.
       'typescript/strict-boolean-expressions': [
         'error',
-        { allowNullableBoolean: true, allowNullableString: true, allowNumber: false },
+        {
+          allowNullableBoolean: false,
+          allowNullableString: false,
+          allowNullableObject: false,
+          allowNumber: false,
+        },
       ],
       // What the types call impossible is not asked. Where the document may hold what
       // `OpenAPI` does not describe (a key with nothing after it, a `type` that is an
@@ -713,14 +752,7 @@ export default defineConfig({
         },
       },
       {
-        files: [
-          'src/format/**',
-          'src/file/**',
-          'src/config/**',
-          'src/openapi/**',
-          'src/syntax/**',
-          'src/utils/**',
-        ],
+        files: ['src/format/**', 'src/file/**', 'src/config/**', 'src/openapi/**', 'src/utils/**'],
         rules: {
           'no-restricted-imports': [
             'error',
@@ -733,6 +765,11 @@ export default defineConfig({
         },
       },
       {
+        // Purpose: `emit` completes specifiers as it writes; of `helper` it reads only the
+        //          one module that does that.
+        // NG:      import { makeImports } from '../helper/imports.js'
+        // OK:      import { fullySpecify } from '../helper/specifier.js'
+        // A glob list, not a regex: the regex engine behind this rule has no lookahead.
         files: ['src/emit/**'],
         rules: {
           'no-restricted-imports': [
@@ -740,9 +777,17 @@ export default defineConfig({
             {
               patterns: [
                 {
-                  regex:
-                    '^(\\.\\./)+(cli|config|core|generator|helper|merge|openapi|vite-plugin)(/.*)?$',
-                  message: 'emit may only import context, format, file, utils',
+                  group: [
+                    '../**',
+                    '!../context/**',
+                    '!../file/**',
+                    '!../format/**',
+                    '!../utils/**',
+                    '!../helper',
+                    '../helper/**',
+                    '!../helper/specifier.js',
+                  ],
+                  message: 'emit may only import context, format, file, utils, helper/specifier',
                 },
               ],
             },
@@ -750,6 +795,11 @@ export default defineConfig({
         },
       },
       {
+        // Purpose: `merge` reads syntax; the rest of `helper` is above `merge`, so of it only
+        //          the one module that imports nothing of the project may be read.
+        // NG:      import { makeImports } from '../helper/imports.js'
+        // OK:      import { parseSource } from '../helper/syntax.js'
+        // A glob list, not a regex: the regex engine behind this rule has no lookahead.
         files: ['src/merge/**'],
         rules: {
           'no-restricted-imports': [
@@ -757,9 +807,14 @@ export default defineConfig({
             {
               patterns: [
                 {
-                  regex:
-                    '^(\\.\\./)+(cli|config|context|core|emit|file|format|generator|helper|openapi|vite-plugin)(/.*)?$',
-                  message: 'merge may only import syntax, utils',
+                  group: [
+                    '../**',
+                    '!../utils/**',
+                    '!../helper',
+                    '../helper/**',
+                    '!../helper/syntax.js',
+                  ],
+                  message: 'merge may only import utils, helper/syntax',
                 },
               ],
             },
@@ -776,7 +831,28 @@ export default defineConfig({
                 {
                   regex:
                     '^(\\.\\./)+(cli|config|context|core|emit|file|format|generator|merge|openapi|vite-plugin)(/.*)?$',
-                  message: 'helper may only import helper, syntax, utils',
+                  message: 'helper may only import helper, utils',
+                },
+              ],
+            },
+          ],
+        },
+      },
+      {
+        // Purpose: `emit` reads `helper/specifier` and `merge` reads `helper/syntax`, both from
+        //          below the rest of `helper`: `specifier` reads nothing of the project but
+        //          `syntax`, and `syntax` nothing at all.
+        // NG:      import { toSpecifier } from '../utils/index.js'
+        // OK:      import { parseSource } from './syntax.js'
+        files: ['src/helper/specifier.ts', 'src/helper/syntax.ts'],
+        rules: {
+          'no-restricted-imports': [
+            'error',
+            {
+              patterns: [
+                {
+                  group: ['../**', './**', '!./syntax.js'],
+                  message: 'helper/specifier and helper/syntax may only import helper/syntax',
                 },
               ],
             },
@@ -826,7 +902,7 @@ export default defineConfig({
               patterns: [
                 {
                   regex:
-                    '^(\\.\\./)+(context|emit|file|format|generator|helper|merge|openapi|syntax)(/.*)?$',
+                    '^(\\.\\./)+(context|emit|file|format|generator|helper|merge|openapi)(/.*)?$',
                   message: 'cli may only import config, core, utils',
                 },
               ],
@@ -843,8 +919,8 @@ export default defineConfig({
               patterns: [
                 {
                   regex:
-                    '^(\\.\\./)+(cli|context|emit|format|generator|helper|merge|openapi|syntax)(/.*)?$',
-                  message: 'vite-plugin may only import config, core, file, utils',
+                    '^(\\.\\./)+(cli|context|emit|file|format|generator|helper|merge|openapi)(/.*)?$',
+                  message: 'vite-plugin may only import config, core, utils',
                 },
               ],
             },
@@ -853,11 +929,11 @@ export default defineConfig({
       },
       {
         // Purpose: only what meets a world that is not an Effect runs one: the hooks Vite
-        //          calls, and the helper the tests run a generator through. `no-effect-run`
-        //          itself skips test files, which run the Effect they assert on.
+        //          calls. `no-effect-run` itself skips test files, which run the Effect they
+        //          assert on.
         // NG:      const text = await Effect.runPromise(readFile(path))   // in src/core
         // OK:      await Effect.runPromise(regenerate())                  // a Vite hook
-        files: ['src/vite-plugin/**', 'src/testing/**'],
+        files: ['src/vite-plugin/**'],
         rules: { 'custom/no-effect-run': 'off' },
       },
       {
@@ -865,6 +941,8 @@ export default defineConfig({
         // here: the rules that police `any` have nothing to read.
         files: ['lint/**'],
         rules: {
+          // A rule asks a path that may be missing with a pattern, which no path matches as ''.
+          'custom/no-empty-string-fallback': 'off',
           'typescript/no-unsafe-argument': 'off',
           'typescript/no-unsafe-assignment': 'off',
           'typescript/no-unsafe-member-access': 'off',
@@ -890,6 +968,7 @@ export default defineConfig({
           // spell a fixture out; the structural rules describe `src`, not the suite.
           'custom/effect-gen-return': 'off',
           'custom/function-declaration': 'off',
+          'custom/no-single-use-wrapper': 'off',
           'custom/predicate-is-name': 'off',
           // `let` declared per suite and assigned in a hook is the shape of a fixture,
           // not an uninitialized binding waiting to bite.

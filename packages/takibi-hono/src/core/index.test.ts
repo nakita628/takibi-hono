@@ -3,9 +3,10 @@ import fsp from 'node:fs/promises'
 import os from 'node:os'
 import path from 'node:path'
 
+import * as NodeFileSystem from '@effect/platform-node/NodeFileSystem'
+import { Effect } from 'effect'
 import { afterEach, beforeEach, describe, expect, it } from 'vite-plus/test'
 
-import { runGenerator, runGeneratorError } from '../testing/index.js'
 import { hono } from './index.js'
 import { LayoutError } from './layout.js'
 
@@ -162,8 +163,11 @@ ${routes.map((route) => `  ${route}:\n    get: { responses: { '200': { descripti
 
 describe('hono', () => {
   it('hono-openapi mode: components, handlers, webhooks and the app', async () => {
-    await runGenerator(
-      hono({ input: 'openapi.yaml', schema: 'zod', openapi: true, basePath: '/api' }),
+    await Effect.runPromise(
+      Effect.provide(
+        hono({ input: 'openapi.yaml', schema: 'zod', openapi: true, basePath: '/api' }),
+        NodeFileSystem.layer,
+      ),
     )
     expect(list('src')).toStrictEqual([
       'components/index.ts',
@@ -248,15 +252,18 @@ export default app
   })
 
   it('per-kind layout: split schemas and a responses file, plain validators', async () => {
-    await runGenerator(
-      hono({
-        input: 'openapi.yaml',
-        schema: 'valibot',
-        components: {
-          schemas: { output: 'src/schemas', split: true, exportTypes: true },
-          responses: { output: 'src/responses.ts' },
-        },
-      }),
+    await Effect.runPromise(
+      Effect.provide(
+        hono({
+          input: 'openapi.yaml',
+          schema: 'valibot',
+          components: {
+            schemas: { output: 'src/schemas', split: true, exportTypes: true },
+            responses: { output: 'src/responses.ts' },
+          },
+        }),
+        NodeFileSystem.layer,
+      ),
     )
     expect(list('src')).toStrictEqual([
       'handlers/index.ts',
@@ -309,7 +316,7 @@ export const petsHandler = new Hono()
 
   it('regeneration keeps hand-written code and deletes handlers no path maps to', async () => {
     const config = { input: 'openapi.yaml', schema: 'zod' } as const
-    await runGenerator(hono(config))
+    await Effect.runPromise(Effect.provide(hono(config), NodeFileSystem.layer))
     await fsp.writeFile(
       'src/handlers/pets.ts',
       read('src/handlers/pets.ts')
@@ -331,7 +338,7 @@ export const petsHandler = new Hono()
     )
     await fsp.writeFile('src/handlers/old.ts', 'export const oldHandler = 1\n')
 
-    await runGenerator(hono(config))
+    await Effect.runPromise(Effect.provide(hono(config), NodeFileSystem.layer))
     expect(list('src/handlers')).toStrictEqual(['index.ts', 'pets.ts', 'users.ts'])
     expect(read('src/handlers/pets.ts')).toBe(`import { Hono } from 'hono'
 import { sValidator } from '@hono/standard-validator'
@@ -402,7 +409,7 @@ paths:
     })
 
     it('names a fresh handler file in kebab case and keeps camelCase exports', async () => {
-      await runGenerator(hono(kebab))
+      await Effect.runPromise(Effect.provide(hono(kebab), NodeFileSystem.layer))
       expect(list('src/handlers')).toStrictEqual([
         'index.ts',
         'real-time-events.ts',
@@ -415,58 +422,77 @@ export const realTimeEventsHandler = new Hono().get('/realTimeEvents', (c) => {}
       expect(read('src/handlers/index.ts')).toBe(
         "export * from './real-time-events'\nexport * from './user-profiles'\n",
       )
-      expect(read('src/index.ts')).toContain(
-        "import { realTimeEventsHandler, userProfilesHandler } from './handlers'",
-      )
+      expect(read('src/index.ts')).toBe(`import { Hono } from 'hono'
+import { realTimeEventsHandler, userProfilesHandler } from './handlers'
+
+const app = new Hono()
+
+export const api = app.route('/', realTimeEventsHandler).route('/', userProfilesHandler)
+
+export default app
+`)
     })
 
     it('keeps an implementation when it runs again', async () => {
-      await runGenerator(hono(kebab))
+      await Effect.runPromise(Effect.provide(hono(kebab), NodeFileSystem.layer))
       await implement('src/handlers/real-time-events.ts')
-      await runGenerator(hono(kebab))
+      await Effect.runPromise(Effect.provide(hono(kebab), NodeFileSystem.layer))
       expect(list('src/handlers')).toStrictEqual([
         'index.ts',
         'real-time-events.ts',
         'user-profiles.ts',
       ])
-      expect(read('src/handlers/real-time-events.ts')).toContain("(c) => c.text('live'))")
+      expect(read('src/handlers/real-time-events.ts')).toBe(`import { Hono } from 'hono'
+
+export const realTimeEventsHandler = new Hono().get('/realTimeEvents', (c) => c.text('live'))
+`)
     })
 
     it('keeps the files of a project generated before kebab case', async () => {
       await writeLegacy(legacy)
       await implement('src/handlers/realtimeevents.ts')
-      await runGenerator(hono(kebab))
+      await Effect.runPromise(Effect.provide(hono(kebab), NodeFileSystem.layer))
       expect(list('src/handlers')).toStrictEqual([
         'index.ts',
         'realtimeevents.ts',
         'user_profiles.ts',
       ])
-      expect(read('src/handlers/realtimeevents.ts')).toContain("(c) => c.text('live'))")
+      expect(read('src/handlers/realtimeevents.ts')).toBe(`import { Hono } from 'hono'
+
+export const realtimeeventsHandler = new Hono().get('/realTimeEvents', (c) => c.text('live'))
+`)
 
       await fsp.rename('src/handlers/realtimeevents.ts', 'src/handlers/real-time-events.ts')
       await fsp.rename('src/handlers/user_profiles.ts', 'src/handlers/user-profiles.ts')
-      await runGenerator(hono(kebab))
+      await Effect.runPromise(Effect.provide(hono(kebab), NodeFileSystem.layer))
       expect(list('src/handlers')).toStrictEqual([
         'index.ts',
         'real-time-events.ts',
         'user-profiles.ts',
       ])
-      expect(read('src/handlers/real-time-events.ts')).toContain("(c) => c.text('live'))")
+      expect(read('src/handlers/real-time-events.ts')).toBe(`import { Hono } from 'hono'
+
+export const realTimeEventsHandler = new Hono().get('/realTimeEvents', (c) => c.text('live'))
+`)
     })
 
     it('regenerates a file renamed by hand in place', async () => {
-      await runGenerator(hono(kebab))
+      await Effect.runPromise(Effect.provide(hono(kebab), NodeFileSystem.layer))
       await implement('src/handlers/real-time-events.ts')
       await fsp.rename('src/handlers/real-time-events.ts', 'src/handlers/realTimeEvents.ts')
-      await runGenerator(hono(kebab))
+      await Effect.runPromise(Effect.provide(hono(kebab), NodeFileSystem.layer))
       expect(list('src/handlers')).toStrictEqual([
         'index.ts',
         'realTimeEvents.ts',
         'user-profiles.ts',
       ])
-      expect(read('src/handlers/realTimeEvents.ts')).toContain("(c) => c.text('live'))")
-      expect(read('src/handlers/realTimeEvents.ts')).toContain('export const realTimeEventsHandler')
-      expect(read('src/handlers/index.ts')).toContain("export * from './realTimeEvents'")
+      expect(read('src/handlers/realTimeEvents.ts')).toBe(`import { Hono } from 'hono'
+
+export const realTimeEventsHandler = new Hono().get('/realTimeEvents', (c) => c.text('live'))
+`)
+      expect(read('src/handlers/index.ts')).toBe(`export * from './realTimeEvents'
+export * from './user-profiles'
+`)
     })
 
     const MOVED_SPEC = `openapi: 3.1.0
@@ -521,7 +547,7 @@ paths:
       )
       await fill('src/handlers/{org_id}.ts', "'/:org_id/items'", "(c) => c.text('org')")
 
-      await runGenerator(hono(movedKebab))
+      await Effect.runPromise(Effect.provide(hono(movedKebab), NodeFileSystem.layer))
       expect(list('src/handlers')).toStrictEqual([
         'index.ts',
         'user-profiles.ts',
@@ -529,14 +555,35 @@ paths:
         '{org_id}.ts',
       ])
       const kebabFile = read('src/handlers/user-profiles.ts')
-      expect(kebabFile).toContain("import { greet } from '../greet'")
-      expect(kebabFile).toContain("const A = 'a'")
-      expect(kebabFile).toContain("const C = 'c'")
-      expect(kebabFile).toContain('(c) => c.text(greet(A))')
-      expect(kebabFile).toContain("(c) => c.text('b')")
-      expect(kebabFile).toContain('(c) => c.text(C)')
-      expect(read('src/handlers/userprofiles.ts')).not.toContain("'/userProfiles'")
-      expect(read('src/handlers/{org_id}.ts')).toContain("(c) => c.text('org')")
+      expect(kebabFile).toBe(`import { Hono } from 'hono'
+
+import { greet } from '../greet'
+
+const C = 'c'
+
+const A = 'a'
+
+export const userProfilesHandler = new Hono()
+  .get('/user_profiles', (c) => c.text(greet(A)))
+  .get('/user-profiles', (c) => c.text('b'))
+  .post('/userProfiles', (c) => c.text(C))
+`)
+      expect(read('src/handlers/userprofiles.ts')).toBe(`import { Hono } from 'hono'
+
+const C = 'c'
+
+export const userprofilesHandler = new Hono().post('/userprofiles', (c) => {})
+`)
+      expect(read('src/handlers/{org_id}.ts')).toBe(`import { Hono } from 'hono'
+import { sValidator } from '@hono/standard-validator'
+import * as z from 'zod'
+
+export const orgIdHandler = new Hono().get(
+  '/:org_id/items',
+  sValidator('param', z.object({ org_id: z.string() })),
+  (c) => c.text('org'),
+)
+`)
     })
 
     it('keeps the file of a group whose name differs from it in what is no letter or digit', async () => {
@@ -563,7 +610,9 @@ paths:
       })
       await fill('src/handlers/v1.0.ts', "'/v1.0/items'", "(c) => c.text('v1')")
 
-      await runGenerator(hono({ input: 'named.yaml', schema: 'zod' }))
+      await Effect.runPromise(
+        Effect.provide(hono({ input: 'named.yaml', schema: 'zod' }), NodeFileSystem.layer),
+      )
       expect(list('src/handlers')).toStrictEqual([
         '.well-known.ts',
         'index.ts',
@@ -594,12 +643,24 @@ export const v10Handler = new Hono().get('/v1.0/items', (c) => c.text('v1'))
         '(c) => c.text(String(LIMIT))',
         'const LIMIT = 50\n',
       )
-      await runGenerator(hono(movedKebab))
-      expect(list('src/handlers')).toContain('user_profiles.ts')
+      await Effect.runPromise(Effect.provide(hono(movedKebab), NodeFileSystem.layer))
+      expect(list('src/handlers')).toStrictEqual([
+        'index.ts',
+        'user-profiles.ts',
+        'user_profiles.ts',
+        'userprofiles.ts',
+        '{org_id}.ts',
+      ])
       const kebabFile = read('src/handlers/user-profiles.ts')
-      expect(kebabFile).toContain('const LIMIT = 50')
-      expect(kebabFile).not.toContain('const LIMIT = 10')
-      expect(kebabFile).toContain("(c) => c.text('a')")
+      expect(kebabFile).toBe(`import { Hono } from 'hono'
+
+const LIMIT = 50
+
+export const userProfilesHandler = new Hono()
+  .get('/user_profiles', (c) => c.text('a'))
+  .get('/user-profiles', (c) => c.text(String(LIMIT)))
+  .post('/userProfiles', (c) => {})
+`)
     })
 
     it('keeps the file a handler moves from while the file it moves to does not parse', async () => {
@@ -610,9 +671,18 @@ export const v10Handler = new Hono().get('/v1.0/items', (c) => c.text('v1'))
         'src/handlers/user-profiles.ts',
         `${read('src/handlers/user-profiles.ts')}\nconst broken = (\n`,
       )
-      await runGeneratorError(hono(movedKebab))
-      expect(read('src/handlers/user_profiles.ts')).toContain("(c) => c.text('a')")
-      expect(read('src/handlers/user-profiles.ts')).toContain('const broken = (')
+      await Effect.runPromise(Effect.flip(Effect.provide(hono(movedKebab), NodeFileSystem.layer)))
+      expect(read('src/handlers/user_profiles.ts')).toBe(`import { Hono } from 'hono'
+
+
+export const userProfilesHandler = new Hono().get('/user_profiles', (c) => c.text('a'))
+`)
+      expect(read('src/handlers/user-profiles.ts')).toBe(`import { Hono } from 'hono'
+
+export const userProfilesHandler = new Hono().get('/user-profiles', (c) => {})
+
+const broken = (
+`)
     })
 
     it('does not give the root a file named root', async () => {
@@ -629,7 +699,9 @@ paths:
       )
       await fsp.mkdir('src/handlers', { recursive: true })
       await fsp.writeFile('src/handlers/root.ts', 'export const __rootHandler = 1\n')
-      await runGenerator(hono({ input: 'root.yaml', schema: 'zod' }))
+      await Effect.runPromise(
+        Effect.provide(hono({ input: 'root.yaml', schema: 'zod' }), NodeFileSystem.layer),
+      )
       expect(list('src/handlers')).toStrictEqual(['__root.ts', 'index.ts'])
     })
 
@@ -660,14 +732,23 @@ paths:
         '{org_id}': ".get('/:org_id/items', (c) => {})",
       })
       await fill('src/handlers/{org_id}.ts', "'/:org_id/items'", "(c) => c.text('org')")
-      await runGenerator(hono(slug))
+      await Effect.runPromise(Effect.provide(hono(slug), NodeFileSystem.layer))
       expect(list('src/handlers')).toStrictEqual([
         'index.ts',
         'users.ts',
         '{org_id}.ts',
         '{slug}.ts',
       ])
-      expect(read('src/handlers/{org_id}.ts')).toContain("(c) => c.text('org')")
+      expect(read('src/handlers/{org_id}.ts')).toBe(`import { Hono } from 'hono'
+import { sValidator } from '@hono/standard-validator'
+import * as z from 'zod'
+
+export const orgIdHandler = new Hono().get(
+  '/:org_id/items',
+  sValidator('param', z.object({ org_id: z.string() })),
+  (c) => c.text('org'),
+)
+`)
       expect(read('src/index.ts')).toBe(`import { Hono } from 'hono'
 import { usersHandler, slugHandler, orgIdHandler } from './handlers'
 
@@ -701,7 +782,9 @@ paths:
     get: { responses: { '200': { description: ok } } }
 `,
       )
-      await runGenerator(hono({ input: 'tenant.yaml', schema: 'zod' }))
+      await Effect.runPromise(
+        Effect.provide(hono({ input: 'tenant.yaml', schema: 'zod' }), NodeFileSystem.layer),
+      )
       expect(list('src/handlers')).toStrictEqual([
         'index.ts',
         'org.ts',
@@ -713,11 +796,18 @@ paths:
 
 export const tenantHandler = new Hono().get('/tenant', (c) => {})
 `)
-      expect(read('src/index.ts')).toContain(`export const api = app
+      expect(read('src/index.ts')).toBe(`import { Hono } from 'hono'
+import { tenantHandler, zebraHandler, tenantHandler2, orgHandler } from './handlers'
+
+const app = new Hono()
+
+export const api = app
   .route('/', tenantHandler)
   .route('/', zebraHandler)
   .route('/', tenantHandler2)
   .route('/', orgHandler)
+
+export default app
 `)
     })
 
@@ -737,35 +827,64 @@ paths:
 `,
       )
       const index = { input: 'index.yaml', schema: 'zod' } as const
-      await runGenerator(hono(index))
+      await Effect.runPromise(Effect.provide(hono(index), NodeFileSystem.layer))
       await fill('src/handlers/__index.ts', "'/:index/docs'", "(c) => c.text('docs')")
 
-      await runGenerator(hono(index))
+      await Effect.runPromise(Effect.provide(hono(index), NodeFileSystem.layer))
       expect(list('src/handlers')).toStrictEqual(['__index.ts', 'index.ts', 'pets.ts'])
-      expect(read('src/handlers/__index.ts')).toContain('export const indexHandler = new Hono()')
-      expect(read('src/handlers/__index.ts')).toContain("(c) => c.text('docs')")
+      expect(read('src/handlers/__index.ts')).toBe(`import { Hono } from 'hono'
+import { sValidator } from '@hono/standard-validator'
+import * as z from 'zod'
+
+export const indexHandler = new Hono().get(
+  '/:index/docs',
+  sValidator('param', z.object({ index: z.string() })),
+  (c) => c.text('docs'),
+)
+`)
       expect(read('src/handlers/index.ts')).toBe(
         "export * from './pets'\nexport * from './__index'\n",
       )
-      expect(read('src/index.ts')).toContain(
-        "import { petsHandler, indexHandler } from './handlers'",
-      )
+      expect(read('src/index.ts')).toBe(`import { Hono } from 'hono'
+import { petsHandler, indexHandler } from './handlers'
 
-      await runGenerator(hono(index))
+const app = new Hono()
+
+export const api = app.route('/', petsHandler).route('/', indexHandler)
+
+export default app
+`)
+
+      await Effect.runPromise(Effect.provide(hono(index), NodeFileSystem.layer))
       expect(list('src/handlers')).toStrictEqual(['__index.ts', 'index.ts', 'pets.ts'])
-      expect(read('src/handlers/__index.ts')).toContain("(c) => c.text('docs')")
+      expect(read('src/handlers/__index.ts')).toBe(`import { Hono } from 'hono'
+import { sValidator } from '@hono/standard-validator'
+import * as z from 'zod'
+
+export const indexHandler = new Hono().get(
+  '/:index/docs',
+  sValidator('param', z.object({ index: z.string() })),
+  (c) => c.text('docs'),
+)
+`)
     })
 
     it('leaves the file of a reserved name to its group when a group of a like name is added', async () => {
       const index = { input: 'index.yaml', schema: 'zod' } as const
       await fsp.writeFile('index.yaml', indexSpec(['/index']))
-      await runGenerator(hono(index))
+      await Effect.runPromise(Effect.provide(hono(index), NodeFileSystem.layer))
       await fill('src/handlers/__index.ts', "'/index'", "(c) => c.text('index')")
       await fsp.writeFile('index.yaml', indexSpec(['/inDex', '/index']))
-      await runGenerator(hono(index))
+      await Effect.runPromise(Effect.provide(hono(index), NodeFileSystem.layer))
       expect(list('src/handlers')).toStrictEqual(['__index.ts', 'in-dex.ts', 'index.ts'])
-      expect(read('src/handlers/__index.ts')).toContain("'/index', (c) => c.text('index')")
-      expect(read('src/handlers/in-dex.ts')).toContain("'/inDex'")
+      expect(read('src/handlers/__index.ts')).toBe(`import { Hono } from 'hono'
+
+export const indexHandler = new Hono().get('/index', (c) => c.text('index'))
+`)
+      expect(read('src/handlers/in-dex.ts')).toBe(`import { Hono } from 'hono'
+
+export const inDexHandler = new Hono().get('/inDex', (c) => {})
+`)
     })
 
     it('keeps a group named as the webhooks file out of webhooks.ts', async () => {
@@ -785,7 +904,12 @@ webhooks:
     post: { responses: { '200': { description: ok } } }
 `,
       )
-      await runGenerator(hono({ input: 'hooks.yaml', schema: 'zod', openapi: true }))
+      await Effect.runPromise(
+        Effect.provide(
+          hono({ input: 'hooks.yaml', schema: 'zod', openapi: true }),
+          NodeFileSystem.layer,
+        ),
+      )
       expect(list('src/handlers')).toStrictEqual([
         '__index.ts',
         '__webhooks.ts',
@@ -793,24 +917,88 @@ webhooks:
         'index.ts',
         'webhooks.ts',
       ])
-      expect(read('src/handlers/webhooks.ts')).toContain("'/newUser'")
-      expect(read('src/handlers/__webhooks.ts')).toContain("'/webhooks'")
-      expect(read('src/handlers/__index.ts')).toContain("'/index'")
-      expect(read('src/handlers/in-dex.ts')).toContain("'/inDex'")
+      expect(read('src/handlers/webhooks.ts')).toBe(`import { Hono } from 'hono'
+import { describeRoute } from 'hono-openapi'
+
+export const webhooksHandler = new Hono().post(
+  '/newUser',
+  describeRoute({ responses: { '200': { description: 'ok' } } }),
+  (c) => {},
+)
+`)
+      expect(read('src/handlers/__webhooks.ts')).toBe(`import { Hono } from 'hono'
+import { describeRoute } from 'hono-openapi'
+
+export const webhooksHandler = new Hono().get(
+  '/webhooks',
+  describeRoute({ responses: { '200': { description: 'ok' } } }),
+  (c) => {},
+)
+`)
+      expect(read('src/handlers/__index.ts')).toBe(`import { Hono } from 'hono'
+import { describeRoute } from 'hono-openapi'
+
+export const indexHandler = new Hono().get(
+  '/index',
+  describeRoute({ responses: { '200': { description: 'ok' } } }),
+  (c) => {},
+)
+`)
+      expect(read('src/handlers/in-dex.ts')).toBe(`import { Hono } from 'hono'
+import { describeRoute } from 'hono-openapi'
+
+export const inDexHandler = new Hono().get(
+  '/inDex',
+  describeRoute({ responses: { '200': { description: 'ok' } } }),
+  (c) => {},
+)
+`)
     })
 
     it('exports each group of a split app under its camelCase name', async () => {
-      await runGenerator(
-        hono({
-          ...kebab,
-          split: true,
-          client: { output: 'src/client.ts', baseUrl: '/' },
-          rpc: { output: 'src/rpc.ts' },
-        }),
+      await Effect.runPromise(
+        Effect.provide(
+          hono({
+            ...kebab,
+            split: true,
+            client: { output: 'src/client.ts', baseUrl: '/' },
+            rpc: { output: 'src/rpc.ts' },
+          }),
+          NodeFileSystem.layer,
+        ),
       )
-      expect(read('src/client.ts')).toContain('export const realTimeEventsClient')
-      expect(read('src/client.ts')).toContain('export const userProfilesClient')
-      expect(read('src/rpc.ts')).toContain('realTimeEventsClient.realTimeEvents.$get')
+      expect(read('src/client.ts')).toBe(`import { hc } from 'hono/client'
+import type { realTimeEvents, userProfiles } from '.'
+
+type RealTimeEventsClient = ReturnType<typeof hc<typeof realTimeEvents>>
+
+const hcRealTimeEventsWithType = (...args: Parameters<typeof hc>): RealTimeEventsClient =>
+  hc<typeof realTimeEvents>(...args)
+
+export const realTimeEventsClient = hcRealTimeEventsWithType('/')
+
+type UserProfilesClient = ReturnType<typeof hc<typeof userProfiles>>
+
+const hcUserProfilesWithType = (...args: Parameters<typeof hc>): UserProfilesClient =>
+  hc<typeof userProfiles>(...args)
+
+export const userProfilesClient = hcUserProfilesWithType('/')
+`)
+      expect(read('src/rpc.ts'))
+        .toBe(`import type { InferRequestType, ClientRequestOptions } from 'hono/client'
+import { realTimeEventsClient, userProfilesClient } from './client'
+
+export async function getRealTimeEvents(options?: ClientRequestOptions) {
+  return await realTimeEventsClient.realTimeEvents.$get(undefined, options)
+}
+
+export async function getUserProfilesId(
+  args: InferRequestType<(typeof userProfilesClient.user_profiles)[':id']['$get']>,
+  options?: ClientRequestOptions,
+) {
+  return await userProfilesClient.user_profiles[':id'].$get(args, options)
+}
+`)
       expect(read('src/index.ts')).toBe(`import { Hono } from 'hono'
 import { realTimeEventsHandler, userProfilesHandler } from './handlers'
 
@@ -849,14 +1037,21 @@ export default app
       ['webhooks and no paths', WEBHOOKS],
     ])('writes an app that imports no handlers module (%s)', async (_, spec) => {
       await fsp.writeFile('doc.yaml', spec)
-      await runGenerator(hono({ input: 'doc.yaml', schema: 'zod' }))
+      await Effect.runPromise(
+        Effect.provide(hono({ input: 'doc.yaml', schema: 'zod' }), NodeFileSystem.layer),
+      )
       expect(list('src')).toStrictEqual(['index.ts'])
       expect(read('src/index.ts')).toBe(EMPTY_APP)
     })
 
     it('writes the webhooks of a document without paths, with hono-openapi', async () => {
       await fsp.writeFile('doc.yaml', WEBHOOKS)
-      await runGenerator(hono({ input: 'doc.yaml', schema: 'zod', openapi: true }))
+      await Effect.runPromise(
+        Effect.provide(
+          hono({ input: 'doc.yaml', schema: 'zod', openapi: true }),
+          NodeFileSystem.layer,
+        ),
+      )
       expect(list('src')).toStrictEqual(['handlers/webhooks.ts', 'index.ts'])
       expect(read('src/index.ts')).toBe(EMPTY_APP)
       expect(read('src/handlers/webhooks.ts')).toBe(`import { Hono } from 'hono'
@@ -872,13 +1067,16 @@ export const webhooksHandler = new Hono().post(
 
     it('writes the one client of api for a split app with no group', async () => {
       await fsp.writeFile('doc.yaml', EMPTY)
-      await runGenerator(
-        hono({
-          input: 'doc.yaml',
-          schema: 'zod',
-          split: true,
-          client: { output: 'src/client.ts', baseUrl: '/' },
-        }),
+      await Effect.runPromise(
+        Effect.provide(
+          hono({
+            input: 'doc.yaml',
+            schema: 'zod',
+            split: true,
+            client: { output: 'src/client.ts', baseUrl: '/' },
+          }),
+          NodeFileSystem.layer,
+        ),
       )
       expect(read('src/index.ts')).toBe(EMPTY_APP)
       expect(read('src/client.ts')).toBe(`import { hc } from 'hono/client'
@@ -897,7 +1095,12 @@ export const client = hcWithType('/')
       ['handler files', { split: true }],
     ] as const)('writes the app of defineHandler with no route (%s)', async (_, defineHandler) => {
       await fsp.writeFile('doc.yaml', EMPTY)
-      await runGenerator(hono({ input: 'doc.yaml', schema: 'zod', defineHandler, split: true }))
+      await Effect.runPromise(
+        Effect.provide(
+          hono({ input: 'doc.yaml', schema: 'zod', defineHandler, split: true }),
+          NodeFileSystem.layer,
+        ),
+      )
       expect(list('src')).toStrictEqual(['index.ts'])
       expect(read('src/index.ts')).toBe(`import { Hono } from 'hono'
 
@@ -923,13 +1126,16 @@ paths:
         default: { description: ok }
 `,
       )
-      await runGenerator(
-        hono({
-          input: 'doc.yaml',
-          schema: 'zod',
-          client: { output: 'src/client.ts', baseUrl: '/' },
-          rpc: { output: 'src/rpc.ts' },
-        }),
+      await Effect.runPromise(
+        Effect.provide(
+          hono({
+            input: 'doc.yaml',
+            schema: 'zod',
+            client: { output: 'src/client.ts', baseUrl: '/' },
+            rpc: { output: 'src/rpc.ts' },
+          }),
+          NodeFileSystem.layer,
+        ),
       )
       expect(list('src')).toStrictEqual([
         'client.ts',
@@ -968,7 +1174,12 @@ components:
     NotFound: { description: gone }
 `,
       )
-      await runGenerator(hono({ input: 'same.yaml', schema: 'zod', openapi: true }))
+      await Effect.runPromise(
+        Effect.provide(
+          hono({ input: 'same.yaml', schema: 'zod', openapi: true }),
+          NodeFileSystem.layer,
+        ),
+      )
       expect(read('src/components/index.ts')).toBe(`import { resolver } from 'hono-openapi'
 import * as z from 'zod'
 
@@ -1011,7 +1222,7 @@ paths:
     it('writes the route with its quote, and keeps its handler on the next run', async () => {
       await fsp.writeFile('quoted.yaml', QUOTED)
       const config = { input: 'quoted.yaml', schema: 'zod' } as const
-      await runGenerator(hono(config))
+      await Effect.runPromise(Effect.provide(hono(config), NodeFileSystem.layer))
       const file = 'src/handlers/packages-id-id.ts'
       expect(read(file)).toBe(`import { Hono } from 'hono'
 import { sValidator } from '@hono/standard-validator'
@@ -1024,7 +1235,7 @@ export const packagesIdIdHandler = new Hono().get(
 )
 `)
       await fsp.writeFile(file, read(file).replace('(c) => {}', "(c) => c.text('kept')"))
-      await runGenerator(hono(config))
+      await Effect.runPromise(Effect.provide(hono(config), NodeFileSystem.layer))
       expect(read(file)).toBe(`import { Hono } from 'hono'
 import { sValidator } from '@hono/standard-validator'
 import * as z from 'zod'
@@ -1039,7 +1250,12 @@ export const packagesIdIdHandler = new Hono().get(
 
     it('registers the route by the handler declared for it, with the handlers of defineHandler inline', async () => {
       await fsp.writeFile('quoted.yaml', QUOTED)
-      await runGenerator(hono({ input: 'quoted.yaml', schema: 'zod', defineHandler: {} }))
+      await Effect.runPromise(
+        Effect.provide(
+          hono({ input: 'quoted.yaml', schema: 'zod', defineHandler: {} }),
+          NodeFileSystem.layer,
+        ),
+      )
       expect(read('src/index.ts')).toBe(`import { Hono } from 'hono'
 import { defineHandler } from 'hono/handler'
 import * as z from 'zod'
@@ -1073,10 +1289,10 @@ export default app
         JSON.stringify({ openapi: '3.0.0', info: { title: 'Many', version: '1' }, paths }),
       )
       const config = { input: 'many.json', schema: 'zod' } as const
-      await runGenerator(hono(config))
+      await Effect.runPromise(Effect.provide(hono(config), NodeFileSystem.layer))
       const file = 'src/handlers/api.ts'
       await fsp.writeFile(file, read(file).replace('(c) => {}', "(c) => c.text('kept')"))
-      await runGenerator(hono(config))
+      await Effect.runPromise(Effect.provide(hono(config), NodeFileSystem.layer))
       const lines = read(file).split('\n')
       expect(lines.slice(0, 4)).toStrictEqual([
         "import { Hono } from 'hono'",
@@ -1102,13 +1318,16 @@ paths:
     head: { responses: { '200': { description: ok } } }
 `,
       )
-      await runGenerator(
-        hono({
-          input: 'head.yaml',
-          schema: 'zod',
-          client: { output: 'src/client.ts', baseUrl: '/' },
-          rpc: { output: 'src/rpc.ts' },
-        }),
+      await Effect.runPromise(
+        Effect.provide(
+          hono({
+            input: 'head.yaml',
+            schema: 'zod',
+            client: { output: 'src/client.ts', baseUrl: '/' },
+            rpc: { output: 'src/rpc.ts' },
+          }),
+          NodeFileSystem.layer,
+        ),
       )
       expect(list('src/handlers')).toStrictEqual(['index.ts', 'pets.ts'])
       expect(read('src/handlers/pets.ts')).toBe(`import { Hono } from 'hono'
@@ -1136,78 +1355,344 @@ export async function getPets(options?: ClientRequestOptions) {
     } as const
 
     it('names every generated file an import refers to by its file, as Node resolves it', async () => {
-      await runGenerator(hono(config))
+      await Effect.runPromise(Effect.provide(hono(config), NodeFileSystem.layer))
       expect(read('src/components/schemas/index.ts')).toBe("export * from './pet.ts'\n")
       expect(read('src/handlers/index.ts')).toBe(
         "export * from './pets.ts'\nexport * from './users.ts'\n",
       )
-      expect(read('src/handlers/pets.ts')).toContain(
-        "import { PetSchema } from '#/components/schemas/index.ts'",
-      )
-      expect(read('src/index.ts')).toContain(
-        "import { petsHandler, usersHandler } from './handlers/index.ts'",
-      )
-      expect(read('src/lib/client.ts')).toContain("import type { api } from '../index.ts'")
-      expect(read('src/lib/rpc.ts')).toContain("import { client } from '#/lib/client.ts'")
+      expect(read('src/handlers/pets.ts')).toBe(`import { Hono } from 'hono'
+import { sValidator } from '@hono/standard-validator'
+import * as z from 'zod'
+import { PetSchema } from '#/components/schemas/index.ts'
+
+export const petsHandler = new Hono()
+  .get(
+    '/pets',
+    sValidator(
+      'query',
+      z.object({
+        limit: z
+          .preprocess(
+            (val) =>
+              typeof val === 'string' && /^-?(?:0|[1-9]\\d*)$/.test(val)
+                ? globalThis.Number(val)
+                : val,
+            z.number().int(),
+          )
+          .exactOptional(),
+      }),
+    ),
+    (c) => {},
+  )
+  .post('/pets', sValidator('json', PetSchema), (c) => {})
+`)
+      expect(read('src/index.ts')).toBe(`import { Hono } from 'hono'
+import { petsHandler, usersHandler } from './handlers/index.ts'
+
+const app = new Hono()
+
+export const api = app.route('/', petsHandler).route('/', usersHandler)
+
+export default app
+`)
+      expect(read('src/lib/client.ts')).toBe(`import { hc } from 'hono/client'
+import type { api } from '../index.ts'
+
+type Client = ReturnType<typeof hc<typeof api>>
+
+const hcWithType = (...args: Parameters<typeof hc>): Client => hc<typeof api>(...args)
+
+export const client = hcWithType('/')
+`)
+      expect(read('src/lib/rpc.ts'))
+        .toBe(`import type { InferRequestType, ClientRequestOptions } from 'hono/client'
+import { client } from '#/lib/client.ts'
+
+export async function getPets(
+  args: InferRequestType<typeof client.pets.$get>,
+  options?: ClientRequestOptions,
+) {
+  return await client.pets.$get(args, options)
+}
+
+export async function postPets(
+  args: InferRequestType<typeof client.pets.$post>,
+  options?: ClientRequestOptions,
+) {
+  return await client.pets.$post(args, options)
+}
+
+export async function getUsersId(
+  args: InferRequestType<(typeof client.users)[':id']['$get']>,
+  options?: ClientRequestOptions,
+) {
+  return await client.users[':id'].$get(args, options)
+}
+`)
     })
 
     it('writes the same files when it runs again, and keeps a handler', async () => {
-      await runGenerator(hono(config))
+      await Effect.runPromise(Effect.provide(hono(config), NodeFileSystem.layer))
       await fsp.writeFile(
         'src/handlers/users.ts',
         read('src/handlers/users.ts').replace('(c) => {}', "(c) => c.req.valid('param').id"),
       )
       const files = ['src/index.ts', 'src/handlers/pets.ts', 'src/lib/rpc.ts']
       const before = files.map(read)
-      await runGenerator(hono(config))
+      await Effect.runPromise(Effect.provide(hono(config), NodeFileSystem.layer))
       expect(files.map(read)).toStrictEqual(before)
-      expect(read('src/handlers/users.ts')).toContain("(c) => c.req.valid('param').id")
+      expect(read('src/handlers/users.ts')).toBe(`import { Hono } from 'hono'
+import { sValidator } from '@hono/standard-validator'
+import * as z from 'zod'
+
+export const usersHandler = new Hono().get(
+  '/users/:id',
+  sValidator('param', z.object({ id: z.string() })),
+  (c) => c.req.valid('param').id,
+)
+`)
     })
 
     it('completes the imports of a project generated without the alias', async () => {
       const { pathAlias: _, ...relative } = config
-      await runGenerator(hono(relative))
-      expect(read('src/handlers/pets.ts')).toContain("from '../components/schemas'")
-      await runGenerator(hono(config))
-      expect(read('src/handlers/pets.ts')).toContain("from '#/components/schemas/index.ts'")
-      expect(read('src/handlers/pets.ts')).not.toContain("from '../components/schemas'")
+      await Effect.runPromise(Effect.provide(hono(relative), NodeFileSystem.layer))
+      expect(read('src/handlers/pets.ts')).toBe(`import { Hono } from 'hono'
+import { sValidator } from '@hono/standard-validator'
+import * as z from 'zod'
+import { PetSchema } from '../components/schemas'
+
+export const petsHandler = new Hono()
+  .get(
+    '/pets',
+    sValidator(
+      'query',
+      z.object({
+        limit: z
+          .preprocess(
+            (val) =>
+              typeof val === 'string' && /^-?(?:0|[1-9]\\d*)$/.test(val)
+                ? globalThis.Number(val)
+                : val,
+            z.number().int(),
+          )
+          .exactOptional(),
+      }),
+    ),
+    (c) => {},
+  )
+  .post('/pets', sValidator('json', PetSchema), (c) => {})
+`)
+      await Effect.runPromise(Effect.provide(hono(config), NodeFileSystem.layer))
+      expect(read('src/handlers/pets.ts')).toBe(`import { Hono } from 'hono'
+import { sValidator } from '@hono/standard-validator'
+import * as z from 'zod'
+import { PetSchema } from '#/components/schemas/index.ts'
+
+export const petsHandler = new Hono()
+  .get(
+    '/pets',
+    sValidator(
+      'query',
+      z.object({
+        limit: z
+          .preprocess(
+            (val) =>
+              typeof val === 'string' && /^-?(?:0|[1-9]\\d*)$/.test(val)
+                ? globalThis.Number(val)
+                : val,
+            z.number().int(),
+          )
+          .exactOptional(),
+      }),
+    ),
+    (c) => {},
+  )
+  .post('/pets', sValidator('json', PetSchema), (c) => {})
+`)
     })
 
     it('leaves the specifiers as they are under an alias of the tsconfig', async () => {
-      await runGenerator(hono({ ...config, pathAlias: '@/' }))
-      expect(read('src/handlers/pets.ts')).toContain("from '@/components/schemas'")
+      await Effect.runPromise(
+        Effect.provide(hono({ ...config, pathAlias: '@/' }), NodeFileSystem.layer),
+      )
+      expect(read('src/handlers/pets.ts')).toBe(`import { Hono } from 'hono'
+import { sValidator } from '@hono/standard-validator'
+import * as z from 'zod'
+import { PetSchema } from '@/components/schemas'
+
+export const petsHandler = new Hono()
+  .get(
+    '/pets',
+    sValidator(
+      'query',
+      z.object({
+        limit: z
+          .preprocess(
+            (val) =>
+              typeof val === 'string' && /^-?(?:0|[1-9]\\d*)$/.test(val)
+                ? globalThis.Number(val)
+                : val,
+            z.number().int(),
+          )
+          .exactOptional(),
+      }),
+    ),
+    (c) => {},
+  )
+  .post('/pets', sValidator('json', PetSchema), (c) => {})
+`)
       expect(read('src/handlers/index.ts')).toBe(
         "export * from './pets'\nexport * from './users'\n",
       )
     })
 
     it('completes the imports of the one-file app of defineHandler, and of its client', async () => {
-      await runGenerator(hono({ ...config, defineHandler: { output: 'src/index.ts' } }))
-      expect(read('src/index.ts')).toContain(
-        "import { PetSchema } from '#/components/schemas/index.ts'",
+      await Effect.runPromise(
+        Effect.provide(
+          hono({ ...config, defineHandler: { output: 'src/index.ts' } }),
+          NodeFileSystem.layer,
+        ),
       )
-      expect(read('src/lib/client.ts')).toContain("import type { api } from '../index.ts'")
+      expect(read('src/index.ts')).toBe(`import { Hono } from 'hono'
+import { defineHandler } from 'hono/handler'
+import * as z from 'zod'
+import { PetSchema } from '#/components/schemas/index.ts'
+
+export const app = new Hono()
+
+const getPetsHandler = defineHandler({
+  query: z.object({
+    limit: z
+      .preprocess(
+        (val) =>
+          typeof val === 'string' && /^-?(?:0|[1-9]\\d*)$/.test(val) ? globalThis.Number(val) : val,
+        z.number().int(),
+      )
+      .exactOptional(),
+  }),
+  response: z.array(PetSchema),
+})(async (c, { query }) => {})
+
+const postPetsHandler = defineHandler({ json: PetSchema })(async (c, { json }) => {})
+
+const getUsersIdHandler = defineHandler({ param: z.object({ id: z.string() }) })(async (
+  c,
+  { param },
+) => {})
+
+export const api = app
+  .get('/pets', getPetsHandler)
+  .post('/pets', postPetsHandler)
+  .get('/users/:id', getUsersIdHandler)
+
+export default app
+`)
+      expect(read('src/lib/client.ts')).toBe(`import { hc } from 'hono/client'
+import type { api } from '../index.ts'
+
+type Client = ReturnType<typeof hc<typeof api>>
+
+const hcWithType = (...args: Parameters<typeof hc>): Client => hc<typeof api>(...args)
+
+export const client = hcWithType('/')
+`)
       expect(fs.existsSync('src/handlers')).toBe(false)
     })
 
     it('completes the imports of the entry that holds the handlers of defineHandler', async () => {
-      await runGenerator(hono({ ...config, defineHandler: {} }))
-      expect(read('src/index.ts')).toContain(
-        "import { PetSchema } from '#/components/schemas/index.ts'",
+      await Effect.runPromise(
+        Effect.provide(hono({ ...config, defineHandler: {} }), NodeFileSystem.layer),
       )
-      expect(read('src/lib/client.ts')).toContain("import type { api } from '../index.ts'")
+      expect(read('src/index.ts')).toBe(`import { Hono } from 'hono'
+import { defineHandler } from 'hono/handler'
+import * as z from 'zod'
+import { PetSchema } from '#/components/schemas/index.ts'
+
+export const app = new Hono()
+
+const getPetsHandler = defineHandler({
+  query: z.object({
+    limit: z
+      .preprocess(
+        (val) =>
+          typeof val === 'string' && /^-?(?:0|[1-9]\\d*)$/.test(val) ? globalThis.Number(val) : val,
+        z.number().int(),
+      )
+      .exactOptional(),
+  }),
+  response: z.array(PetSchema),
+})(async (c, { query }) => {})
+
+const postPetsHandler = defineHandler({ json: PetSchema })(async (c, { json }) => {})
+
+const getUsersIdHandler = defineHandler({ param: z.object({ id: z.string() }) })(async (
+  c,
+  { param },
+) => {})
+
+export const api = app
+  .get('/pets', getPetsHandler)
+  .post('/pets', postPetsHandler)
+  .get('/users/:id', getUsersIdHandler)
+
+export default app
+`)
+      expect(read('src/lib/client.ts')).toBe(`import { hc } from 'hono/client'
+import type { api } from '../index.ts'
+
+type Client = ReturnType<typeof hc<typeof api>>
+
+const hcWithType = (...args: Parameters<typeof hc>): Client => hc<typeof api>(...args)
+
+export const client = hcWithType('/')
+`)
       expect(fs.existsSync('src/handlers')).toBe(false)
     })
 
     it('completes the imports of the entry and the handler files of defineHandler.split', async () => {
-      await runGenerator(hono({ ...config, defineHandler: { split: true } }))
-      expect(read('src/index.ts')).toContain("} from './handlers/index.ts'")
+      await Effect.runPromise(
+        Effect.provide(hono({ ...config, defineHandler: { split: true } }), NodeFileSystem.layer),
+      )
+      expect(read('src/index.ts')).toBe(`import { Hono } from 'hono'
+import { petsHandler, usersHandler } from './handlers/index.ts'
+
+export const app = new Hono()
+
+export const api = app.route('/', petsHandler).route('/', usersHandler)
+
+export default app
+`)
       expect(read('src/handlers/index.ts')).toBe(
         "export * from './pets.ts'\nexport * from './users.ts'\n",
       )
-      expect(read('src/handlers/pets.ts')).toContain(
-        "import { PetSchema } from '#/components/schemas/index.ts'",
-      )
+      expect(read('src/handlers/pets.ts')).toBe(`import { Hono } from 'hono'
+import { defineHandler } from 'hono/handler'
+import * as z from 'zod'
+import { PetSchema } from '#/components/schemas/index.ts'
+
+export const petsHandler = new Hono()
+  .get(
+    '/pets',
+    defineHandler({
+      query: z.object({
+        limit: z
+          .preprocess(
+            (val) =>
+              typeof val === 'string' && /^-?(?:0|[1-9]\\d*)$/.test(val)
+                ? globalThis.Number(val)
+                : val,
+            z.number().int(),
+          )
+          .exactOptional(),
+      }),
+      response: z.array(PetSchema),
+    })(async (c, { query }) => {}),
+  )
+  .post(
+    '/pets',
+    defineHandler({ json: PetSchema })(async (c, { json }) => {}),
+  )
+`)
     })
   })
 
@@ -1250,7 +1735,7 @@ export default app
 `
 
     it('writes handler files that are a Hono with each handler in its route, and the entry that mounts them', async () => {
-      await runGenerator(hono(config))
+      await Effect.runPromise(Effect.provide(hono(config), NodeFileSystem.layer))
       expect(list('src')).toStrictEqual([
         'components/index.ts',
         'handlers/index.ts',
@@ -1263,7 +1748,7 @@ export default app
     })
 
     it('keeps what each defineHandler is called with under the options the document has now, and the middleware of the app', async () => {
-      await runGenerator(hono(config))
+      await Effect.runPromise(Effect.provide(hono(config), NodeFileSystem.layer))
       await fsp.writeFile(
         'src/handlers/pets.ts',
         PETS.replace(
@@ -1290,7 +1775,7 @@ export default app
               schema: { $ref: '#/components/schemas/Pet' }`,
         ),
       )
-      await runGenerator(hono(config))
+      await Effect.runPromise(Effect.provide(hono(config), NodeFileSystem.layer))
       expect(read('src/handlers/pets.ts')).toBe(`import { Hono } from 'hono'
 import { defineHandler } from 'hono/handler'
 import * as z from 'zod'
@@ -1316,7 +1801,9 @@ export const petsHandler = new Hono()
     })
 
     it('exports a group per handler file under the top-level split', async () => {
-      await runGenerator(hono({ ...config, split: true }))
+      await Effect.runPromise(
+        Effect.provide(hono({ ...config, split: true }), NodeFileSystem.layer),
+      )
       expect(read('src/index.ts')).toBe(`import { Hono } from 'hono'
 import { petsHandler, slugHandler } from './handlers'
 
@@ -1331,7 +1818,7 @@ export default app
     })
 
     it('keeps what the user chained on api beside the mounts', async () => {
-      await runGenerator(hono(config))
+      await Effect.runPromise(Effect.provide(hono(config), NodeFileSystem.layer))
       await fsp.writeFile(
         'src/index.ts',
         read('src/index.ts').replace(
@@ -1339,14 +1826,37 @@ export default app
           "\n  .notFound((c) => c.text('nothing here', 404))\n\nexport default app",
         ),
       )
-      await runGenerator(hono(config))
-      expect(read('src/index.ts')).toContain(".notFound((c) => c.text('nothing here', 404))")
-      expect(read('src/index.ts')).toContain(".route('/', petsHandler)")
+      await Effect.runPromise(Effect.provide(hono(config), NodeFileSystem.layer))
+      expect(read('src/index.ts')).toBe(`import { Hono } from 'hono'
+import { petsHandler, slugHandler } from './handlers'
+
+export const app = new Hono().basePath('/api')
+
+export const api = app
+  .route('/', petsHandler)
+  .route('/', slugHandler)
+  .notFound((c) => c.text('nothing here', 404))
+
+export default app
+`)
     })
 
     it('creates the client with the type of api', async () => {
-      await runGenerator(hono({ ...config, client: { output: 'src/client.ts', baseUrl: '/' } }))
-      expect(read('src/client.ts')).toContain("import type { api } from '.'")
+      await Effect.runPromise(
+        Effect.provide(
+          hono({ ...config, client: { output: 'src/client.ts', baseUrl: '/' } }),
+          NodeFileSystem.layer,
+        ),
+      )
+      expect(read('src/client.ts')).toBe(`import { hc } from 'hono/client'
+import type { api } from '.'
+
+type Client = ReturnType<typeof hc<typeof api>>
+
+const hcWithType = (...args: Parameters<typeof hc>): Client => hc<typeof api>(...args)
+
+export const client = hcWithType('/').api
+`)
     })
   })
 
@@ -1386,23 +1896,26 @@ export default app
 `
 
     it('writes the handlers inline in the entry, the components in their module, and no handler file', async () => {
-      await runGenerator(hono(config))
+      await Effect.runPromise(Effect.provide(hono(config), NodeFileSystem.layer))
       expect(list('src')).toStrictEqual(['components/index.ts', 'index.ts'])
       expect(read('src/index.ts')).toBe(ENTRY)
     })
 
     it('writes the same files when it runs again, and keeps a handler', async () => {
-      await runGenerator(hono(config))
+      await Effect.runPromise(Effect.provide(hono(config), NodeFileSystem.layer))
       const edited = ENTRY.replace('(async (c) => {})', '(async () => [])')
       await fsp.writeFile('src/index.ts', edited)
-      await runGenerator(hono(config))
+      await Effect.runPromise(Effect.provide(hono(config), NodeFileSystem.layer))
       expect(list('src')).toStrictEqual(['components/index.ts', 'index.ts'])
       expect(read('src/index.ts')).toBe(edited)
     })
 
     it('chains the routes of each group on the one instance under the top-level split, and writes a client per group', async () => {
-      await runGenerator(
-        hono({ ...config, split: true, client: { output: 'src/client.ts', baseUrl: '/' } }),
+      await Effect.runPromise(
+        Effect.provide(
+          hono({ ...config, split: true, client: { output: 'src/client.ts', baseUrl: '/' } }),
+          NodeFileSystem.layer,
+        ),
       )
       expect(list('src')).toStrictEqual(['client.ts', 'components/index.ts', 'index.ts'])
       expect(read('src/index.ts')).toBe(`import { Hono } from 'hono'
@@ -1427,13 +1940,31 @@ export const slug = app.get('/:slug', getSlugHandler)
 
 export default app
 `)
-      expect(read('src/client.ts')).toContain("import type { pets, slug } from '.'")
+      expect(read('src/client.ts')).toBe(`import { hc } from 'hono/client'
+import type { pets, slug } from '.'
+
+type PetsClient = ReturnType<typeof hc<typeof pets>>
+
+const hcPetsWithType = (...args: Parameters<typeof hc>): PetsClient => hc<typeof pets>(...args)
+
+export const petsClient = hcPetsWithType('/').api
+
+type SlugClient = ReturnType<typeof hc<typeof slug>>
+
+const hcSlugWithType = (...args: Parameters<typeof hc>): SlugClient => hc<typeof slug>(...args)
+
+export const slugClient = hcSlugWithType('/').api
+`)
     })
 
     it('refuses to start from stubs beside the handler files of an app generated with them', async () => {
-      await runGenerator(hono({ ...config, defineHandler: { split: true } }))
+      await Effect.runPromise(
+        Effect.provide(hono({ ...config, defineHandler: { split: true } }), NodeFileSystem.layer),
+      )
       const before = read('src/index.ts')
-      const error = await runGeneratorError(hono(config))
+      const error = await Effect.runPromise(
+        Effect.flip(Effect.provide(hono(config), NodeFileSystem.layer)),
+      )
       expect(error).toStrictEqual(
         new LayoutError({
           message:
@@ -1444,8 +1975,21 @@ export default app
     })
 
     it('creates the client with the type of api', async () => {
-      await runGenerator(hono({ ...config, client: { output: 'src/client.ts', baseUrl: '/' } }))
-      expect(read('src/client.ts')).toContain("import type { api } from '.'")
+      await Effect.runPromise(
+        Effect.provide(
+          hono({ ...config, client: { output: 'src/client.ts', baseUrl: '/' } }),
+          NodeFileSystem.layer,
+        ),
+      )
+      expect(read('src/client.ts')).toBe(`import { hc } from 'hono/client'
+import type { api } from '.'
+
+type Client = ReturnType<typeof hc<typeof api>>
+
+const hcWithType = (...args: Parameters<typeof hc>): Client => hc<typeof api>(...args)
+
+export const client = hcWithType('/').api
+`)
     })
   })
 
@@ -1492,13 +2036,13 @@ export default app
 `
 
     it('writes one app: one Hono instance, the handler of each route declared and registered by name, a route at a path parameter last', async () => {
-      await runGenerator(hono(config))
+      await Effect.runPromise(Effect.provide(hono(config), NodeFileSystem.layer))
       expect(list('src')).toStrictEqual(['index.ts'])
       expect(read('src/index.ts')).toBe(APP)
     })
 
     it('keeps the handlers, the middleware and the code of the user when it runs again', async () => {
-      await runGenerator(hono(config))
+      await Effect.runPromise(Effect.provide(hono(config), NodeFileSystem.layer))
       const edited = APP.replace(
         "import { Hono } from 'hono'",
         "import { Hono } from 'hono'\nimport { logger } from 'hono/logger'",
@@ -1518,7 +2062,7 @@ export default app
           "  .notFound((c) => c.text('nothing here', 404))\n\nexport default app",
         )
       await fsp.writeFile('src/index.ts', edited)
-      await runGenerator(hono(config))
+      await Effect.runPromise(Effect.provide(hono(config), NodeFileSystem.layer))
       expect(read('src/index.ts')).toBe(
         edited
           .replace(
@@ -1533,7 +2077,7 @@ export default app
     })
 
     it('divides the routes into groups on the one instance with split, the handlers with them', async () => {
-      await runGenerator(hono(config))
+      await Effect.runPromise(Effect.provide(hono(config), NodeFileSystem.layer))
       await fsp.writeFile(
         'src/index.ts',
         APP.replace('(async (c) => {})\n', '(() => [])\n').replace(
@@ -1541,7 +2085,9 @@ export default app
           "  .notFound((c) => c.text('nothing here', 404))\n\nexport default app",
         ),
       )
-      await runGenerator(hono({ ...config, split: true }))
+      await Effect.runPromise(
+        Effect.provide(hono({ ...config, split: true }), NodeFileSystem.layer),
+      )
       expect(read('src/index.ts').slice(read('src/index.ts').indexOf('export const app'))).toBe(
         `export const app = new Hono()
 
@@ -1564,7 +2110,7 @@ export default app
     })
 
     it('writes the options of a defineHandler again from the document, around the handler', async () => {
-      await runGenerator(hono(config))
+      await Effect.runPromise(Effect.provide(hono(config), NodeFileSystem.layer))
       await fsp.writeFile(
         'src/index.ts',
         APP.replace('(async (c, { json }) => {})', '((c, { json }) => json)'),
@@ -1581,27 +2127,74 @@ export default app
               schema: { $ref: '#/components/schemas/Pet' }`,
         ),
       )
-      await runGenerator(hono(config))
-      expect(read('src/index.ts')).toContain(
-        `const postPetsHandler = defineHandler({ json: PetSchema, response: PetSchema })(
+      await Effect.runPromise(Effect.provide(hono(config), NodeFileSystem.layer))
+      expect(read('src/index.ts')).toBe(`import { Hono } from 'hono'
+import { defineHandler } from 'hono/handler'
+import * as z from 'zod'
+
+export const PetSchema = z.object({ name: z.string() })
+
+export type Pet = z.infer<typeof PetSchema>
+
+export const CreatedResponse = { description: 'created' }
+
+export const NotFoundResponse = { description: 'Not found' }
+
+export const app = new Hono()
+
+const getPetsHandler = defineHandler({ response: z.array(PetSchema) })(async (c) => {})
+
+const postPetsHandler = defineHandler({ json: PetSchema, response: PetSchema })(
   (c, { json }) => json,
-)`,
-      )
+)
+
+const getSlugHandler = defineHandler({ param: z.object({ slug: z.string() }) })(async (
+  c,
+  { param },
+) => {})
+
+export const api = app
+  .get('/pets', getPetsHandler)
+  .post('/pets', postPetsHandler)
+  .get('/:slug', getSlugHandler)
+
+export default app
+`)
     })
 
     it('drops the route of an operation the document no longer has', async () => {
-      await runGenerator(hono(config))
+      await Effect.runPromise(Effect.provide(hono(config), NodeFileSystem.layer))
       await fsp.writeFile(
         'slugs.yaml',
         read('slugs.yaml').replace(/ {2}\/\{slug\}:[\s\S]*? {2}\/pets:/u, '  /pets:'),
       )
-      await runGenerator(hono(config))
-      expect(read('src/index.ts')).not.toContain("'/:slug'")
-      expect(read('src/index.ts')).not.toContain('getSlugHandler')
+      await Effect.runPromise(Effect.provide(hono(config), NodeFileSystem.layer))
+      expect(read('src/index.ts')).toBe(`import { Hono } from 'hono'
+import { defineHandler } from 'hono/handler'
+import * as z from 'zod'
+
+export const PetSchema = z.object({ name: z.string() })
+
+export type Pet = z.infer<typeof PetSchema>
+
+export const CreatedResponse = { description: 'created' }
+
+export const NotFoundResponse = { description: 'Not found' }
+
+export const app = new Hono()
+
+const getPetsHandler = defineHandler({ response: z.array(PetSchema) })(async (c) => {})
+
+const postPetsHandler = defineHandler({ json: PetSchema })(async (c, { json }) => {})
+
+export const api = app.get('/pets', getPetsHandler).post('/pets', postPetsHandler)
+
+export default app
+`)
     })
 
     it('leaves a handler of the user registered in place of the declared one, without the declaration', async () => {
-      await runGenerator(hono(config))
+      await Effect.runPromise(Effect.provide(hono(config), NodeFileSystem.layer))
       await fsp.writeFile(
         'src/index.ts',
         APP.replace("  .get('/:slug', getSlugHandler)", "  .get('/:slug', showSlug)").replace(
@@ -1609,13 +2202,37 @@ export default app
           "import { showSlug } from './slug'\n\nexport const app = new Hono()\n",
         ),
       )
-      await runGenerator(hono(config))
-      expect(read('src/index.ts')).toContain("  .get('/:slug', showSlug)")
-      expect(read('src/index.ts')).not.toContain('getSlugHandler')
+      await Effect.runPromise(Effect.provide(hono(config), NodeFileSystem.layer))
+      expect(read('src/index.ts')).toBe(`import { Hono } from 'hono'
+import { defineHandler } from 'hono/handler'
+import * as z from 'zod'
+import { showSlug } from './slug'
+
+export const PetSchema = z.object({ name: z.string() })
+
+export type Pet = z.infer<typeof PetSchema>
+
+export const CreatedResponse = { description: 'created' }
+
+export const NotFoundResponse = { description: 'Not found' }
+
+export const app = new Hono()
+
+const getPetsHandler = defineHandler({ response: z.array(PetSchema) })(async (c) => {})
+
+const postPetsHandler = defineHandler({ json: PetSchema })(async (c, { json }) => {})
+
+export const api = app
+  .get('/pets', getPetsHandler)
+  .post('/pets', postPetsHandler)
+  .get('/:slug', showSlug)
+
+export default app
+`)
     })
 
     it('declares the handler an app written before had in its route, with what it was given', async () => {
-      await runGenerator(hono(config))
+      await Effect.runPromise(Effect.provide(hono(config), NodeFileSystem.layer))
       await fsp.writeFile(
         'src/index.ts',
         `${APP.slice(
@@ -1631,7 +2248,7 @@ export const api = app
 export default app
 `,
       )
-      await runGenerator(hono(config))
+      await Effect.runPromise(Effect.provide(hono(config), NodeFileSystem.layer))
       expect(read('src/index.ts').slice(read('src/index.ts').indexOf('export const app'))).toBe(
         `export const app = new Hono()
 
@@ -1656,7 +2273,12 @@ export default app
     })
 
     it('imports the components from their module when components names one', async () => {
-      await runGenerator(hono({ ...config, components: { output: 'src/components.ts' } }))
+      await Effect.runPromise(
+        Effect.provide(
+          hono({ ...config, components: { output: 'src/components.ts' } }),
+          NodeFileSystem.layer,
+        ),
+      )
       expect(list('src')).toStrictEqual(['components.ts', 'index.ts'])
       expect(read('src/index.ts')).toBe(`import { Hono } from 'hono'
 import { defineHandler } from 'hono/handler'
@@ -1684,8 +2306,21 @@ export default app
     })
 
     it('creates the client with the type of the app', async () => {
-      await runGenerator(hono({ ...config, client: { output: 'src/client.ts', baseUrl: '/' } }))
-      expect(read('src/client.ts')).toContain("import type { api } from '.'")
+      await Effect.runPromise(
+        Effect.provide(
+          hono({ ...config, client: { output: 'src/client.ts', baseUrl: '/' } }),
+          NodeFileSystem.layer,
+        ),
+      )
+      expect(read('src/client.ts')).toBe(`import { hc } from 'hono/client'
+import type { api } from '.'
+
+type Client = ReturnType<typeof hc<typeof api>>
+
+const hcWithType = (...args: Parameters<typeof hc>): Client => hc<typeof api>(...args)
+
+export const client = hcWithType('/')
+`)
     })
   })
 
@@ -1714,7 +2349,7 @@ paths:
     })
 
     it('numbers the export of the later file', async () => {
-      await runGenerator(hono(config))
+      await Effect.runPromise(Effect.provide(hono(config), NodeFileSystem.layer))
       expect(list('src/handlers')).toStrictEqual([
         '__root.ts',
         'index.ts',
@@ -1756,10 +2391,10 @@ export default app
     })
 
     it('keeps the handlers of both files when run again', async () => {
-      await runGenerator(hono(config))
+      await Effect.runPromise(Effect.provide(hono(config), NodeFileSystem.layer))
       await fill('src/handlers/user-profiles.ts', "'/user-profiles'", "(c) => c.text('kebab')")
       await fill('src/handlers/{user_profiles}.ts', "'/:user_profiles'", "(c) => c.text('snake')")
-      await runGenerator(hono(config))
+      await Effect.runPromise(Effect.provide(hono(config), NodeFileSystem.layer))
       expect(read('src/handlers/user-profiles.ts')).toBe(`import { Hono } from 'hono'
 
 export const userProfilesHandler = new Hono().get('/user-profiles', (c) => c.text('kebab'))
@@ -1788,7 +2423,7 @@ export const userProfilesHandler2 = new Hono().get(
       output: 'apps/api/src/handlers',
       components: { output: 'packages/components/src/index.ts', package: '@acme/components' },
     } as const
-    await runGenerator(hono(config))
+    await Effect.runPromise(Effect.provide(hono(config), NodeFileSystem.layer))
     expect(read('apps/api/src/handlers/pets.ts').split('\n\n')[0]).toBe(`import { Hono } from 'hono'
 import { sValidator } from '@hono/standard-validator'
 import * as z from 'zod'
@@ -1798,8 +2433,13 @@ import { PetSchema } from '@acme/components'`)
     // nothing is written before that is known.
     await fsp.rm('apps', { recursive: true })
     await fsp.rm('packages/components/src', { recursive: true })
-    const error = await runGeneratorError(
-      hono({ ...config, components: { output: config.components.output } }),
+    const error = await Effect.runPromise(
+      Effect.flip(
+        Effect.provide(
+          hono({ ...config, components: { output: config.components.output } }),
+          NodeFileSystem.layer,
+        ),
+      ),
     )
     expect(error).toStrictEqual(
       new LayoutError({
@@ -1811,13 +2451,22 @@ import { PetSchema } from '@acme/components'`)
   })
 
   it('fails with OpenAPIError for a missing input and writes nothing', async () => {
-    const error = await runGeneratorError(hono({ input: 'missing.yaml', schema: 'zod' }))
+    const error = await Effect.runPromise(
+      Effect.flip(
+        Effect.provide(hono({ input: 'missing.yaml', schema: 'zod' }), NodeFileSystem.layer),
+      ),
+    )
     expect(error._tag).toBe('OpenAPIError')
     expect(list('.')).toStrictEqual([])
   })
 
   it('formats with the config format block', async () => {
-    await runGenerator(hono({ input: 'openapi.yaml', schema: 'zod', format: { semi: true } }))
+    await Effect.runPromise(
+      Effect.provide(
+        hono({ input: 'openapi.yaml', schema: 'zod', format: { semi: true } }),
+        NodeFileSystem.layer,
+      ),
+    )
     expect(read('src/index.ts')).toBe(`import { Hono } from 'hono';
 import { petsHandler, usersHandler } from './handlers';
 

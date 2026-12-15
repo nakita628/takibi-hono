@@ -1,43 +1,11 @@
 import path from 'node:path'
 
 import { Effect, FileSystem } from 'effect'
-import { parseSync } from 'oxc-parser'
+
+import { parseSource } from './syntax.js'
 
 /** The alias a `#` `pathAlias` stands for: its prefix and the directory it maps. */
 type Alias = { readonly prefix: string; readonly directory: string }
-
-/**
- * How the files of a run spell the modules they import from one another.
- *
- * With a `#` `pathAlias` (package.json `imports`, which Node resolves), every specifier that
- * names a generated file is fully specified — `#/handlers/index.ts`, `./pets.ts` — because
- * Node resolves neither a missing extension nor a directory to its `index.ts`. `written`
- * collects the files of the run, whose specifiers are completed once every one of them exists
- * (`completeWritten`). As hono-takibi writes its files under a `#` alias.
- */
-export type ImportStyle = {
-  readonly fullySpecified: boolean
-  readonly alias?: Alias
-  readonly written?: Set<string>
-}
-
-/** Whether `pathAlias` is a package.json `imports` alias, which Node resolves. */
-export function isImportsAlias(pathAlias: string | undefined) {
-  return pathAlias?.startsWith('#') === true
-}
-
-/** The import style a `pathAlias` asks for, the alias standing for `appDir`. */
-export function makeImportStyle(pathAlias: string | undefined, appDir: string): ImportStyle {
-  if (pathAlias === undefined || !isImportsAlias(pathAlias)) return { fullySpecified: false }
-  return {
-    fullySpecified: true,
-    written: new Set<string>(),
-    alias: {
-      prefix: pathAlias.endsWith('/') ? pathAlias : `${pathAlias}/`,
-      directory: path.resolve(appDir),
-    },
-  }
-}
 
 /** A specifier that already names a file by its extension. */
 function hasExtension(specifier: string) {
@@ -87,8 +55,7 @@ export function completeSpecifier(specifier: string, file: string, alias: Alias 
  */
 export function fullySpecify(code: string, file: string, alias: Alias | undefined) {
   return Effect.gen(function* () {
-    // oxlint-disable-next-line node/no-sync -- parses a string in memory; nothing is read or awaited
-    const { program, errors } = parseSync('module.ts', code, { lang: 'ts', sourceType: 'module' })
+    const { program, errors } = parseSource(code)
     if (errors.length > 0) return code
     const sources = program.body.flatMap((statement) =>
       (statement.type === 'ImportDeclaration' ||
@@ -116,10 +83,19 @@ export function fullySpecify(code: string, file: string, alias: Alias | undefine
 /**
  * Completes the specifiers of the files a run wrote, now that every one of them exists: a file written
  * before the module it imports was there keeps that specifier as written until this pass.
+ * `style` is the import style of the run's `WriteOptions`; with none there is nothing to complete.
  */
-export function completeWritten(style: ImportStyle) {
+export function completeWritten(
+  style:
+    | {
+        readonly fullySpecified: boolean
+        readonly alias?: Alias
+        readonly written?: Set<string>
+      }
+    | undefined,
+) {
   return Effect.gen(function* () {
-    if (!style.fullySpecified || style.written === undefined) return
+    if (style?.fullySpecified !== true || style.written === undefined) return
     yield* Effect.forEach([...style.written], (file) => completeFile(file, style.alias), {
       discard: true,
     })

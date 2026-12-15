@@ -284,7 +284,14 @@ describe('takibiHonoVite', () => {
     })
     expect(fs.existsSync(path.join(cwd, 'old/client.ts'))).toBe(false)
     expect(fs.existsSync(path.join(cwd, 'old/rpc.ts'))).toBe(false)
-    expect(log.mock.calls).toContainEqual([`🧹 cleanup: ${path.join(cwd, 'old/client.ts')}`])
+    expect(log.mock.calls).toStrictEqual([
+      ['🔥 takibi-hono'],
+      ['✅ takibi-hono: generated successfully'],
+      [`🧹 cleanup: ${path.join(cwd, 'old/client.ts')}`],
+      [`🧹 cleanup: ${path.join(cwd, 'old/rpc.ts')}`],
+      ['🔥 takibi-hono'],
+      ['✅ takibi-hono: generated successfully'],
+    ])
   })
 
   it('empties split directories before generating, leaving handlers and other files alone', async () => {

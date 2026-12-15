@@ -436,11 +436,12 @@ export function parseConfig(config: unknown) {
   return decodeConfig(config).pipe(
     Effect.mapError((error) => {
       const issue = formatIssue(error.issue).issues[0]
-      const path = (issue?.path ?? [])
+      if (issue === undefined) return new ConfigError({ message: 'Invalid config' })
+      const path = (issue.path ?? [])
         .map((segment) => String(typeof segment === 'object' ? segment.key : segment))
         .join('.')
       const prefix = path === '' ? '' : `${path}: `
-      return new ConfigError({ message: `Invalid config: ${prefix}${issue?.message ?? ''}` })
+      return new ConfigError({ message: `Invalid config: ${prefix}${issue.message}` })
     }),
   )
 }

@@ -10,11 +10,11 @@ import type { OpenAPI } from 'oas-truth'
 
 import { WriteOptions } from '../context/index.js'
 import { emit } from '../emit/index.js'
-import { completeSpecifier } from '../file/specifier.js'
 import { makeClientCode } from '../generator/client.js'
 import { nameGroups } from '../generator/handler.js'
 import { collectRoutes, nameHandlerFiles, pathItemsOf } from '../helper/operations.js'
 import type { Route } from '../helper/operations.js'
+import { completeSpecifier } from '../helper/specifier.js'
 import { reservedGroupNames } from './handlers.js'
 import type { ClientOptions, HookLibrary, Layout, Target, TakibiHonoConfig } from './layout.js'
 import { HOOK_LIBRARIES, makeSpecifier, targetModule } from './layout.js'
@@ -175,7 +175,7 @@ function writeClient(
       credentials: client.credentials,
       ...(groups.length > 0 && { groups }),
     })
-    yield* emit(code, path.dirname(output), output)
+    yield* emit(code, output)
   })
 }
 
@@ -291,7 +291,7 @@ function delegateClients(
       },
       { discard: true },
     )
-    if (config.rpc) {
+    if (config.rpc !== undefined) {
       const output = yield* resolveWithin(baseDir, config.rpc.output)
       const importPath = yield* specified(
         yield* clientSpecifier(layout, 'rpc', config.rpc.output),
@@ -308,7 +308,7 @@ function delegateClients(
         config.split === true ? grouping : undefined,
       )
     }
-    if (config.type) {
+    if (config.type !== undefined) {
       const output = yield* resolveWithin(baseDir, config.type.output)
       if (!isTsPath(output)) {
         return yield* new ClientError({
@@ -317,7 +317,7 @@ function delegateClients(
       }
       yield* typeDeclarations(oa, output, config.type.readonly)
     }
-    if (config.docs) {
+    if (config.docs !== undefined) {
       const output = yield* resolveWithin(baseDir, config.docs.output)
       yield* docs(
         documented,

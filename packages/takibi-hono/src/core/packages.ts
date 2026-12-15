@@ -20,7 +20,7 @@ function packageRootOf(dir: string) {
     const found = yield* Effect.forEach(directories, (candidate) =>
       exists(path.join(candidate, 'package.json')),
     )
-    return directories.find((_, index) => found[index])
+    return directories.find((_, index) => found[index] === true)
   })
 }
 

@@ -1,6 +1,6 @@
 import type { Node, Program, Span } from 'oxc-parser'
 
-import { parseModule, walk } from '../syntax/index.js'
+import { parseModule, walk } from './syntax.js'
 
 /**
  * Identifier handling on generated source goes through the parser, so identifier-shaped
@@ -34,7 +34,7 @@ function collectReferences(program: Program) {
   const identifiers: { readonly name: string; readonly start: number }[] = []
   walk(program, (node) => {
     const name = named(node)
-    if (name) naming.add(name.start)
+    if (name !== undefined) naming.add(name.start)
     if (node.type === 'Identifier') identifiers.push({ name: node.name, start: node.start })
   })
   return identifiers.filter((identifier) => !naming.has(identifier.start))
