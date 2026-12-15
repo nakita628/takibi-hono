@@ -35,7 +35,7 @@ function writeMerged(
 ) {
   return Effect.gen(function* () {
     const existing = yield* readFile(file)
-    yield* emit(existing === null ? code : merge(existing, code), path.dirname(file), file)
+    yield* emit(existing === null ? code : merge(existing, code), file)
   })
 }
 
@@ -45,13 +45,13 @@ function componentImports(openapi: OpenAPI, layout: Layout, fromDir: string) {
   const schemas = layout.targets.schemas
   const responses = layout.targets.responses
   return [
-    ...(schemas
+    ...(schemas !== undefined
       ? [...makeSchemaIdentifiers(components?.schemas ?? {}).values()].map((ident) => ({
           name: `${ident}Schema`,
           from: makeSpecifier(layout, fromDir, schemas),
         }))
       : []),
-    ...(responses
+    ...(responses !== undefined
       ? [...makeSchemaIdentifiers(components?.responses ?? {}).values()].map((ident) => ({
           name: `${ident}Response`,
           from: makeSpecifier(layout, fromDir, responses),
@@ -164,9 +164,9 @@ export function writeHandlers(
         ]),
       ),
     )
-    const grouped = [...groups.keys()].map((group) => ({
+    const grouped = [...codes].map(([group, code]) => ({
       name: fileOf.get(group) ?? group,
-      code: codes.get(group) ?? '',
+      code,
     }))
     const files = [
       ...grouped,
@@ -186,7 +186,7 @@ export function writeHandlers(
     )
     const names = [...fileOf.values()]
     if (names.length > 0) {
-      yield* emit(makeBarrel(names), handlersDir, path.join(handlersDir, 'index.ts'))
+      yield* emit(makeBarrel(names), path.join(handlersDir, 'index.ts'))
     }
     const expected = new Set([...files.map((file) => file.name), ...kept])
     yield* Effect.forEach(

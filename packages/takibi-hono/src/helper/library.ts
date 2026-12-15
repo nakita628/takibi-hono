@@ -138,13 +138,13 @@ export type InlineAdapterOptions = {
 export function makeInlineAdapter(lib: SchemaLib, options: InlineAdapterOptions): ComponentAdapter {
   const adapter = makeAdapter(lib)
   const { reserved, toStandardSchema } = LIBRARIES[lib]
-  const slots = options.slots && new Set(options.slots)
+  const slots = options.slots === undefined ? undefined : new Set(options.slots)
   return {
     ...adapter,
     reservedTypeNames: [...new Set([...(adapter.reservedTypeNames ?? []), ...reserved])],
     ...(options.resolver && {
       wrapSchema: (expr: string, slot?: SchemaSlot) => {
-        if (slots && slot !== undefined && !slots.has(slot)) return expr
+        if (slots !== undefined && slot !== undefined && !slots.has(slot)) return expr
         return `resolver(${toStandardSchema(expr)})`
       },
     }),

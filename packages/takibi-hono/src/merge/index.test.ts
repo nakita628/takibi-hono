@@ -2043,9 +2043,13 @@ describe('mergeHandlerFile: import type relative path preservation', () => {
     const result = mergeHandlerFile(existing, generated)
     // type-only relative import must survive even though value relative imports
     // (e.g. `import { PetSchema } from '../components/schemas'`) are generator-managed.
-    expect(result).toContain("import type { Pet } from '../components/schemas'")
-    // user-written non-stub body is also preserved.
-    expect(result).toContain('c.json([] satisfies Pet[])')
+    expect(result).toBe(`import { Hono } from 'hono'
+import { sValidator } from '@hono/standard-validator'
+import * as z from 'zod'
+import type { Pet } from '../components/schemas'
+
+export const petsHandler = new Hono().get('/pets', (c) => c.json([] satisfies Pet[]))
+`)
   })
 
   it('keeps a type-only import from a module the generator also imports from', () => {
@@ -2098,7 +2102,11 @@ describe('mergeHandlerFile: import type relative path preservation', () => {
       '',
     ].join('\n')
     const result = mergeHandlerFile(existing, generated)
-    expect(result).not.toContain("from '../legacy/helper'")
+    expect(result).toBe(`import { Hono } from 'hono'
+import { sValidator } from '@hono/standard-validator'
+
+export const petsHandler = new Hono().get('/pets', (c) => c.json({}))
+`)
   })
 })
 
@@ -2121,7 +2129,12 @@ describe('mergeHandlerFile: STUBS boundary', () => {
       '',
     ].join('\n')
     const result = mergeHandlerFile(existing, generated)
-    expect(result).toContain('sValidator')
+    expect(result).toBe(`import { Hono } from 'hono'
+import { sValidator } from '@hono/standard-validator'
+import * as z from 'zod'
+
+export const petsHandler = new Hono().get('/pets', sValidator('query', z.object({})), (c) => {})
+`)
   })
 
   it('preserves any user-written body that is not in the STUBS set', () => {
@@ -2142,7 +2155,12 @@ describe('mergeHandlerFile: STUBS boundary', () => {
       '',
     ].join('\n')
     const result = mergeHandlerFile(existing, generated)
-    expect(result).toContain('return undefined')
+    expect(result).toBe(`import { Hono } from 'hono'
+
+export const petsHandler = new Hono().get('/pets', (c) => {
+  return undefined
+})
+`)
   })
 })
 
@@ -2201,15 +2219,32 @@ describe('mergeInlineAppFile', () => {
     ['a handler of the user’s own module, as it is', 'listPets', 'listPets'],
   ])('keeps %s', (_, handler, merged) => {
     const existing = `export const app = new Hono()\n\nexport const api = app.get('/pets', ${handler})\n`
-    expect(mergeInlineAppFile(existing, generated)).toContain(`.get('/pets', ${merged})`)
+    expect(mergeInlineAppFile(existing, generated)).toBe(
+      [
+        ...head,
+        'export const app = new Hono()',
+        '',
+        `export const api = app.get('/pets', ${merged}).post('/pets', defineHandler({ json: PetSchema })(async (c, { json }) => {})).get('/health', defineHandler(async (c) => {}))`,
+        ...tail,
+      ].join('\n'),
+    )
   })
 
   it('hands the handler to defineHandler alone when the operation validates nothing any more', () => {
     const existing =
       "export const app = new Hono()\n\nexport const api = app.get('/health', defineHandler({ query: Q })(auth, (c) => null))\n"
-    expect(mergeInlineAppFile(existing, generated)).toContain(
-      ".get('/health', defineHandler(auth, (c) => null))",
-    )
+    expect(mergeInlineAppFile(existing, generated)).toBe(`import { Hono } from 'hono'
+import { defineHandler } from 'hono/handler'
+import * as z from 'zod'
+
+export const PetSchema = z.object({ name: z.string() })
+
+export const app = new Hono()
+
+export const api = app.get('/pets', defineHandler({ query: QuerySchema, response: z.array(PetSchema) })(async (c, { query }) => {})).post('/pets', defineHandler({ json: PetSchema })(async (c, { json }) => {})).get('/health', defineHandler(auth, (c) => null))
+
+export default app
+`)
   })
 
   it('keeps what the user made of app, their code between app and its routes, and the middleware in the chain', () => {
@@ -2255,13 +2290,32 @@ describe('mergeInlineAppFile', () => {
   it('keeps the basePath of the user when the config has none, and takes the config’s over it', () => {
     const existing =
       "export const app = new Hono().basePath('/v1')\n\nexport const api = app.get('/health', defineHandler(() => 1))\n"
-    expect(mergeInlineAppFile(existing, generated)).toContain(
-      "export const app = new Hono().basePath('/v1')\n",
-    )
+    expect(mergeInlineAppFile(existing, generated)).toBe(`import { Hono } from 'hono'
+import { defineHandler } from 'hono/handler'
+import * as z from 'zod'
+
+export const PetSchema = z.object({ name: z.string() })
+
+export const app = new Hono().basePath('/v1')
+
+export const api = app.get('/pets', defineHandler({ query: QuerySchema, response: z.array(PetSchema) })(async (c, { query }) => {})).post('/pets', defineHandler({ json: PetSchema })(async (c, { json }) => {})).get('/health', defineHandler(() => 1))
+
+export default app
+`)
     const based = generated.replace('new Hono()', "new Hono().basePath('/api')")
     const merged = mergeInlineAppFile(existing, based)
-    expect(merged).toContain("export const app = new Hono().basePath('/api')\n")
-    expect(merged).not.toContain('/v1')
+    expect(merged).toBe(`import { Hono } from 'hono'
+import { defineHandler } from 'hono/handler'
+import * as z from 'zod'
+
+export const PetSchema = z.object({ name: z.string() })
+
+export const app = new Hono().basePath('/api')
+
+export const api = app.get('/pets', defineHandler({ query: QuerySchema, response: z.array(PetSchema) })(async (c, { query }) => {})).post('/pets', defineHandler({ json: PetSchema })(async (c, { json }) => {})).get('/health', defineHandler(() => 1))
+
+export default app
+`)
   })
 
   it('reads a file whose routes are chained on app itself: they go to api, with what app starts from', () => {
@@ -2274,10 +2328,21 @@ describe('mergeInlineAppFile', () => {
       '',
     ].join('\n')
     const merged = mergeInlineAppFile(existing, generated)
-    expect(merged).toContain("export const app = new Hono<Env>()\n  .basePath('/v1')\n")
-    expect(merged).not.toContain('app\n  .basePath')
-    expect(merged).toContain("export const api = app\n  .use(logger()).get('/pets',")
-    expect(merged).toContain(".get('/health', defineHandler(() => 1))\n  .notFound(missing)")
+    expect(merged).toBe(`import { Hono } from 'hono'
+import { defineHandler } from 'hono/handler'
+import * as z from 'zod'
+
+export const PetSchema = z.object({ name: z.string() })
+
+export const app = new Hono<Env>()
+  .basePath('/v1')
+
+export const api = app
+  .use(logger()).get('/pets', defineHandler({ query: QuerySchema, response: z.array(PetSchema) })(async (c, { query }) => {})).post('/pets', defineHandler({ json: PetSchema })(async (c, { json }) => {})).get('/health', defineHandler(() => 1))
+  .notFound(missing)
+
+export default app
+`)
   })
 
   it('keeps the user’s code in front of the declaration it stood in front of', () => {
@@ -2341,8 +2406,20 @@ describe('mergeInlineAppFile', () => {
       '',
     ].join('\n')
     const merged = mergeInlineAppFile(existing, generated)
-    expect(merged).not.toContain('getPetsHandler')
-    expect(merged).toContain('export const loader = defineHandler(() => ({ at: 1 }))')
+    expect(merged).toBe(`import { Hono } from 'hono'
+import { defineHandler } from 'hono/handler'
+import * as z from 'zod'
+
+export const PetSchema = z.object({ name: z.string() })
+
+export const app = new Hono()
+
+export const api = app.get('/pets', defineHandler({ query: QuerySchema, response: z.array(PetSchema) })(async (c, { query }) => {})).post('/pets', defineHandler({ json: PetSchema })(async (c, { json }) => {})).get('/health', defineHandler(async (c) => {}))
+
+export default app
+
+export const loader = defineHandler(() => ({ at: 1 }))
+`)
   })
 
   it('leaves a file that does not parse as it is', () => {

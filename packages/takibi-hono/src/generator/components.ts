@@ -28,8 +28,6 @@ export const COMPONENT_KINDS = [
 
 export type ComponentKind = (typeof COMPONENT_KINDS)[number]
 
-type BuildOptions = { readonly exportTypes: boolean; readonly readonly: boolean }
-
 type Declaration = { readonly fileName: string; readonly code: string }
 
 const BUILDERS: {
@@ -60,7 +58,7 @@ export function makeComponentCode(
   kind: ComponentKind,
   components: Components,
   adapter: ComponentAdapter,
-  options: BuildOptions & { readonly split: boolean },
+  options: { readonly exportTypes: boolean; readonly readonly: boolean; readonly split: boolean },
 ): readonly Declaration[] {
   const entries = BUILDERS[kind](components, adapter, {
     exportTypes: options.exportTypes,

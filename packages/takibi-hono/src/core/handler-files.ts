@@ -125,7 +125,7 @@ export function carryMovedRoutes(files: HandlerFiles, generated: ReadonlyMap<str
     [...generated].map(([group, code]) => {
       const own = ownOf(group)
       if (broken(own)) return [group, code] as const
-      const ownCode = files.existing.get(own) ?? ''
+      const ownCode = files.existing.get(own)
       const carried = [...files.existing]
         .filter(([file]) => file !== own && !broken(file) && holds(file, group))
         .reduce((result, [, source]) => mergeRouteBodies(source, result, ownCode), code)

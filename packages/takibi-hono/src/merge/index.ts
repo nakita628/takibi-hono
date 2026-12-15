@@ -8,7 +8,7 @@ import type {
   StringLiteral,
 } from 'oxc-parser'
 
-import { descendantsWhere, parseSource, textOf } from '../syntax/index.js'
+import { descendantsWhere, parseSource, textOf } from '../helper/syntax.js'
 import { applyRangeOps } from '../utils/index.js'
 
 /**
@@ -276,7 +276,7 @@ function extractRouteInfo(source: Source) {
     result.set(`${method}:${routePath}`, {
       method,
       routePath,
-      body: last ? textOf(source.code, last) : '',
+      body: last !== undefined ? textOf(source.code, last) : '',
       last,
       source,
       comment: commentBefore(source.code, name.start - 1),
@@ -293,7 +293,7 @@ function replaceRouteParts(generated: Source, existingRoutes: ReadonlyMap<string
     if (seenPositions.has(name.start)) continue
     seenPositions.add(name.start)
     const existing = existingRoutes.get(`${method}:${routePath}`)
-    if (!existing || existing.stub) continue
+    if (existing === undefined || existing.stub) continue
     const last = args.at(-1)
     if (last === undefined) continue
     // Under the options the document has now, when the handler is given to `defineHandler`.
@@ -920,7 +920,7 @@ function referencedHelpers(
   if (more.length === 0) return chosen
   return referencedHelpers(
     helpers,
-    more.map((index) => helpers[index]?.text ?? '').join(';\n'),
+    more.flatMap((index) => helpers[index]?.text ?? []).join(';\n'),
     new Set([...chosen, ...more]),
   )
 }
@@ -929,10 +929,14 @@ function referencedHelpers(
  * Carries into `generatedCode` the handlers `existingCode` holds of the routes it generates,
  * with the imports and the top-level helpers they refer to — a helper without its `export`, so
  * that two files never export one name, and only when neither `generatedCode` nor `ownCode`
- * (the file it is merged into next) declares its name already. For routes that moved from
+ * (the file it is merged into next, when there is one) declares its name already. For routes that moved from
  * another handler file, as the files written before kebab case do.
  */
-export function mergeRouteBodies(existingCode: string, generatedCode: string, ownCode: string) {
+export function mergeRouteBodies(
+  existingCode: string,
+  generatedCode: string,
+  ownCode: string | undefined,
+) {
   const existingFile = parseSnippet(existingCode)
   if (existingFile.errors.length > 0) return generatedCode
   const existingRoutes = extractRouteInfo(existingFile)
@@ -943,8 +947,10 @@ export function mergeRouteBodies(existingCode: string, generatedCode: string, ow
     .map(([, info]) => info.body)
   if (moved.length === 0) return generatedCode
   const merged = replaceRouteParts(generatedFile, existingRoutes)
-  const ownFile = parseSnippet(ownCode)
-  const declared = new Set([...topLevelNames(generatedFile), ...topLevelNames(ownFile)])
+  const declared = new Set([
+    ...topLevelNames(generatedFile),
+    ...(ownCode === undefined ? [] : topLevelNames(parseSnippet(ownCode))),
+  ])
   const helpers = (helperDeclarations(existingFile) ?? []).filter((helper) =>
     helper.names.every((name) => !declared.has(name)),
   )
@@ -995,7 +1001,14 @@ export function mergeAppFile(existingCode: string, generatedCode: string) {
   const generatedRoutes = routeExports(generatedFile)
   const [existingFirst, generatedFirst] = [existingRoutes[0], generatedRoutes[0]]
   const [existingLast, generatedLast] = [existingRoutes.at(-1), generatedRoutes.at(-1)]
-  if (!existingFirst || !existingLast || !generatedFirst || !generatedLast) return generatedCode
+  if (
+    existingFirst === undefined ||
+    existingLast === undefined ||
+    generatedFirst === undefined ||
+    generatedLast === undefined
+  ) {
+    return generatedCode
+  }
   const generatedImportText = extractImportSection(generatedFile)
   const existingImportText = extractImportSection(existingFile)
   const betweenImportsAndRoutes = existingCode

@@ -52,10 +52,13 @@ describe('makeLibraryImports', () => {
 export const CSchema=Schema.Unknown.pipe(Schema.decodeTo(Schema.Unknown,{decode:SchemaGetter.transformEffect((input)=>Effect.fail(new SchemaIssue.InvalidValue(input))),encode:SchemaGetter.passthrough()}))`)
   })
 
-  it.each(['SchemaGetter', 'SchemaIssue'])(
-    'keeps %s from a type alias of the effect adapter',
-    (name) => {
-      expect(makeInlineAdapter('effect', { resolver: false }).reservedTypeNames).toContain(name)
-    },
-  )
+  it('keeps SchemaGetter and SchemaIssue from a type alias of the effect adapter', () => {
+    expect(makeInlineAdapter('effect', { resolver: false }).reservedTypeNames).toStrictEqual([
+      'Schema',
+      'Effect',
+      'SchemaTransformation',
+      'SchemaGetter',
+      'SchemaIssue',
+    ])
+  })
 })

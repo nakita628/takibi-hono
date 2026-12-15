@@ -1,10 +1,11 @@
+import path from 'node:path'
+
 import { Effect } from 'effect'
 import type { OpenAPI, SchemaLib } from 'oas-truth'
 
 import { WriteOptions } from '../context/index.js'
-import type { ImportStyle } from '../file/specifier.js'
-import { makeImportStyle, completeWritten } from '../file/specifier.js'
 import { pathItemsOf } from '../helper/operations.js'
+import { completeWritten } from '../helper/specifier.js'
 import { parseOpenAPI } from '../openapi/index.js'
 import { makeClients } from './client.js'
 import { writeComponents } from './components.js'
@@ -19,6 +20,12 @@ import { makePackageRoot } from './packages.js'
  * handlers of `defineHandler` inline, the one app that holds them) and (opt-in) clients, in that order,
  * formatting with the config's `format` block. The
  * `FileSystem` everything writes through comes from the caller's environment.
+ *
+ * The run is given its `WriteOptions` here: the `format`, and the import style of the
+ * `pathAlias`. A `#` alias is package.json `imports`, which Node resolves without searching
+ * for an extension or resolving a directory, so every specifier of a generated file is
+ * completed to its file, the alias standing for the app's directory. Any other config is
+ * written as it is.
  */
 export function hono(config: TakibiHonoConfig) {
   return Effect.gen(function* () {
@@ -27,9 +34,23 @@ export function hono(config: TakibiHonoConfig) {
     // of the document: without the extensions it may carry, and empty when it is left out.
     const openapi = { ...parsed, paths: pathItemsOf(parsed) }
     const shape = resolveLayout(config)
-    const importStyle = makeImportStyle(config.pathAlias, shape.appDir)
-    yield* generate(openapi, config, shape, importStyle).pipe(
-      Effect.provideService(WriteOptions, { format: config.format ?? {}, importStyle }),
+    const format = config.format ?? {}
+    const { pathAlias } = config
+    if (pathAlias?.startsWith('#') !== true) {
+      return yield* generate(openapi, config, shape).pipe(
+        Effect.provideService(WriteOptions, { format }),
+      )
+    }
+    const importStyle = {
+      fullySpecified: true,
+      written: new Set<string>(),
+      alias: {
+        prefix: pathAlias.endsWith('/') ? pathAlias : `${pathAlias}/`,
+        directory: path.resolve(shape.appDir),
+      },
+    }
+    return yield* generate(openapi, config, shape).pipe(
+      Effect.provideService(WriteOptions, { format, importStyle }),
     )
   })
 }
@@ -42,11 +63,10 @@ function generate(
   openapi: OpenAPI,
   config: TakibiHonoConfig,
   shape: ReturnType<typeof resolveLayout>,
-  importStyle: ImportStyle,
 ) {
   return Effect.gen(function* () {
     yield* write(openapi, config, shape)
-    yield* completeWritten(importStyle)
+    yield* completeWritten((yield* WriteOptions).importStyle)
   })
 }
 
@@ -79,6 +99,6 @@ function write(
  * nothing else — the document's components and the app, every route with its `defineHandler`
  * in place, in a single file, as hono-takibi's `-o` writes its routes.
  */
-export function honoFile(input: string, output: string, lib: SchemaLib) {
+export function honoFile(input: TakibiHonoConfig['input'], output: string, lib: SchemaLib) {
   return hono({ input, schema: lib, defineHandler: { output } })
 }

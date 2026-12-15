@@ -51,15 +51,17 @@ export function resolveRef<T extends object>(
 ): T | undefined {
   if (value === undefined) return undefined
   if (isInline(value)) return value
-  return map?.[schemaRefToName(value.$ref ?? '')]
+  return value.$ref === undefined ? undefined : map?.[schemaRefToName(value.$ref)]
 }
 
 function makeRoutes(path: string, rawPathItem: PathItem, openapi: OpenAPI): readonly Route[] {
   const pathItem = resolveRef(rawPathItem, openapi.components?.pathItems)
-  if (!pathItem) return []
+  if (pathItem === undefined) return []
   return HTTP_METHODS.flatMap((method) => {
     const operation = pathItem[method]
-    return operation ? [{ method, path, operation, parameters: pathItem.parameters ?? [] }] : []
+    return operation !== undefined
+      ? [{ method, path, operation, parameters: pathItem.parameters ?? [] }]
+      : []
   })
 }
 

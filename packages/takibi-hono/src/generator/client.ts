@@ -32,8 +32,7 @@ const IDENTIFIER = /^[A-Za-z_$][A-Za-z0-9_$]*$/u
  * a path of the document as it is written there.
  */
 function makeBasePathAccess(basePath: string | undefined) {
-  return (basePath ?? '')
-    .split('/')
+  return (basePath?.split('/') ?? [])
     .filter((segment) => segment !== '')
     .map((segment) =>
       IDENTIFIER.test(segment)

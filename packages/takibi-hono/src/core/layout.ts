@@ -66,7 +66,13 @@ type TargetConfig = {
 
 /** The `takibi-hono` config `hono()` runs from (the shape `parseConfig` returns). */
 export type TakibiHonoConfig = ClientConfig & {
-  readonly input: string
+  readonly input:
+    | `${string}.yaml`
+    | `${string}.yml`
+    | `${string}.json`
+    | `${string}.tsp`
+    | `http://${string}`
+    | `https://${string}`
   readonly schema: 'zod' | 'valibot' | 'typebox' | 'arktype' | 'effect'
   readonly output?: string | undefined
   readonly basePath?: string | undefined
@@ -225,7 +231,7 @@ export function resolveLayout(config: TakibiHonoConfig): Layout {
       ...Object.fromEntries(
         configured.flatMap((kind) => {
           const target = components?.[kind]
-          return target ? [[kind, toTarget(target)]] : []
+          return target !== undefined ? [[kind, toTarget(target)]] : []
         }),
       ),
     },
@@ -244,7 +250,8 @@ export function makeSpecifier(layout: Layout, fromDir: string, target: Target) {
   if (!sameRoot && target.package !== undefined) return target.package
   const inside = toSpecifier(path.relative(layout.appDir, file))
   if (
-    layout.pathAlias &&
+    layout.pathAlias !== undefined &&
+    layout.pathAlias !== '' &&
     sameRoot &&
     layout.packageRoot(from) === layout.packageRoot(layout.app) &&
     inside !== '' &&
@@ -271,16 +278,18 @@ export function checkPackages(openapi: OpenAPI, layout: Layout) {
     ? (['defineHandler', layout.appDir] as const)
     : (['handlers', layout.handlersDir] as const)
   const edges = [
-    ...(schemas && declared('schemas') && !(layout.single && schemas.output === layout.app)
+    ...(schemas !== undefined &&
+    declared('schemas') &&
+    !(layout.single && schemas.output === layout.app)
       ? [[...schemaReader, 'components.schemas', schemas] as const]
       : []),
-    ...(responses && declared('responses') && !layout.single && !layout.inline
+    ...(responses !== undefined && declared('responses') && !layout.single && !layout.inline
       ? [['handlers', layout.handlersDir, 'components.responses', responses] as const]
       : []),
-    ...(schemas && declared('schemas')
+    ...(schemas !== undefined && declared('schemas')
       ? COMPONENT_KINDS.flatMap((kind) => {
           const target = layout.targets[kind]
-          return target
+          return target !== undefined
             ? [
                 [
                   `components.${kind}`,

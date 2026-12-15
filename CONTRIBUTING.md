@@ -160,15 +160,14 @@ the `lint` section of `packages/takibi-hono/vite.config.ts`, each with a message
 directory may import:
 
 ```text
-leaves       config  context  file  format  openapi  syntax  utils   (no project-internal imports)
-merge     -> syntax, utils
-helper    -> helper, syntax, utils
+leaves       config  context  file  format  openapi  utils   (no project-internal imports)
+merge     -> utils, helper/syntax                     (which imports nothing of the project)
+helper    -> helper, utils
 generator -> helper, utils
-emit      -> context, format, file
+emit      -> context, format, file, helper/specifier  (which imports only helper/syntax)
 core      -> context, helper, generator, emit, file, format, merge, openapi, utils
 cli       -> config, core
-vite-plugin -> config, core, file, utils
-testing   -> file                                     (test-only; nothing in dist imports it)
+vite-plugin -> config, core, utils
 ```
 
 `utils` is stricter than a leaf. Its functions stand alone: the module imports nothing (no
@@ -182,7 +181,9 @@ enabled in `vite.config.ts` with its purpose and an NG / OK pair: an Effect prog
 return value of a named function (`effect-gen-return`, `no-effect-fn`, `no-effect-flatmap`),
 runs only at a boundary (`no-effect-run`) and keeps a rejection in the error channel
 (`effect-promise-import`); a module-level function is a declaration (`function-declaration`), a
-predicate is named `is*` / `has*` / `can*` (`predicate-is-name`), a binding is camelCase,
+short one-expression private function used in one place is written there
+(`no-single-use-wrapper`), and so is a short private type (`no-single-use-type`); a constant does
+not rename an import (`no-import-alias`); a predicate is named `is*` / `has*` / `can*` (`predicate-is-name`), a binding is camelCase,
 PascalCase or UPPER_SNAKE_CASE (`identifier-case`, `type-pascal-case`); shipped code imports
 only declared dependencies (`no-undeclared-dependency`); a test compares the whole value
 (`no-partial-assertion`); and a comment names only Markdown files that exist
@@ -195,23 +196,21 @@ first and to the code second.
 
 ### Responsibilities
 
-| Directory      | Owns                                                                                                                                                                                                                                                                                                            | Never does                                               |
-| -------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------- |
-| `config/`      | the Effect Schema config, `defineConfig`, `parseConfig`, `readConfig`, `ConfigError`                                                                                                                                                                                                                            | import anything internal                                 |
-| `openapi/`     | `parseOpenAPI`: oas-truth's parser wrapped in an Effect, `OpenAPIError`                                                                                                                                                                                                                                         | generate code                                            |
-| `file/`        | every file operation, over `FileSystem`, plus `fileSystemLayer`; `specifier.ts` completes import specifiers to their files under a `#` `pathAlias`                                                                                                                                                              | decide what to write                                     |
-| `context/`     | the one `Context` service of a run: `WriteOptions` (the `format` of the config and the import style of its `pathAlias`), read by `emit` and `core`                                                                                                                                                              | import anything internal                                 |
-| `format/`      | oxfmt over the `FormatConfig` it is handed (`fmt(input, config)`), `FormatError`                                                                                                                                                                                                                                | touch the filesystem                                     |
-| `emit/`        | format → mkdir → write (`emit`, `emitFiles`)                                                                                                                                                                                                                                                                    | build code                                               |
-| `syntax/`      | oxc-parser wrapped for reading TypeScript: `parseSource` / `parseModule`, `textOf`, `walk`, `descendantsWhere`                                                                                                                                                                                                  | generate or rewrite code                                 |
-| `merge/`       | pure merges of regenerated code into the existing handler and app files, over `syntax`; an existing file that does not parse is kept as it is                                                                                                                                                                   | know about OpenAPI or the filesystem                     |
-| `utils/`       | functions that stand alone, one job each: names (`toKebabCase`, `toHandlerVarName`, `freeName`), specifiers (`toSpecifier`, `makeBarrel`), `applyRangeOps`, `debounce`                                                                                                                                          | import anything, hold a constant, or call one another    |
-| `helper/`      | `library.ts` (the per-lib table: Standard Schema bridge, ref registration, import candidates, `makeInlineAdapter`), `identifiers.ts`, `imports.ts`, `operations.ts` (paths / webhooks → routes)                                                                                                                 | file I/O                                                 |
-| `generator/`   | pure code builders: `schemas.ts` (oas-truth's `makeSchemaDeclarations`, plus the arktype prologue), `components.ts` (oas-truth's `make*Declarations`), `handler.ts` (route chains and the app), `client.ts` (the typed Hono client)                                                                             | touch the filesystem, run an Effect                      |
-| `core/`        | orchestration: `index.ts` (`hono()`), `layout.ts` (config → paths and import specifiers: relative inside a package, `pathAlias` inside the app directory, a target's `package` from another package), `packages.ts` (the nearest `package.json` above each output), `components.ts`, `handlers.ts`, `client.ts` | assemble code strings (`make*Code` lives in `generator`) |
-| `cli/`         | the `takibi-hono` command on `effect/unstable/cli`                                                                                                                                                                                                                                                              | generator logic                                          |
-| `vite-plugin/` | `takibiHonoVite()`: reload the config, regenerate on change, clean stale outputs                                                                                                                                                                                                                                | generator logic                                          |
-| `testing/`     | `runGenerator` / `runGeneratorError`                                                                                                                                                                                                                                                                            | ship in `dist`                                           |
+| Directory      | Owns                                                                                                                                                                                                                                                                                                                                                                                       | Never does                                               |
+| -------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | -------------------------------------------------------- |
+| `config/`      | the Effect Schema config, `defineConfig`, `parseConfig`, `readConfig`, `ConfigError`                                                                                                                                                                                                                                                                                                       | import anything internal                                 |
+| `openapi/`     | `parseOpenAPI`: oas-truth's parser wrapped in an Effect, `OpenAPIInput`, `OpenAPIError`                                                                                                                                                                                                                                                                                                    | generate code                                            |
+| `file/`        | every file operation, over `FileSystem`                                                                                                                                                                                                                                                                                                                                                    | decide what to write                                     |
+| `context/`     | the one `Context` service of a run: `WriteOptions` (the `format` of the config and the import style of its `pathAlias`), read by `emit` and `core`                                                                                                                                                                                                                                         | import anything internal                                 |
+| `format/`      | oxfmt over the `FormatConfig` it is handed (`fmt(input, config)`), `FormatError`                                                                                                                                                                                                                                                                                                           | touch the filesystem                                     |
+| `emit/`        | format → mkdir → write (`emit`), completing import specifiers to their files under a `#` `pathAlias`                                                                                                                                                                                                                                                                                       | build code                                               |
+| `merge/`       | pure merges of regenerated code into the existing handler and app files, over `helper/syntax`; an existing file that does not parse is kept as it is                                                                                                                                                                                                                                       | know about OpenAPI or the filesystem                     |
+| `utils/`       | functions that stand alone, one job each: names (`toKebabCase`, `toHandlerVarName`, `freeName`), specifiers (`toSpecifier`, `makeBarrel`), `applyRangeOps`, `debounce`                                                                                                                                                                                                                     | import anything, hold a constant, or call one another    |
+| `helper/`      | `library.ts` (the per-lib table: Standard Schema bridge, ref registration, import candidates, `makeInlineAdapter`), `identifiers.ts`, `imports.ts`, `operations.ts` (paths / webhooks → routes), `specifier.ts` (completes a specifier to the file it names), `syntax.ts` (oxc-parser wrapped for reading TypeScript: `parseSource` / `parseModule`, `textOf`, `walk`, `descendantsWhere`) | write a file                                             |
+| `generator/`   | pure code builders: `schemas.ts` (oas-truth's `makeSchemaDeclarations`, plus the arktype prologue), `components.ts` (oas-truth's `make*Declarations`), `handler.ts` (route chains and the app), `client.ts` (the typed Hono client)                                                                                                                                                        | touch the filesystem, run an Effect                      |
+| `core/`        | orchestration: `index.ts` (`hono()`), `layout.ts` (config → paths and import specifiers: relative inside a package, `pathAlias` inside the app directory, a target's `package` from another package), `packages.ts` (the nearest `package.json` above each output), `components.ts`, `handlers.ts`, `client.ts`                                                                            | assemble code strings (`make*Code` lives in `generator`) |
+| `cli/`         | the `takibi-hono` command on `effect/unstable/cli`                                                                                                                                                                                                                                                                                                                                         | generator logic                                          |
+| `vite-plugin/` | `takibiHonoVite()`: reload the config, regenerate on change, clean stale outputs                                                                                                                                                                                                                                                                                                           | generator logic                                          |
 
 ### One pipeline
 
@@ -378,6 +377,13 @@ Effect-specific shapes are in [Effect](#effect).
   line with the reason.
 - Every `unsafe-*` rule is an error. `exactOptionalPropertyTypes` is on: an optional property that
   may hold `undefined` is typed `?: T | undefined`.
+- **A condition says which "nothing" it means** (`strict-boolean-expressions`). A value that may
+  be missing is compared with `undefined` or `null`, whichever its type holds
+  (`if (target !== undefined)`, never `if (target)`), a string that may be missing says whether
+  the empty one counts (`basePath !== undefined && basePath !== ''`), and a number is never a
+  condition. A condition the types call always true is not written (`no-unnecessary-condition`).
+- **A missing value stays missing**: never `value ?? ''` (`custom/no-empty-string-fallback`). Ask
+  for it where it is read, or pass it on as it is.
 - Write a simple union (`'a' | 'b'`) inline in the signature. Name a type only when it is complex
   or repeated, next to its users (`Layout` and `TakibiHonoConfig` in `src/core/layout.ts`). Never a
   `types.ts` dumping ground.
@@ -449,7 +455,7 @@ export function readFile(path: string) {
 - Sequential work is `Effect.forEach(..., { discard: true })`; independent work is
   `Effect.all(..., { concurrency: 'unbounded' })`.
 - **Run an Effect only at a boundary**: `src/index.ts` (`NodeRuntime.runMain`), the Vite plugin's
-  hooks, and `src/testing`. Everywhere else an Effect is returned, so its requirements stay visible
+  hooks, and the tests. Everywhere else an Effect is returned, so its requirements stay visible
   to the caller.
 - `Effect.promise` is for what cannot reject: a dynamic `import()` of a sibling module (the CLI
   loads `core` lazily), or `oas-truth`'s `parseOpenAPI`, which answers with a result. Anything that
@@ -474,7 +480,7 @@ export function readFile(path: string) {
 ### Services
 
 - The filesystem is `FileSystem.FileSystem`, provided once at a boundary: `NodeServices.layer` in
-  the CLI entry, `fileSystemLayer` (`src/file`) in the Vite plugin and `src/testing`.
+  the CLI entry, `NodeFileSystem.layer`, written where it is provided, in the Vite plugin and in a test.
 - **All file access goes through `src/file`** (`readFile` → `null`, `readdir` → `[]`, `unlink`
   forced, `mkdir` recursive, `writeFile`). Never `node:fs`. Only "not there" is absorbed.
 - `writeFile` skips identical bytes. That skip is contract: the Vite plugin watches the project,
@@ -512,11 +518,9 @@ suite in `test/` drives the packaged CLI from `dist` (build first); `pnpm test` 
 - `it`, never `test` (`vitest/consistent-test-it`). A title describes the behavior in a sentence.
 - A table is **`it.each` / `describe.each`**, never a loop around `it` (`vitest/prefer-each`).
 - **Exact matches only**: `toBe` / `toStrictEqual`. `toContain`, `toMatch` and other partial
-  matchers are banned — they miss formatting drift and import-order changes. The one exception is
-  array membership (`expect(files).toContain('pets.ts')`). Generated code is compared as the whole
-  string. `jest/no-restricted-matchers` and `custom/no-partial-assertion` enforce it, snapshots
-  and `toEqual` included; `toContain` is not in the rule's list yet, because the `core` and
-  `merge` suites still read single lines out of generated files with it. Do not add to those.
+  matchers are banned — they miss formatting drift and import-order changes. Generated code is
+  compared as the whole string, and a list as the whole list. `jest/no-restricted-matchers` and
+  `custom/no-partial-assertion` enforce it, snapshots and `toEqual` included.
 - An equality matcher over `toBe(true)` on a comparison (`vitest/prefer-equality-matcher`);
   `toThrow` names its message (`vitest/require-to-throw-message`).
 - Hooks sit at the top of their `describe`, in order
@@ -536,7 +540,9 @@ everything else in [TypeScript conventions](#typescript-conventions) still appli
   directory (`fs.mkdtempSync(path.join(os.tmpdir(), 'takibi-hono-…'))`), `process.chdir`s into it,
   and restores the previous cwd and removes the directory in `afterEach`. That is why the suite runs
   with `pool: 'forks'`.
-- Run a generator Effect with `runGenerator` / `runGeneratorError` from `src/testing`.
+- Run a generator Effect where the test asserts on it:
+  `Effect.runPromise(Effect.provide(effect, NodeFileSystem.layer))`, and `Effect.flip` first for
+  one that is expected to fail.
 - Parsing TypeSpec / OpenAPI and formatting real output is slow under a parallel run;
   `testTimeout` is 30s for that reason. Do not lower it to find a hang.
 - The Vite plugin suite mocks `../core/index.js` and drives a mock dev server. Background work is

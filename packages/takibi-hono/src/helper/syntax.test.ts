@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vite-plus/test'
 
-import { descendantsWhere, parseModule, textOf, walk } from './index.js'
+import { descendantsWhere, parseModule, textOf, walk } from './syntax.js'
 
 describe('walk', () => {
   it('visits a node and every node under it in source order', () => {

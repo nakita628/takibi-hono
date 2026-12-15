@@ -297,24 +297,28 @@ function inlineChildren(schema: Schema, context: TextRefContext): Schema {
   const { items } = schema
   return {
     ...schema,
-    ...(schema.properties && { properties: byKey(schema.properties) }),
-    ...(schema.patternProperties && { patternProperties: byKey(schema.patternProperties) }),
-    ...(schema.dependentSchemas && { dependentSchemas: byKey(schema.dependentSchemas) }),
-    ...(schema.$defs && { $defs: byKey(schema.$defs) }),
+    ...(schema.properties !== undefined && { properties: byKey(schema.properties) }),
+    ...(schema.patternProperties !== undefined && {
+      patternProperties: byKey(schema.patternProperties),
+    }),
+    ...(schema.dependentSchemas !== undefined && {
+      dependentSchemas: byKey(schema.dependentSchemas),
+    }),
+    ...(schema.$defs !== undefined && { $defs: byKey(schema.$defs) }),
     ...(items !== undefined && {
       items: typeof items === 'boolean' || !('length' in items) ? oneOrBoolean(items) : many(items),
     }),
-    ...(schema.prefixItems && { prefixItems: many(schema.prefixItems) }),
-    ...(schema.allOf && { allOf: many(schema.allOf) }),
-    ...(schema.anyOf && { anyOf: many(schema.anyOf) }),
-    ...(schema.oneOf && { oneOf: many(schema.oneOf) }),
-    ...(schema.not && { not: one(schema.not) }),
-    ...(schema.if && { if: one(schema.if) }),
+    ...(schema.prefixItems !== undefined && { prefixItems: many(schema.prefixItems) }),
+    ...(schema.allOf !== undefined && { allOf: many(schema.allOf) }),
+    ...(schema.anyOf !== undefined && { anyOf: many(schema.anyOf) }),
+    ...(schema.oneOf !== undefined && { oneOf: many(schema.oneOf) }),
+    ...(schema.not !== undefined && { not: one(schema.not) }),
+    ...(schema.if !== undefined && { if: one(schema.if) }),
     // oxlint-disable-next-line unicorn/no-thenable -- JSON Schema's `then`, not a Promise
-    ...(schema.then && { then: one(schema.then) }),
-    ...(schema.else && { else: one(schema.else) }),
-    ...(schema.contains && { contains: one(schema.contains) }),
-    ...(schema.propertyNames && { propertyNames: one(schema.propertyNames) }),
+    ...(schema.then !== undefined && { then: one(schema.then) }),
+    ...(schema.else !== undefined && { else: one(schema.else) }),
+    ...(schema.contains !== undefined && { contains: one(schema.contains) }),
+    ...(schema.propertyNames !== undefined && { propertyNames: one(schema.propertyNames) }),
     ...(schema.additionalProperties !== undefined && {
       additionalProperties: oneOrBoolean(schema.additionalProperties),
     }),
@@ -341,7 +345,7 @@ function makeValidators(
     [...route.parameters, ...(route.operation.parameters ?? [])].flatMap((raw) => {
       const parameter = resolveRef(raw, components?.parameters)
       // An operation-level parameter overrides the Path Item's one with the same name and location.
-      return parameter?.schema
+      return parameter?.schema !== undefined
         ? [[`${parameter.in}:${wireName(parameter)}`, parameter] as const]
         : []
     }),
@@ -384,7 +388,7 @@ function makeValidators(
     const chosen = candidates.find((entry) => entry.type === 'application/json') ?? candidates[0]
     // A form body's fields arrive as text (or a `File`), so they are coerced as `formData`.
     const paramIn = target === 'form' ? 'formData' : undefined
-    if (!chosen) return []
+    if (chosen === undefined) return []
     const schema = paramIn
       ? inlineTextRefs(chosen.schema, {
           paramIn,
@@ -444,7 +448,10 @@ function makeInlineHandler(route: Route, context: InlineAppContext, adapter: Com
   const response = makeResponseSchema(route.operation, context.components, adapter)
   const targets = DEFINE_HANDLER_TARGETS.filter((target) => byTarget.has(target))
   const options = [
-    ...targets.map((target) => `${target}:${toDefineHandlerSchema(byTarget.get(target) ?? '')}`),
+    ...DEFINE_HANDLER_TARGETS.flatMap((target) => {
+      const schema = byTarget.get(target)
+      return schema === undefined ? [] : [`${target}:${toDefineHandlerSchema(schema)}`]
+    }),
     ...(response === undefined ? [] : [`response:${toDefineHandlerSchema(response)}`]),
   ]
   if (options.length === 0) return 'defineHandler(async(c)=>{})'
@@ -497,7 +504,9 @@ export type RouteGroups = ReadonlyMap<string, string>
 
 /** `new Hono()`, under `basePath` when there is one. */
 function makeHono(basePath: string | undefined) {
-  return basePath ? `new Hono().basePath(${JSON.stringify(basePath)})` : 'new Hono()'
+  return basePath !== undefined && basePath !== ''
+    ? `new Hono().basePath(${JSON.stringify(basePath)})`
+    : 'new Hono()'
 }
 
 /**
@@ -749,9 +758,10 @@ export function makeAppCode(
   // A document with no operation has no group to divide into: its app is `api`, as unsplit.
   const split = options.split === true && files.length > 0
   const app = split ? freeName('app', files.map(groupOf)) : 'app'
-  const created = options.basePath
-    ? `new Hono().basePath(${JSON.stringify(options.basePath)})`
-    : 'new Hono()'
+  const created =
+    options.basePath !== undefined && options.basePath !== ''
+      ? `new Hono().basePath(${JSON.stringify(options.basePath)})`
+      : 'new Hono()'
   const routes = split
     ? files
         .map((file) => `export const ${groupOf(file)}=${app}.route('/',${handlerOf(file)})`)

@@ -3,7 +3,7 @@ import path from 'node:path'
 import { Effect } from 'effect'
 import type { OpenAPI } from 'oas-truth'
 
-import { emitFiles } from '../emit/index.js'
+import { emit } from '../emit/index.js'
 import { COMPONENT_KINDS, makeComponentCode } from '../generator/components.js'
 import { makeSchemaDeclarations, makeSchemasPrologue } from '../generator/schemas.js'
 import type { ImportEntry } from '../helper/imports.js'
@@ -93,17 +93,12 @@ export function writeComponents(openapi: OpenAPI, config: TakibiHonoConfig, layo
   const declarations = makeSchemaDeclarations(components.schemas ?? {}, schemaOptions)
   const prologue = declarations.length > 0 ? makeSchemasPrologue(schemaOptions) : ''
 
-  if (layout.aggregate) {
+  if (layout.aggregate !== undefined) {
     // The app of `defineHandler` holds the components: its writer writes them together.
     if (layout.single && layout.aggregate === layout.app) return Effect.void
     const { parts } = makeAggregateCode(openapi, config, layout)
     if (parts.length === 0) return Effect.void
-    return emitFiles([
-      {
-        path: layout.aggregate,
-        code: withImports(`${prologue}${parts.join('\n\n')}`, libraryImports),
-      },
-    ])
+    return emit(withImports(`${prologue}${parts.join('\n\n')}`, libraryImports), layout.aggregate)
   }
 
   const schemasTarget = layout.targets.schemas
@@ -112,13 +107,14 @@ export function writeComponents(openapi: OpenAPI, config: TakibiHonoConfig, layo
     name: declaration.varName,
     from: `./${declaration.fileName}`,
   }))
-  const schemaFiles = schemasTarget
-    ? placeEntries(schemasTarget, declarations, (code) =>
-        withImports(`${prologue}${code}`, [...libraryImports, ...siblingSchemas]),
-      )
-    : []
+  const schemaFiles =
+    schemasTarget !== undefined
+      ? placeEntries(schemasTarget, declarations, (code) =>
+          withImports(`${prologue}${code}`, [...libraryImports, ...siblingSchemas]),
+        )
+      : []
   const schemaImports = (file: string): readonly ImportEntry[] =>
-    schemasTarget
+    schemasTarget !== undefined
       ? declarations.map((declaration) => ({
           name: declaration.varName,
           from: makeSpecifier(layout, path.dirname(file), schemasTarget),
@@ -126,12 +122,15 @@ export function writeComponents(openapi: OpenAPI, config: TakibiHonoConfig, layo
       : []
   const componentFiles = COMPONENT_KINDS.flatMap((kind) => {
     const target = layout.targets[kind]
-    if (!target) return []
+    if (target === undefined) return []
     return placeEntries(
       target,
       makeComponentCode(kind, components, adapter, { ...target, readonly }),
       (code, file) => withImports(code, [...libraryImports, ...schemaImports(file)]),
     )
   })
-  return emitFiles([...schemaFiles, ...componentFiles])
+  // One file at a time, stopping at the first failure.
+  return Effect.forEach([...schemaFiles, ...componentFiles], (file) => emit(file.code, file.path), {
+    discard: true,
+  })
 }

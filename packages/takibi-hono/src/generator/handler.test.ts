@@ -456,7 +456,12 @@ import{ItemSchema}from'../components'`,
         responseRefs: false,
         imports: [{ name: 'ItemSchema', from: '../components' }],
       }),
-    ).not.toContain('toStandardSchemaV1')
+    ).toBe(`import{Hono}from'hono'
+import{tbValidator}from'@hono/typebox-validator'
+import{Type,Codec}from'typebox'
+import{ItemSchema}from'../components'
+
+export const itemsHandler=new Hono().put('/items/:id',tbValidator('param',Type.Object({id:Type.String()})),tbValidator('query',Type.Object({q:Type.Optional(Codec(Type.Refine(Type.String({pattern:"^-?(?:0|[1-9]\\\\d*)$"}),(value)=>globalThis.Number.isSafeInteger(globalThis.Number(value)),()=>"must be a safe integer")).Decode((value)=>globalThis.Number(value)).Encode((value)=>globalThis.String(value)))})),tbValidator('json',ItemSchema),tbValidator('form',Type.Object({file:Type.Optional(Type.String())})),(c)=>{})`)
   })
 })
 
