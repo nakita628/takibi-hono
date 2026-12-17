@@ -35,7 +35,10 @@ type RouteInfo = {
   /** The handler as a node of `source`, the file it is in. */
   readonly last: Node | undefined
   readonly source: Source
-  /** The JSDoc right above the call, if any. */
+  /**
+   * The comments the user wrote above the handler: above its declaration, with the line breaks
+   * between them and it, or above its call in a chain.
+   */
   readonly comment: string | undefined
   /** The handler is still the stub the generator wrote: nothing of the user's in it. */
   readonly stub: boolean
@@ -56,6 +59,8 @@ export type HandlerName = {
 /** A `.get('/path', ...)` or `.on('METHOD', '/path', ...)` call, by the name it is called by. */
 type RouteCall = {
   readonly name: IdentifierName
+  /** Where what it is called on ends: the call before it in the chain, or `new Hono()`. */
+  readonly from: number
   readonly method: string
   readonly routePath: string
   readonly args: readonly Node[]
@@ -171,27 +176,21 @@ function variableStatements(source: Source): readonly VariableStatement[] {
   })
 }
 
-/** `.on('METHOD', '/path'` or `.get('/path'`: the start of a route call, as the generator writes it. */
-function routeCallPrefix(method: string, routePath: string) {
-  return CHAIN_METHODS.has(method)
-    ? `.${method}('${routePath}'`
-    : `.on('${method.toUpperCase()}','${routePath}'`
-}
-
 /** A call as the route call it is, or nothing when it registers no route. */
 function toRouteCall(call: CallExpression): readonly RouteCall[] {
   const { callee } = call
   if (callee.type !== 'MemberExpression' || callee.property.type !== 'Identifier') return []
   const name = callee.property
+  const from = callee.object.end
   const args = call.arguments
   if (name.name === 'on') {
     const [methodArg, pathArg] = args
     if (args.length < 3 || !isStringLiteral(methodArg) || !isStringLiteral(pathArg)) return []
-    return [{ name, method: methodArg.value.toLowerCase(), routePath: pathArg.value, args }]
+    return [{ name, from, method: methodArg.value.toLowerCase(), routePath: pathArg.value, args }]
   }
   const [pathArg] = args
   if (!CHAIN_METHODS.has(name.name) || args.length < 2 || !isStringLiteral(pathArg)) return []
-  return [{ name, method: name.name, routePath: pathArg.value, args }]
+  return [{ name, from, method: name.name, routePath: pathArg.value, args }]
 }
 
 /**
@@ -222,9 +221,48 @@ function routeCalls(source: Source): readonly RouteCall[] {
   )
 }
 
-/** The JSDoc that ends right before `end`, if one does. */
-function commentBefore(code: string, end: number) {
-  return /(\/\*\*(?:[^*]|\*(?!\/))*\*\/)\s*$/u.exec(code.slice(0, end))?.[1]
+// Comments and the space around them, and nothing else. A line comment runs to the end of its
+// line, so a `//` inside it is never read as one more.
+const ONLY_COMMENTS = /^(?:\s|\/\/[^\n]*(?=\n|$)|\/\*(?:[^*]|\*(?!\/))*\*\/)*$/u
+
+/**
+ * What the user wrote above the top-level statement at `index`: the comments from the statement
+ * before (`statementEnd`), or from the start of the file, with the line breaks between them and
+ * the statement. `undefined` when there are none.
+ */
+function commentsAbove(source: Source, index: number) {
+  const statement = source.program.body[index]
+  if (statement === undefined) return undefined
+  const start = index === 0 ? 0 : statementEnd(source, index - 1)
+  // The space the statement is indented by is not the comments'.
+  const text = source.code
+    .slice(start, statement.start)
+    .trimStart()
+    .replace(/[^\S\n]+$/u, '')
+  return text === '' ? undefined : text
+}
+
+/**
+ * The comments above a route call of a chain: from the line after the call before it, whose own
+ * a comment on its line is, as `statementEnd` reads a statement's, to the `.` of this one.
+ */
+function commentsAboveCall(code: string, route: RouteCall) {
+  const between = code.slice(route.from, code.lastIndexOf('.', route.name.start))
+  const lineBreak = between.indexOf('\n')
+  const text = (lineBreak === -1 ? between : between.slice(lineBreak + 1)).trim()
+  return text !== '' && ONLY_COMMENTS.test(text) ? text : undefined
+}
+
+/** What the user wrote above the imports, at the top of the file: a header, `// @ts-nocheck`. */
+function fileHeader(source: Source) {
+  const [first] = source.program.body
+  return first?.type === 'ImportDeclaration' ? commentsAbove(source, 0) : undefined
+}
+
+/** `text` with `comment` above it, on a line of its own. */
+function withCommentAbove(comment: string | undefined, text: string) {
+  if (comment === undefined) return text
+  return comment.endsWith('\n') ? `${comment}${text}` : `${comment}\n${text}`
 }
 
 /** `async (c, { json }) => {}` or `(c) => {}`: a handler with nothing in it yet. */
@@ -379,11 +417,12 @@ function extractRouteInfo(source: Source, names: readonly HandlerName[] = []) {
       body: textOf(source.code, decl.init),
       last: decl.init,
       source,
-      comment: commentBefore(source.code, decl.statement.start),
+      comment: commentsAbove(source, source.program.body.indexOf(decl.statement)),
       stub: isStubHandler(decl.init),
     })
   }
-  for (const { args, name, method, routePath } of routeCalls(source)) {
+  for (const route of routeCalls(source)) {
+    const { args, method, routePath } = route
     const last = args.at(-1)
     result.set(`${method}:${routePath}`, {
       method,
@@ -391,7 +430,7 @@ function extractRouteInfo(source: Source, names: readonly HandlerName[] = []) {
       body: last !== undefined ? textOf(source.code, last) : '',
       last,
       source,
-      comment: commentBefore(source.code, name.start - 1),
+      comment: commentsAboveCall(source.code, route),
       stub: last === undefined || isStubHandler(last),
     })
   }
@@ -401,7 +440,7 @@ function extractRouteInfo(source: Source, names: readonly HandlerName[] = []) {
 /**
  * The generated file with what the existing one gave each route (`existingRoutes`): the handler
  * of each route call, and of each handler the generated file declares apart under the name of
- * its route (`names`), which also takes the JSDoc that stood above the existing one.
+ * its route (`names`), which also takes the comments that stood above the existing one.
  */
 function replaceRouteParts(
   generated: Source,
@@ -414,7 +453,7 @@ function replaceRouteParts(
     const existing = existingRoutes.get(routeKeyOf({ method, routePath }))
     if (existing === undefined) continue
     if (existing.comment !== undefined) {
-      ops.push([decl.statement.start, decl.statement.start, `${existing.comment}\n`])
+      ops.push([decl.statement.start, decl.statement.start, withCommentAbove(existing.comment, '')])
     }
     if (existing.stub) continue
     const kept =
@@ -448,16 +487,20 @@ function replaceRouteParts(
  *   keeps what it is called with, under the generated options (`mergeHandler`).
  * - A handler the existing file declares apart under the name of its route (`names`), as
  *   the handler files of `split: 'handlers'` (0.13's `layout: 'single'`) export them, goes into
- *   its route the same way, with the JSDoc above it, and its declaration goes
+ *   its route the same way, with the comments above it, and its declaration goes
  *   (`generatorStatements`).
  * - Where the generated file declares the handlers apart itself (`split: 'handlers'`), each
  *   takes what the existing file gave its route, declared or written in a route call, and the
- *   JSDoc above it; the Hono of an earlier run goes.
+ *   comments above it; the Hono of an earlier run goes.
  * - A handler that is still the generator's stub is regenerated.
  * - Non-handler statements in existing (helpers, constants) are preserved with their comments,
  *   except one that declares a name the generated file declares (a schema in a one-file output).
- * - Imports are reconciled: user imports kept, generator-managed imports overwritten.
- * - Leading JSDoc comments above route calls in existing are restored on output.
+ * - The comments above a declaration the generator writes go back above the regenerated one:
+ *   by its route for a handler, by its name for the rest (the Hono of the file, a schema). One
+ *   the document no longer has takes its comments with it.
+ * - Imports are reconciled: user imports kept, generator-managed imports overwritten. What the
+ *   user wrote above them stays at the top of the file.
+ * - The comments above a route call in existing are restored above its regenerated call.
  * - An existing file that does not parse is kept as it is: its edit is still in progress.
  */
 export function mergeHandlerFile(
@@ -469,7 +512,6 @@ export function mergeHandlerFile(
   if (existingFile.errors.length > 0) return existingCode
   const existingRoutes = extractRouteInfo(existingFile, names)
   const generatedFile = parseSnippet(generatedCode)
-  const mergedGenerated = replaceRouteParts(generatedFile, existingRoutes, names)
 
   const existingImportText = extractImportSection(existingFile)
   const existingBodyFile = parseSnippet(existingCode.slice(existingImportText.length))
@@ -479,6 +521,24 @@ export function mergeHandlerFile(
     generators.has(s) || isRedeclared(s, generatedNames)
       ? []
       : [withComments(existingBodyFile, index)],
+  )
+  // A handler declared under the name of its route takes its comments by the route instead.
+  const routeHandlers = new Set(
+    declaredHandlers(existingBodyFile, names).map((handler) => handler.decl.statement),
+  )
+  const aboveOf = new Map(
+    existingBodyFile.program.body.flatMap((statement, index) => {
+      if (routeHandlers.has(statement)) return []
+      if (!generators.has(statement) && !isRedeclared(statement, generatedNames)) return []
+      const comment = commentsAbove(existingBodyFile, index)
+      const [name] = statementNames(existingBodyFile, statement)
+      return comment === undefined || name === undefined ? [] : [[name, comment] as const]
+    }),
+  )
+  const mergedGenerated = withCommentsAboveNames(
+    parseSnippet(replaceRouteParts(generatedFile, existingRoutes, names)),
+    aboveOf,
+    names,
   )
 
   const mergedGeneratedFile = parseSnippet(mergedGenerated)
@@ -490,11 +550,35 @@ export function mergeHandlerFile(
     generatedImportText,
     nonHandlerSection + mergedGeneratedBody,
   )
-  const assembled = `${[mergedImports, '', nonHandlerSection + mergedGeneratedBody]
+  const assembled = `${[
+    withCommentAbove(fileHeader(existingFile), mergedImports),
+    '',
+    nonHandlerSection + mergedGeneratedBody,
+  ]
     .join('\n')
     .replaceAll(/\n{3,}/gu, '\n\n')
     .trim()}\n`
   return restoreRouteComments(assembled, existingRoutes)
+}
+
+/**
+ * `source` with the comments of `aboveOf` above the top-level statement of each name. A handler
+ * declared under the name of its route (`names`) has them from `replaceRouteParts`, by its route.
+ */
+function withCommentsAboveNames(
+  source: Source,
+  aboveOf: ReadonlyMap<string, string>,
+  names: readonly HandlerName[],
+) {
+  const routeHandlers = new Set(declaredHandlers(source, names).map((handler) => handler.decl.name))
+  const ops = source.program.body.flatMap((statement) => {
+    const [name] = statementNames(source, statement)
+    const comment = name === undefined || routeHandlers.has(name) ? undefined : aboveOf.get(name)
+    return comment === undefined
+      ? []
+      : [[statement.start, statement.start, withCommentAbove(comment, '')] as const]
+  })
+  return applyRangeOps(source.code, ops)
 }
 
 /** One call of a method chain: `.get('/pets', ...)`, from the end of what it is called on. */
@@ -834,15 +918,17 @@ function withComments(source: Source, index: number, from?: number) {
  *   the middleware in front of each handler, and the calls that register no route.
  *   A file whose routes are chained on `app` itself is read the same way.
  * - A handler the generated app declares apart (`const getPetsHandler = defineHandler(...)`)
- *   keeps what the user gave it, under the options the document has now, and the JSDoc above
- *   it. One written in its route by an app generated before is moved to its declaration.
+ *   keeps what the user gave it, under the options the document has now, and the comments
+ *   above it. One written in its route by an app generated before is moved to its declaration.
  * - `app` keeps what the user made of it: its `Env`, the middleware chained on it.
  * - What the generated file declares (the components, `app`, `api`, the default
- *   export) stands in for the existing declaration of that name.
+ *   export) stands in for the existing declaration of that name, under the comments that stood
+ *   above it.
  * - Every other statement is the user's and is kept, with the comments above it, in front of
  *   the declaration it stood in front of: `app.use(logger())` between `app` and `api`, where
  *   it is in front of the routes. One behind the last of them stays at the end.
- * - Imports are reconciled as `mergeHandlerFile` does, and the JSDoc above a route restored.
+ * - Imports are reconciled as `mergeHandlerFile` does, with what stood above them, and the
+ *   comments above a route restored.
  * - An existing file that does not parse is kept as it is: its edit is still in progress.
  */
 export function mergeInlineAppFile(existingCode: string, generatedCode: string) {
@@ -914,13 +1000,7 @@ export function mergeInlineAppFile(existingCode: string, generatedCode: string) 
     const given =
       givenTo(existingFile, own?.init) ??
       givenTo(existingFile, existingRoutes.get(key)?.args.at(-1))
-    const comment = own === undefined ? undefined : commentBefore(existingCode, own.statement.start)
-    return [
-      comment === undefined
-        ? []
-        : [[declared.statement.start, declared.statement.start, `${comment}\n`] as const],
-      given === undefined ? [] : [[written.head.end, declared.init.end, given] as const],
-    ].flat()
+    return given === undefined ? [] : [[written.head.end, declared.init.end, given] as const]
   })
   // A handler the entry imports but no route registers any more — the user kept one of their
   // own in its place — is not imported.
@@ -1003,13 +1083,39 @@ export function mergeInlineAppFile(existingCode: string, generatedCode: string) 
     (entry) => entry.anchor,
   )
   const ownAt = (anchor: string | undefined) => (own.get(anchor) ?? []).map((entry) => entry.text)
+  // What stood above a declaration the generator writes goes back above the regenerated one, and
+  // what stood above a chain that is gone above the first chain, where its routes went. Above
+  // one the document no longer has (a handler, `AppType`), it goes with it.
+  const goneChains = new Set(chained.map((decl) => decl.name).filter((name) => gone.has(name)))
+  const aboveOf = Map.groupBy(
+    body.flatMap((statement, index) => {
+      if (
+        statement.type !== 'ExportDefaultDeclaration' &&
+        !isRedeclared(statement, replaced) &&
+        !isFormerDefinition(statement)
+      ) {
+        return []
+      }
+      const comment = commentsAbove(existingFile, index)
+      const [name] = statementNames(existingFile, statement)
+      if (comment === undefined || name === undefined) return []
+      return [{ name: goneChains.has(name) ? (firstChain ?? name) : name, comment }]
+    }),
+    (entry) => entry.name,
+  )
   const placed = new Set<string | undefined>()
   const code = [
     ...merged.program.body.flatMap((statement, index) => {
       if (statement.type === 'ImportDeclaration') return []
-      const anchors = statementNames(merged, statement).filter((name) => !placed.has(name))
+      const names = statementNames(merged, statement)
+      const anchors = names.filter((name) => !placed.has(name))
       for (const name of anchors) placed.add(name)
-      return [...anchors.flatMap(ownAt), withComments(merged, index)]
+      const comments = names.flatMap((name) => aboveOf.get(name) ?? [])
+      const text = comments.reduceRight(
+        (below, entry) => withCommentAbove(entry.comment, below),
+        withComments(merged, index),
+      )
+      return [...anchors.flatMap(ownAt), text]
     }),
     // What stood in front of a declaration the file no longer has, and what stood behind all.
     ...[...own.keys()].filter((anchor) => !placed.has(anchor)).flatMap(ownAt),
@@ -1021,7 +1127,7 @@ export function mergeInlineAppFile(existingCode: string, generatedCode: string) 
     extractImportSection(merged),
     code,
   )
-  const assembled = `${[imports, '', code]
+  const assembled = `${[withCommentAbove(fileHeader(existingFile), imports), '', code]
     .join('\n')
     .replaceAll(/\n{3,}/gu, '\n\n')
     .trim()}\n`
@@ -1269,7 +1375,13 @@ export function mergeAppFile(existingCode: string, generatedCode: string) {
     generatedImportText,
     betweenImportsAndRoutes + routes + afterRoutes,
   )
-  return `${[mergedImports.trimEnd(), '\n', betweenImportsAndRoutes, routes, afterRoutes]
+  return `${[
+    withCommentAbove(fileHeader(existingFile), mergedImports.trimEnd()),
+    '\n',
+    betweenImportsAndRoutes,
+    routes,
+    afterRoutes,
+  ]
     .join('')
     .replaceAll(/\n{3,}/gu, '\n\n')
     .trim()}\n`
@@ -1292,15 +1404,25 @@ function routeExports(source: Source) {
   )
 }
 
-/** Puts each route's JSDoc back above the first occurrence of its regenerated call. */
-function restoreRouteComments(code: string, existingRoutes: ReadonlyMap<string, RouteInfo>) {
-  return [...existingRoutes.values()]
-    .flatMap((info) => (info.comment === undefined ? [] : [[info, info.comment] as const]))
-    .reduce((result, [info, comment]) => {
-      const call = routeCallPrefix(info.method, info.routePath)
-      // A replacer function, so a `$` in the comment is not read as a replacement pattern.
-      return result.replace(call, () => `\n  ${comment}\n  ${call}`)
-    }, code)
+/**
+ * Puts the comments above each route back above its regenerated call, a route call of a chain
+ * of the file (`routeCalls`). A call inside a handler or a helper registers no route, however it
+ * is spelled (`client.get('/pets', ...)`), and takes none.
+ */
+function restoreRouteComments(
+  code: string,
+  existingRoutes: ReadonlyMap<string, RouteInfo>,
+): string {
+  const placed = new Set<string>()
+  const ops = routeCalls(parseSnippet(code)).flatMap((route) => {
+    const key = routeKeyOf(route)
+    const comment = existingRoutes.get(key)?.comment
+    if (comment === undefined || placed.has(key)) return []
+    placed.add(key)
+    const dot = code.lastIndexOf('.', route.name.start)
+    return [[dot, dot, `\n  ${comment.trim()}\n  `] as const]
+  })
+  return applyRangeOps(code, ops)
 }
 
 /**

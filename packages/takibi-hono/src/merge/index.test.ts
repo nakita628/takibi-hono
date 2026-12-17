@@ -2770,6 +2770,7 @@ describe('mergeHandlerFile: the comments of the user’s helpers', () => {
     '',
     'const OFFSET = 0',
     '',
+    '/** The routes of the surveys. */',
     routes,
     '',
   ].join('\n')
@@ -3233,5 +3234,242 @@ describe('mergeRouteBodies: a local handler of the user’s, used by a route tha
     const merged = mergeRouteBodies(existing, generated, undefined)
     expect(merged).toBe(existing)
     expect(isCarriedWhole(existing, [merged])).toBe(true)
+  })
+})
+
+describe('the comments the user wrote above what the generator writes (#177)', () => {
+  it("keeps those of a handler file of split: 'handlers', at the top of the file and above each handler", () => {
+    const names = [
+      { method: 'get', path: '/pets', name: 'getPetsHandler' },
+      { method: 'post', path: '/pets', name: 'postPetsHandler' },
+    ]
+    const generated = [
+      "import { defineHandler } from 'hono/handler'",
+      "import * as z from 'zod'",
+      '',
+      'export const getPetsHandler = defineHandler({ query: z.object({ limit: z.string() }) })(',
+      '  async (c, { query }) => {},',
+      ')',
+      '',
+      'export const postPetsHandler = defineHandler({ json: z.object({ name: z.string() }) })(',
+      '  async (c, { json }) => {},',
+      ')',
+      '',
+    ].join('\n')
+    const header = ['// (1) a comment at the top of the file']
+    const imports = ["import { defineHandler } from 'hono/handler'", "import * as z from 'zod'"]
+    const getPets = [
+      '// (2) a comment after the imports, about every handler of the file',
+      '',
+      '// (3) a comment above the JSDoc',
+      '/** Lists the pets. */',
+      '// (4) a comment between the JSDoc and the handler',
+    ]
+    const postPets = ['// above the stub, which is written again']
+    const existing = [
+      ...header,
+      ...imports,
+      '',
+      ...getPets,
+      'export const getPetsHandler = defineHandler({ query: z.object({ old: z.string() }) })(',
+      '  async () => [],',
+      ')',
+      '',
+      '// above the handler of an operation the document no longer has',
+      'export const deletePetsHandler = defineHandler(async (c) => c.body(null, 204))',
+      '',
+      ...postPets,
+      'export const postPetsHandler = defineHandler({ json: z.object({ name: z.string() }) })(',
+      '  async (c, { json }) => {},',
+      ')',
+      '',
+    ].join('\n')
+    const merged = [
+      ...header,
+      ...imports,
+      '',
+      ...getPets,
+      'export const getPetsHandler = defineHandler({ query: z.object({ limit: z.string() }) })(',
+      '  async () => [],',
+      ')',
+      '',
+      ...postPets,
+      'export const postPetsHandler = defineHandler({ json: z.object({ name: z.string() }) })(',
+      '  async (c, { json }) => {},',
+      ')',
+      '',
+    ].join('\n')
+    expect(mergeHandlerFile(existing, generated, names)).toBe(merged)
+    expect(mergeHandlerFile(merged, generated, names)).toBe(merged)
+  })
+
+  it('keeps those of a handler file of split: true, above its Hono and above each route of it', () => {
+    const generated = [
+      "import { Hono } from 'hono'",
+      '',
+      "export const petsHandler = new Hono().get('/pets', (c) => {}).post('/pets', (c) => {})",
+      '',
+    ].join('\n')
+    const existing = [
+      '// The pets, kept in memory.',
+      "import { Hono } from 'hono'",
+      '',
+      '/** The routes of the pets. */',
+      'export const petsHandler = new Hono()',
+      '  // (a) the list',
+      '  /** Lists the pets. */',
+      "  .get('/pets', (c) => c.json([]))",
+      '  // (b) above a route of one line',
+      "  .post('/pets', (c) => c.json({}, 201))",
+      '',
+    ].join('\n')
+    const merged = [
+      '// The pets, kept in memory.',
+      "import { Hono } from 'hono'",
+      '',
+      '/** The routes of the pets. */',
+      'export const petsHandler = new Hono()',
+      '  // (a) the list',
+      '  /** Lists the pets. */',
+      "  .get('/pets', (c) => c.json([]))",
+      '  // (b) above a route of one line',
+      "  .post('/pets', (c) => c.json({}, 201))",
+      '',
+    ].join('\n')
+    expect(mergeHandlerFile(existing, generated)).toBe(merged)
+    expect(mergeHandlerFile(merged, generated)).toBe(merged)
+  })
+
+  it('keeps those of the entry that registers the handlers, at its top and above app, api and the default export', () => {
+    const generated = [
+      "import { Hono } from 'hono'",
+      "import { getPetsHandler, postPetsHandler } from './handlers'",
+      '',
+      "export const app = new Hono().basePath('/api')",
+      '',
+      "export const api = app.get('/pets', getPetsHandler).post('/pets', postPetsHandler)",
+      '',
+      'export default app',
+      '',
+    ].join('\n')
+    const existing = [
+      '// (5) a comment at the top of the file',
+      "import { Hono } from 'hono'",
+      "import { getPetsHandler } from './handlers'",
+      '',
+      '// (6) a comment above app, e.g. why there is no onError',
+      "export const app = new Hono().basePath('/api')",
+      '',
+      '// (7) a comment above api',
+      "export const api = app.get('/pets', getPetsHandler)",
+      '',
+      '// (8) a comment above the default export',
+      'export default app',
+      '',
+    ].join('\n')
+    const merged = [
+      '// (5) a comment at the top of the file',
+      "import { Hono } from 'hono'",
+      "import { getPetsHandler, postPetsHandler } from './handlers'",
+      '',
+      '// (6) a comment above app, e.g. why there is no onError',
+      "export const app = new Hono().basePath('/api')",
+      '',
+      '// (7) a comment above api',
+      "export const api = app.get('/pets', getPetsHandler).post('/pets', postPetsHandler)",
+      '',
+      '// (8) a comment above the default export',
+      'export default app',
+      '',
+    ].join('\n')
+    expect(mergeInlineAppFile(existing, generated)).toBe(merged)
+    expect(mergeInlineAppFile(merged, generated)).toBe(merged)
+  })
+
+  it('keeps those above a handler of the app, and puts those above api above the first group once the app is split', () => {
+    const generated = [
+      "import { Hono } from 'hono'",
+      "import { defineHandler } from 'hono/handler'",
+      '',
+      'export const app = new Hono()',
+      '',
+      'const getPetsHandler = defineHandler(async (c) => {})',
+      '',
+      "export const pets = app.get('/pets', getPetsHandler)",
+      '',
+      'const getUsersHandler = defineHandler(async (c) => {})',
+      '',
+      "export const users = app.get('/users', getUsersHandler)",
+      '',
+      'export default app',
+      '',
+    ].join('\n')
+    const existing = [
+      "import { Hono } from 'hono'",
+      "import { defineHandler } from 'hono/handler'",
+      '',
+      'export const app = new Hono()',
+      '',
+      '// kept in memory',
+      '/** Lists the pets. */',
+      'const getPetsHandler = defineHandler(async (c) => c.json([]))',
+      '',
+      'const getUsersHandler = defineHandler(async (c) => c.json([]))',
+      '',
+      '// every route of the app',
+      "export const api = app.get('/pets', getPetsHandler).get('/users', getUsersHandler)",
+      '',
+      'export default app',
+      '',
+    ].join('\n')
+    expect(mergeInlineAppFile(existing, generated)).toBe(
+      [
+        "import { Hono } from 'hono'",
+        "import { defineHandler } from 'hono/handler'",
+        '',
+        'export const app = new Hono()',
+        '',
+        '// kept in memory',
+        '/** Lists the pets. */',
+        'const getPetsHandler = defineHandler(async (c) => c.json([]))',
+        '',
+        '// every route of the app',
+        "export const pets = app.get('/pets', getPetsHandler)",
+        '',
+        'const getUsersHandler = defineHandler(async (c) => c.json([]))',
+        '',
+        "export const users = app.get('/users', getUsersHandler)",
+        '',
+        'export default app',
+        '',
+      ].join('\n'),
+    )
+  })
+
+  it('puts those above a handler above it alone, not into a call of the user’s spelled as its route', () => {
+    const names = [{ method: 'get', path: '/pets', name: 'getPetsHandler' }]
+    const generated = [
+      "import { defineHandler } from 'hono/handler'",
+      '',
+      'export const getPetsHandler = defineHandler(async (c) => {})',
+      '',
+    ].join('\n')
+    const existing = [
+      "import { defineHandler } from 'hono/handler'",
+      "import { client } from '../client'",
+      '',
+      "const fetchPets = () => client.get('/pets', { timeout: 1000 })",
+      '',
+      '/** Lists the pets. */',
+      'export const getPetsHandler = defineHandler(async (c) => c.json(await fetchPets()))',
+      '',
+    ].join('\n')
+    expect(mergeHandlerFile(existing, generated, names)).toBe(existing)
+  })
+
+  it('keeps the one at the top of an entry merged by mergeAppFile', () => {
+    const api = "export const api = app.route('/', petsHandler)"
+    const existing = `// the entry of the app\n${entry([api])}`
+    expect(mergeAppFile(existing, entry([api]))).toBe(existing)
   })
 })
