@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vite-plus/test'
 
-import { mergeAppFile, mergeHandlerFile, mergeInlineAppFile } from './index.js'
+import { mergeAppFile, mergeHandlerFile, mergeInlineAppFile, mergeRouteBodies } from './index.js'
 
 describe('mergeHandlerFile', () => {
   it('preserves handler body while updating route metadata', () => {
@@ -2724,6 +2724,138 @@ describe('mergeInlineAppFile: the entry of layout: single, which imported the ha
         'const getPetsHandler = defineHandler(async (c) => {})',
         '',
         "export const api = app.get('/pets', getPetsHandler)",
+        '',
+        'export default app',
+        '',
+      ].join('\n'),
+    )
+  })
+})
+
+describe('mergeHandlerFile: the comments of the user’s helpers', () => {
+  const generated = [
+    "import { Hono } from 'hono'",
+    '',
+    "export const surveysHandler = new Hono().get('/surveys', (c) => {}).get('/surveys/:id', (c) => {})",
+    '',
+  ].join('\n')
+  const helpers = [
+    '/** The surveys of this example. */',
+    "const SURVEYS = [{ id: 1, title: 'kept' }]",
+    '',
+    '// Finds a survey by its id.',
+    '/** A survey, or undefined when no survey has that id. */',
+    'function findSurvey(id: number) {',
+    '  return SURVEYS.find((survey) => survey.id === id)',
+    '}',
+    '',
+    '// ---- paging ----',
+    '',
+    'const LIMIT = 10 // the page size',
+  ]
+  const routes =
+    "export const surveysHandler = new Hono().get('/surveys', (c) => c.json(SURVEYS.slice(0, LIMIT))).get('/surveys/:id', (c) => c.json(findSurvey(Number(c.req.param('id')))))"
+  const merged = [
+    "import { Hono } from 'hono'",
+    '',
+    ...helpers,
+    '',
+    'const OFFSET = 0',
+    '',
+    routes,
+    '',
+  ].join('\n')
+
+  it('keeps the comments above each helper, and the one on its last line with it', () => {
+    const existing = [
+      "import { Hono } from 'hono'",
+      '',
+      ...helpers,
+      'const OFFSET = 0',
+      '',
+      '/** The routes of the surveys. */',
+      routes,
+      '',
+    ].join('\n')
+    expect(mergeHandlerFile(existing, generated)).toBe(merged)
+  })
+
+  it('merges its own output into the same file', () => {
+    expect(mergeHandlerFile(merged, generated)).toBe(merged)
+  })
+})
+
+describe('mergeRouteBodies: the helpers carried with a handler whose route moved', () => {
+  it('carries a helper with the comments the user wrote, and without its export', () => {
+    const existing = [
+      "import { Hono } from 'hono'",
+      '',
+      '// Said before every answer.',
+      '/** The greeting. */',
+      "export const GREETING = 'hello' // in English",
+      '',
+      "export const userProfilesHandler = new Hono().get('/user_profiles', (c) => c.text(GREETING))",
+      '',
+    ].join('\n')
+    const generated = [
+      "import { Hono } from 'hono'",
+      '',
+      "export const userProfilesHandler = new Hono().get('/user_profiles', (c) => {})",
+      '',
+    ].join('\n')
+    expect(mergeRouteBodies(existing, generated, undefined)).toBe(
+      [
+        "import { Hono } from 'hono'",
+        '',
+        '// Said before every answer.',
+        '/** The greeting. */',
+        "const GREETING = 'hello' // in English",
+        '',
+        "export const userProfilesHandler = new Hono().get('/user_profiles', (c) => c.text(GREETING))",
+        '',
+      ].join('\n'),
+    )
+  })
+})
+
+describe('mergeInlineAppFile: the comment on the last line of the user’s statement', () => {
+  it('stays on that line, and is not taken by the statement after it', () => {
+    const generated = [
+      "import { Hono } from 'hono'",
+      '',
+      'export const app = new Hono()',
+      '',
+      'export const api = app',
+      '',
+      'export default app',
+      '',
+    ].join('\n')
+    const existing = [
+      "import { Hono } from 'hono'",
+      "import { logger } from 'hono/logger'",
+      '',
+      'export const app = new Hono()',
+      '',
+      'app.use(logger()) // every request',
+      "app.notFound((c) => c.text('none', 404))",
+      '',
+      'export const api = app',
+      '',
+      'export default app',
+      '',
+    ].join('\n')
+    expect(mergeInlineAppFile(existing, generated)).toBe(
+      [
+        "import { Hono } from 'hono'",
+        "import { logger } from 'hono/logger'",
+        '',
+        'export const app = new Hono()',
+        '',
+        'app.use(logger()) // every request',
+        '',
+        "app.notFound((c) => c.text('none', 404))",
+        '',
+        'export const api = app',
         '',
         'export default app',
         '',
