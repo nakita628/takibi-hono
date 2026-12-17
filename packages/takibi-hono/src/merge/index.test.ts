@@ -1,6 +1,12 @@
 import { describe, expect, it } from 'vite-plus/test'
 
-import { mergeAppFile, mergeHandlerFile, mergeInlineAppFile, mergeRouteBodies } from './index.js'
+import {
+  handlerRouteKeys,
+  mergeAppFile,
+  mergeHandlerFile,
+  mergeInlineAppFile,
+  mergeRouteBodies,
+} from './index.js'
 
 describe('mergeHandlerFile', () => {
   it('preserves handler body while updating route metadata', () => {
@@ -2861,5 +2867,85 @@ describe('mergeInlineAppFile: the comment on the last line of the user’s state
         '',
       ].join('\n'),
     )
+  })
+})
+
+describe('mergeHandlerFile: a call inside a handler spelled as a route', () => {
+  const generated = [
+    "import { Hono } from 'hono'",
+    '',
+    "export const petsHandler = new Hono().get('/pets', (c) => {}).get('/pets/:id', (c) => {})",
+    '',
+  ].join('\n')
+
+  it('keeps the handler that calls axios.get with the path of its own route', () => {
+    const existing = [
+      "import { Hono } from 'hono'",
+      "import axios from 'axios'",
+      '',
+      "export const petsHandler = new Hono().get('/pets', async (c) => {",
+      "  const response = await axios.get('/pets', { timeout: 1000 })",
+      '  return c.json(response.data)',
+      "}).get('/pets/:id', (c) => c.json(null))",
+      '',
+    ].join('\n')
+    const merged = mergeHandlerFile(existing, generated)
+    expect(merged).toBe(
+      [
+        "import { Hono } from 'hono'",
+        "import axios from 'axios'",
+        '',
+        "export const petsHandler = new Hono().get('/pets', async (c) => {",
+        "  const response = await axios.get('/pets', { timeout: 1000 })",
+        '  return c.json(response.data)',
+        "}).get('/pets/:id', (c) => c.json(null))",
+        '',
+      ].join('\n'),
+    )
+    expect(mergeHandlerFile(merged, generated)).toBe(merged)
+  })
+
+  it('keeps the handler when a helper declared below it makes the call', () => {
+    const existing = [
+      "import { Hono } from 'hono'",
+      "import axios from 'axios'",
+      '',
+      "export const petsHandler = new Hono().get('/pets', async (c) => c.json(await fetchPets())).get('/pets/:id', (c) => {})",
+      '',
+      'async function fetchPets() {',
+      "  return (await axios.get('/pets', { timeout: 1000 })).data",
+      '}',
+      '',
+    ].join('\n')
+    expect(mergeHandlerFile(existing, generated)).toBe(
+      [
+        "import { Hono } from 'hono'",
+        "import axios from 'axios'",
+        '',
+        'async function fetchPets() {',
+        "  return (await axios.get('/pets', { timeout: 1000 })).data",
+        '}',
+        '',
+        "export const petsHandler = new Hono().get('/pets', async (c) => c.json(await fetchPets())).get('/pets/:id', (c) => {})",
+        '',
+      ].join('\n'),
+    )
+  })
+})
+
+describe('handlerRouteKeys', () => {
+  it('reads the routes of the chains of the file, not a call inside a handler', () => {
+    const code = [
+      "import { Hono } from 'hono'",
+      '',
+      "export const petsHandler = new Hono().get('/pets', async (c) => {",
+      "  const inventory = await axios.get('/inventory', { timeout: 1000 })",
+      '  return c.json(inventory.data)',
+      '})',
+      '',
+      "petsHandler.post('/pets', (c) => c.json(null))",
+      '',
+    ].join('\n')
+    expect(handlerRouteKeys(code)).toStrictEqual(new Set(['get:/pets', 'post:/pets']))
   })
 })

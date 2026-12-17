@@ -196,12 +196,32 @@ function toRouteCall(call: CallExpression): readonly RouteCall[] {
   return [{ name, method: name.name, routePath: pathArg.value, args }]
 }
 
-/** Every route call in the file, outermost first — the order the tree is walked in. */
+/**
+ * The expressions the top-level statements of a module start a chain from: what each of its
+ * declarations binds (`export const petsHandler = new Hono()...`), an expression statement
+ * (`petsHandler.get(...)`), and the expression a default export is.
+ */
+function topLevelExpressions(source: Source): readonly Node[] {
+  return source.program.body.flatMap((statement): readonly Node[] => {
+    if (statement.type === 'ExpressionStatement') return [statement.expression]
+    if (statement.type === 'ExportDefaultDeclaration') return [statement.declaration]
+    const node = statement.type === 'ExportNamedDeclaration' ? statement.declaration : statement
+    if (node?.type !== 'VariableDeclaration') return []
+    return node.declarations.flatMap((decl) => (decl.init === null ? [] : [decl.init]))
+  })
+}
+
+/**
+ * Every route call of the file: the calls of the chains its top-level statements start from,
+ * each chain outermost first. A call inside a handler or a helper registers no route, however
+ * it is spelled (`axios.get('/pets', { timeout: 1000 })`).
+ */
 function routeCalls(source: Source): readonly RouteCall[] {
-  return descendantsWhere(
-    source.program,
-    (node): node is CallExpression => node.type === 'CallExpression',
-  ).flatMap(toRouteCall)
+  return topLevelExpressions(source).flatMap((expression) =>
+    chainOf(expression)
+      .links.toReversed()
+      .flatMap((link) => toRouteCall(link.call)),
+  )
 }
 
 /** The JSDoc that ends right before `end`, if one does. */
@@ -414,16 +434,27 @@ type Link = { readonly call: CallExpression; readonly start: number; readonly na
 
 /** A method chain taken apart: what it starts from (`new Hono()`) and its calls, in order. */
 function chainOf(node: Node): { readonly root: Node; readonly links: readonly Link[] } {
-  if (
-    node.type !== 'CallExpression' ||
-    node.callee.type !== 'MemberExpression' ||
-    node.callee.property.type !== 'Identifier'
-  ) {
-    return { root: node, links: [] }
+  // A loop, not recursion: a handler file chains one call per route, and a few thousand of
+  // them would overflow the call stack.
+  const links: Link[] = []
+  const pending = [node]
+  while (pending.length > 0) {
+    const current = pending.pop()
+    if (
+      current?.type !== 'CallExpression' ||
+      current.callee.type !== 'MemberExpression' ||
+      current.callee.property.type !== 'Identifier'
+    ) {
+      return { root: current ?? node, links: links.toReversed() }
+    }
+    links.push({
+      call: current,
+      start: current.callee.object.end,
+      name: current.callee.property.name,
+    })
+    pending.push(current.callee.object)
   }
-  const inner = chainOf(node.callee.object)
-  const link = { call: node, start: node.callee.object.end, name: node.callee.property.name }
-  return { root: inner.root, links: [...inner.links, link] }
+  return { root: node, links: links.toReversed() }
 }
 
 /** A handler written in its route: `defineHandler({...})(handler)`, or a bare function. */
