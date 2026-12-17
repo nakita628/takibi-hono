@@ -172,7 +172,7 @@ describe('parseConfig', () => {
     [
       'defineHandler.layout, which defineHandler.split replaced',
       { ...base, defineHandler: { layout: 'single' } },
-      "Invalid config: defineHandler.layout: layout was removed: the handlers are written inline in the app entry unless defineHandler.split is true, which writes a handler file per first path segment (the former default, layout: 'split'). The former layout: 'single', handler files whose handlers the entry registered by name, is no longer generated.",
+      "Invalid config: defineHandler.layout: layout was removed: the handlers are written inline in the app entry unless defineHandler.split is true, which writes a handler file per first path segment (the former default, layout: 'split'). The former layout: 'single', handler files whose handlers the entry registered by name, is no longer generated: split: true moves each handler of those files into its route, with what it was given, and without split the run stops while the files are there.",
     ],
     [
       'defineHandler with typebox',

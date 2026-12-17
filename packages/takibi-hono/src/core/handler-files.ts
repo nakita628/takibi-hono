@@ -6,6 +6,7 @@ import type { OpenAPI } from 'oas-truth'
 import { readdir, readFile } from '../file/index.js'
 import type { Route } from '../helper/operations.js'
 import { collectRoutes, collectWebhookRoutes } from '../helper/operations.js'
+import type { HandlerName } from '../merge/index.js'
 import { handlerRouteKeys, isCarriedWhole, mergeRouteBodies } from '../merge/index.js'
 import { freeFileName, looseName } from '../utils/index.js'
 import type { Layout, TakibiHonoConfig } from './layout.js'
@@ -99,7 +100,8 @@ export function resolveHandlerFiles(openapi: OpenAPI, config: TakibiHonoConfig, 
 
 /**
  * Carries into the generated code of each group (`generated`) the handlers its routes have in
- * other existing files, found by method and path: a project whose files were written before
+ * other existing files, found by method and path, or by the name a file declares the handler
+ * of a route under (`names`): a project whose files were written before
  * kebab case can have a route move to another file (`/user_profiles` and `/user-profiles` are one group in kebab case,
  * `/userProfiles` and `/userprofiles` two). The imports and
  * helpers the handlers use come with them (`mergeRouteBodies`).
@@ -109,10 +111,14 @@ export function resolveHandlerFiles(openapi: OpenAPI, config: TakibiHonoConfig, 
  * handlers could not be carried because the file they go to does not parse (its merge keeps it
  * as it is until it parses again). Every other file no group takes is deleted.
  */
-export function carryMovedRoutes(files: HandlerFiles, generated: ReadonlyMap<string, string>) {
+export function carryMovedRoutes(
+  files: HandlerFiles,
+  generated: ReadonlyMap<string, string>,
+  names: readonly HandlerName[],
+) {
   const claimed = new Set(files.fileOf.values())
   const keysOf = new Map(
-    [...files.existing].map(([file, code]) => [file, handlerRouteKeys(code)] as const),
+    [...files.existing].map(([file, code]) => [file, handlerRouteKeys(code, names)] as const),
   )
   const groupKeys = new Map(
     [...generated].map(([group, code]) => [group, [...(handlerRouteKeys(code) ?? [])]] as const),
@@ -128,7 +134,7 @@ export function carryMovedRoutes(files: HandlerFiles, generated: ReadonlyMap<str
       const ownCode = files.existing.get(own)
       const carried = [...files.existing]
         .filter(([file]) => file !== own && !broken(file) && holds(file, group))
-        .reduce((result, [, source]) => mergeRouteBodies(source, result, ownCode), code)
+        .reduce((result, [, source]) => mergeRouteBodies(source, result, ownCode, names), code)
       return [group, carried] as const
     }),
   )
@@ -146,11 +152,13 @@ export function carryMovedRoutes(files: HandlerFiles, generated: ReadonlyMap<str
 
 /**
  * Fails when the handlers are to be written inline (`defineHandler` without `split`) and the
- * handlers directory still holds handler files with routes: those of an app generated with
- * handler files, which was what `defineHandler: {}` wrote before `defineHandler.split`. Their
- * handlers are the user's, and the inline app would start from stubs beside them.
+ * handlers directory still holds handler files with handlers: those of an app generated with
+ * handler files, which was what `defineHandler: {}` wrote before `defineHandler.split`, each
+ * a Hono with its routes, and those of `layout: 'single'`, each handler declared under the name
+ * of its route (`routeNames`) for the entry to register. Their handlers are the user's, and the
+ * inline app would start from stubs beside them.
  */
-export function checkNoHandlerFiles(layout: Layout) {
+export function checkNoHandlerFiles(layout: Layout, routeNames: readonly HandlerName[]) {
   return Effect.gen(function* () {
     const { handlersDir } = layout
     const entries = yield* readdir(handlersDir)
@@ -160,7 +168,7 @@ export function checkNoHandlerFiles(layout: Layout) {
     const codes = yield* Effect.forEach(names, (name) => readFile(path.join(handlersDir, name)))
     const held = names.filter((_, index) => {
       const code = codes[index]
-      return code !== null && code !== undefined && handlerRouteKeys(code)?.size !== 0
+      return code !== null && code !== undefined && handlerRouteKeys(code, routeNames)?.size !== 0
     })
     if (held.length > 0) {
       yield* new LayoutError({

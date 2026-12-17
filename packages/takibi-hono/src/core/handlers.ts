@@ -71,6 +71,21 @@ function orderRoutes(openapi: OpenAPI) {
 }
 
 /**
+ * The name of the handler of each route: the entry of an app with its handlers inline declares
+ * it under that name (`getPetsHandler`), and so did each handler file of
+ * `defineHandler: { layout: 'single' }`, for the entry to register, up to 0.13. The merge finds
+ * the handler of a route in such a file by it.
+ */
+export function handlerNames(openapi: OpenAPI) {
+  const routes = orderRoutes(openapi)
+  const names = nameOperations(routes)
+  return routes.flatMap((route) => {
+    const name = names.get(routeKey(route))
+    return name === undefined ? [] : [{ method: route.method, path: route.path, name }]
+  })
+}
+
+/**
  * What the entry of an app with its handlers inline binds beside its groups, which no group is
  * named: `app`, and the handlers it declares.
  */
@@ -155,6 +170,8 @@ export function writeHandlers(
       inline: layout.inline,
     }
     const handlerOf = nameHandlers([...fileOf.values()])
+    // A handler file of `layout: 'single'` declares the handler of each route under its name.
+    const routeNames = handlerNames(openapi)
     const { codes, kept } = carryMovedRoutes(
       handlerFiles,
       new Map(
@@ -163,6 +180,7 @@ export function writeHandlers(
           makeHandlerCode(handlerOf(fileOf.get(group) ?? group), routes, context),
         ]),
       ),
+      routeNames,
     )
     const grouped = [...codes].map(([group, code]) => ({
       name: fileOf.get(group) ?? group,
@@ -181,7 +199,10 @@ export function writeHandlers(
     ]
     yield* Effect.forEach(
       files,
-      (file) => writeMerged(path.join(handlersDir, `${file.name}.ts`), file.code, mergeHandlerFile),
+      (file) =>
+        writeMerged(path.join(handlersDir, `${file.name}.ts`), file.code, (before, code) =>
+          mergeHandlerFile(before, code, routeNames),
+        ),
       { discard: true },
     )
     const names = [...fileOf.values()]

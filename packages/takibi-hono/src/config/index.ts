@@ -334,7 +334,7 @@ const ConfigSchema = Schema.Struct({
             'Where the handlers are written. Left out (or `false`): inline, in the app entry `index.ts`, each a declaration of its own in front of the routes that register it. `true`: one handler file per first path segment in `output`, each a Hono with its routes, which `index.ts` mounts.',
         }),
         layout: removed(
-          "layout was removed: the handlers are written inline in the app entry unless defineHandler.split is true, which writes a handler file per first path segment (the former default, layout: 'split'). The former layout: 'single', handler files whose handlers the entry registered by name, is no longer generated.",
+          "layout was removed: the handlers are written inline in the app entry unless defineHandler.split is true, which writes a handler file per first path segment (the former default, layout: 'split'). The former layout: 'single', handler files whose handlers the entry registered by name, is no longer generated: split: true moves each handler of those files into its route, with what it was given, and without split the run stops while the files are there.",
         ),
       }),
     ]),
