@@ -10,14 +10,7 @@ export const lengthHandler = new Hono().get(
     'param',
     Schema.toStandardSchemaV1(
       Schema.Struct({
-        value: Schema.String.check(
-          Schema.makeFilter((input) => [...input].length >= 2, {
-            expected: 'a string of at least 2 characters',
-          }),
-          Schema.makeFilter((input) => [...input].length <= 4, {
-            expected: 'a string of at most 4 characters',
-          }),
-        ),
+        value: Schema.String.check(Schema.isMinCodePoints(2), Schema.isMaxCodePoints(4)),
       }),
     ),
   ),

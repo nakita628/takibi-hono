@@ -13,7 +13,13 @@ export const typesHandler = new Hono().post(
       'flagged?': 'number | boolean | null',
       'bounded?': type('number.integer >= 1').or(
         type('string').narrow(
-          (data, ctx) => [...data].length >= 2 || ctx.mustBe('at least 2 characters'),
+          (data, ctx) =>
+            globalThis.Array.from(data).length >= 2 ||
+            ctx.reject({
+              code: 'minLength',
+              rule: 2,
+              actual: globalThis.String(globalThis.Array.from(data).length),
+            }),
         ),
       ),
       'moment?': type(

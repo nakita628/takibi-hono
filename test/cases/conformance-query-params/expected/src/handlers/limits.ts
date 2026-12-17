@@ -37,29 +37,7 @@ export const limitsHandler = new Hono().get(
         )
         .exactOptional(),
       int64range: z.coerce.bigint().pipe(z.int64().min(1n).max(100n)).exactOptional(),
-      length: z
-        .string()
-        .check((ctx) => {
-          if ([...ctx.value].length < 2)
-            ctx.issues.push({
-              code: 'too_small',
-              minimum: 2,
-              origin: 'string',
-              inclusive: true,
-              input: ctx.value,
-            })
-        })
-        .check((ctx) => {
-          if ([...ctx.value].length > 4)
-            ctx.issues.push({
-              code: 'too_big',
-              maximum: 4,
-              origin: 'string',
-              inclusive: true,
-              input: ctx.value,
-            })
-        })
-        .exactOptional(),
+      length: z.string().min(2).max(4).exactOptional(),
       pattern: z
         .string()
         .regex(/^[a-z]+-\d{1,3}$/)

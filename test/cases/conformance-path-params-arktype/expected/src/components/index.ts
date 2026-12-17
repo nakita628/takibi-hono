@@ -14,10 +14,7 @@ export type Count = typeof CountSchema.infer
 export const IdParamsSchema = resolver(
   type('string')
     .pipe((data, ctx) => (/^-?\d+$/.test(data) ? globalThis.BigInt(data) : ctx.error('an integer')))
-    .narrow(
-      (data, ctx) =>
-        (data >= -9223372036854775808n && data <= 9223372036854775807n) || ctx.mustBe('an int64'),
-    ),
+    .narrow((data) => data >= -9223372036854775808n && data <= 9223372036854775807n),
 )
 
 export const EchoResponse = {

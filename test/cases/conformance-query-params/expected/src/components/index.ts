@@ -31,19 +31,7 @@ export const LevelSchema = z
 
 export type Level = z.infer<typeof LevelSchema>
 
-export const NameSchema = z
-  .string()
-  .check((ctx) => {
-    if ([...ctx.value].length < 2)
-      ctx.issues.push({
-        code: 'too_small',
-        minimum: 2,
-        origin: 'string',
-        inclusive: true,
-        input: ctx.value,
-      })
-  })
-  .meta({ ref: 'Name' })
+export const NameSchema = z.string().min(2).meta({ ref: 'Name' })
 
 export type Name = z.infer<typeof NameSchema>
 

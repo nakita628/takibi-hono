@@ -37,16 +37,28 @@ export const limitsHandler = new Hono().get(
         .pipe((data, ctx) =>
           /^-?\d+$/.test(data) ? globalThis.BigInt(data) : ctx.error('an integer'),
         )
+        .narrow((data) => data >= -9223372036854775808n && data <= 9223372036854775807n)
+        .narrow((data, ctx) => data >= 1n || ctx.reject({ code: 'min', rule: 1 }))
+        .narrow((data, ctx) => data <= 100n || ctx.reject({ code: 'max', rule: 100 })),
+      'length?': type('string')
         .narrow(
           (data, ctx) =>
-            (data >= -9223372036854775808n && data <= 9223372036854775807n) ||
-            ctx.mustBe('an int64'),
+            globalThis.Array.from(data).length >= 2 ||
+            ctx.reject({
+              code: 'minLength',
+              rule: 2,
+              actual: globalThis.String(globalThis.Array.from(data).length),
+            }),
         )
-        .narrow((data, ctx) => data >= 1n || ctx.mustBe('at least 1'))
-        .narrow((data, ctx) => data <= 100n || ctx.mustBe('at most 100')),
-      'length?': type('string')
-        .narrow((data, ctx) => [...data].length >= 2 || ctx.mustBe('at least 2 characters'))
-        .narrow((data, ctx) => [...data].length <= 4 || ctx.mustBe('at most 4 characters')),
+        .narrow(
+          (data, ctx) =>
+            globalThis.Array.from(data).length <= 4 ||
+            ctx.reject({
+              code: 'maxLength',
+              rule: 4,
+              actual: globalThis.String(globalThis.Array.from(data).length),
+            }),
+        ),
       'pattern?': type('string').and(/^[a-z]+-\d{1,3}$/),
       'items?': type('unknown').pipe(
         (data) => (data === undefined || globalThis.Array.isArray(data) ? data : [data]),
@@ -72,7 +84,7 @@ export const limitsHandler = new Hono().get(
           }),
         )
           .array()
-          .narrow((data: unknown[], ctx) => new globalThis.Set(data).size === data.length),
+          .narrow((data: unknown[]) => new globalThis.Set(data).size === data.length),
       ),
       'ranged_items?': type('unknown').pipe(
         (data) => (data === undefined || globalThis.Array.isArray(data) ? data : [data]),

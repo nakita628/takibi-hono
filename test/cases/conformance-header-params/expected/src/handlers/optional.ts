@@ -67,29 +67,7 @@ export const optionalHandler = new Hono().get(
             z.number().int().min(1).max(100),
           )
           .exactOptional(),
-        'x-length': z
-          .string()
-          .check((ctx) => {
-            if ([...ctx.value].length < 2)
-              ctx.issues.push({
-                code: 'too_small',
-                minimum: 2,
-                origin: 'string',
-                inclusive: true,
-                input: ctx.value,
-              })
-          })
-          .check((ctx) => {
-            if ([...ctx.value].length > 4)
-              ctx.issues.push({
-                code: 'too_big',
-                maximum: 4,
-                origin: 'string',
-                inclusive: true,
-                input: ctx.value,
-              })
-          })
-          .exactOptional(),
+        'x-length': z.string().min(2).max(4).exactOptional(),
         'x-pattern': z
           .string()
           .regex(/^[a-z]+-\d{1,3}$/)

@@ -105,19 +105,7 @@ export const combinatorsHandler = new Hono().get(
           z.number().min(1),
         )
         .exactOptional(),
-      typeless_len: z
-        .string()
-        .check((ctx) => {
-          if ([...ctx.value].length < 3)
-            ctx.issues.push({
-              code: 'too_small',
-              minimum: 3,
-              origin: 'string',
-              inclusive: true,
-              input: ctx.value,
-            })
-        })
-        .exactOptional(),
+      typeless_len: z.string().min(3).exactOptional(),
       nconst: z
         .preprocess(
           (val) =>

@@ -127,7 +127,13 @@ export const petsHandler = new Hono()
       'form',
       type({
         caption: type('string').narrow(
-          (data, ctx) => [...data].length >= 1 || ctx.mustBe('at least 1 character'),
+          (data, ctx) =>
+            globalThis.Array.from(data).length >= 1 ||
+            ctx.reject({
+              code: 'minLength',
+              rule: 1,
+              actual: globalThis.String(globalThis.Array.from(data).length),
+            }),
         ),
         'featured?': type(/^(?:true|1|yes|on|y|enabled|false|0|no|off|n|disabled)$/i).pipe((data) =>
           /^(?:true|1|yes|on|y|enabled)$/i.test(data),

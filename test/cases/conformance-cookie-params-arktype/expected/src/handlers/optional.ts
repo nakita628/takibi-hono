@@ -25,11 +25,7 @@ export const optionalHandler = new Hono().get(
             .pipe((data, ctx) =>
               /^-?\d+$/.test(data) ? globalThis.BigInt(data) : ctx.error('an integer'),
             )
-            .narrow(
-              (data, ctx) =>
-                (data >= -9223372036854775808n && data <= 9223372036854775807n) ||
-                ctx.mustBe('an int64'),
-            ),
+            .narrow((data) => data >= -9223372036854775808n && data <= 9223372036854775807n),
           'bool_opt?': type(/^(?:true|1|yes|on|y|enabled|false|0|no|off|n|disabled)$/i).pipe(
             (data) => /^(?:true|1|yes|on|y|enabled)$/i.test(data),
           ),
@@ -78,8 +74,24 @@ export const optionalHandler = new Hono().get(
             })
             .to('number.integer >= 1 & number.integer <= 100'),
           'length?': type('string')
-            .narrow((data, ctx) => [...data].length >= 2 || ctx.mustBe('at least 2 characters'))
-            .narrow((data, ctx) => [...data].length <= 4 || ctx.mustBe('at most 4 characters')),
+            .narrow(
+              (data, ctx) =>
+                globalThis.Array.from(data).length >= 2 ||
+                ctx.reject({
+                  code: 'minLength',
+                  rule: 2,
+                  actual: globalThis.String(globalThis.Array.from(data).length),
+                }),
+            )
+            .narrow(
+              (data, ctx) =>
+                globalThis.Array.from(data).length <= 4 ||
+                ctx.reject({
+                  code: 'maxLength',
+                  rule: 4,
+                  actual: globalThis.String(globalThis.Array.from(data).length),
+                }),
+            ),
           'pattern?': type('string').and(/^[a-z]+-\d{1,3}$/),
           'ref_int?': type('string')
             .pipe((data, ctx) => {

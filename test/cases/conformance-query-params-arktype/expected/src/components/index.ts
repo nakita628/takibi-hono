@@ -18,10 +18,7 @@ export type CountAlias = typeof CountAliasSchema.infer
 export const BigSchema = type('bigint | number.integer')
   .or(/^-?\d+$/)
   .pipe((data) => globalThis.BigInt(data))
-  .narrow(
-    (data, ctx) =>
-      (data >= -9223372036854775808n && data <= 9223372036854775807n) || ctx.mustBe('an int64'),
-  )
+  .narrow((data) => data >= -9223372036854775808n && data <= 9223372036854775807n)
   .configure({ ref: 'Big' })
 
 export type Big = typeof BigSchema.infer
@@ -39,7 +36,15 @@ export const LevelSchema = type('1 | 2 | 3').configure({ ref: 'Level' })
 export type Level = typeof LevelSchema.infer
 
 export const NameSchema = type('string')
-  .narrow((data, ctx) => [...data].length >= 2 || ctx.mustBe('at least 2 characters'))
+  .narrow(
+    (data, ctx) =>
+      globalThis.Array.from(data).length >= 2 ||
+      ctx.reject({
+        code: 'minLength',
+        rule: 2,
+        actual: globalThis.String(globalThis.Array.from(data).length),
+      }),
+  )
   .configure({ ref: 'Name' })
 
 export type Name = typeof NameSchema.infer
