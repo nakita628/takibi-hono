@@ -294,6 +294,119 @@ describe('takibiHonoVite', () => {
     ])
   })
 
+  it('removes what it wrote into a split directory the reloaded config no longer names, and keeps the handlers and the app nested under it', async () => {
+    const log = vi.spyOn(console, 'log').mockReturnValue(undefined)
+    const plugin = takibiHonoVite()
+    const base = { input: 'openapi.yaml', schema: 'zod', output: 'src/api/http/handlers' }
+    const { server, sentMessages, state } = createMockServer({
+      ...base,
+      components: { schemas: { split: true, output: 'src/api' } },
+    })
+    const cwd = process.cwd()
+    write(path.join(cwd, 'src/api/http/handlers/items.ts'), 'items handler body')
+    write(path.join(cwd, 'src/api/http/index.ts'), 'the app, with a custom statement')
+    plugin.configureServer(server)
+    await vi.waitFor(() => {
+      expect(sentMessages).toHaveLength(1)
+    })
+    // What the first run writes: the generator is mocked here.
+    write(path.join(cwd, 'src/api/index.ts'))
+    write(path.join(cwd, 'src/api/item.ts'))
+
+    state.config = { ...base, components: { schemas: { split: true, output: 'src/models' } } }
+    plugin.handleHotUpdate({ file: path.join(cwd, 'takibi-hono.config.ts'), server })
+    await vi.waitFor(() => {
+      expect(sentMessages).toHaveLength(2)
+    })
+    expect(fs.readdirSync(path.join(cwd, 'src/api'))).toStrictEqual(['http'])
+    expect(fs.readFileSync(path.join(cwd, 'src/api/http/handlers/items.ts'), 'utf8')).toBe(
+      'items handler body',
+    )
+    expect(fs.readFileSync(path.join(cwd, 'src/api/http/index.ts'), 'utf8')).toBe(
+      'the app, with a custom statement',
+    )
+    expect(log.mock.calls).toStrictEqual([
+      ['🔥 takibi-hono'],
+      ['✅ takibi-hono: generated successfully'],
+      [`🧹 cleanup: ${path.join(cwd, 'src/api')}`],
+      ['🔥 takibi-hono'],
+      ['✅ takibi-hono: generated successfully'],
+    ])
+  })
+
+  it('removes a split directory the reloaded config no longer names once nothing else is in it', async () => {
+    const log = vi.spyOn(console, 'log').mockReturnValue(undefined)
+    const plugin = takibiHonoVite()
+    const base = { input: 'openapi.yaml', schema: 'zod' }
+    const { server, sentMessages, state } = createMockServer({
+      ...base,
+      components: { schemas: { split: true, output: 'src/schemas' } },
+    })
+    const cwd = process.cwd()
+    write(path.join(cwd, 'src/handlers/items.ts'), 'items handler body')
+    plugin.configureServer(server)
+    await vi.waitFor(() => {
+      expect(sentMessages).toHaveLength(1)
+    })
+    write(path.join(cwd, 'src/schemas/index.ts'))
+    write(path.join(cwd, 'src/schemas/item.ts'))
+
+    state.config = { ...base, components: { schemas: { split: true, output: 'src/models' } } }
+    plugin.handleHotUpdate({ file: path.join(cwd, 'takibi-hono.config.ts'), server })
+    await vi.waitFor(() => {
+      expect(sentMessages).toHaveLength(2)
+    })
+    expect(fs.existsSync(path.join(cwd, 'src/schemas'))).toBe(false)
+    expect(fs.readFileSync(path.join(cwd, 'src/handlers/items.ts'), 'utf8')).toBe(
+      'items handler body',
+    )
+    expect(log.mock.calls).toStrictEqual([
+      ['🔥 takibi-hono'],
+      ['✅ takibi-hono: generated successfully'],
+      [`🧹 cleanup: ${path.join(cwd, 'src/schemas')}`],
+      ['🔥 takibi-hono'],
+      ['✅ takibi-hono: generated successfully'],
+    ])
+  })
+
+  it('removes no app entry or handler file a stale output names', async () => {
+    const log = vi.spyOn(console, 'log').mockReturnValue(undefined)
+    const plugin = takibiHonoVite()
+    const base = { input: 'openapi.yaml', schema: 'zod', output: 'src/api/handlers' }
+    const { server, sentMessages, state } = createMockServer({
+      ...base,
+      components: { schemas: { split: true, output: 'src/api' } },
+      client: { output: 'src/api/handlers/client.ts', baseUrl: '/' },
+    })
+    const cwd = process.cwd()
+    write(path.join(cwd, 'src/api/index.ts'), 'the app')
+    write(path.join(cwd, 'src/api/handlers/client.ts'), 'a handler file')
+    plugin.configureServer(server)
+    await vi.waitFor(() => {
+      expect(sentMessages).toHaveLength(1)
+    })
+    expect(fs.readFileSync(path.join(cwd, 'src/api/index.ts'), 'utf8')).toBe('the app')
+    write(path.join(cwd, 'src/api/item.ts'))
+
+    state.config = { ...base, components: { schemas: { split: true, output: 'src/models' } } }
+    plugin.handleHotUpdate({ file: path.join(cwd, 'takibi-hono.config.ts'), server })
+    await vi.waitFor(() => {
+      expect(sentMessages).toHaveLength(2)
+    })
+    expect(fs.readdirSync(path.join(cwd, 'src/api')).sort()).toStrictEqual(['handlers', 'index.ts'])
+    expect(fs.readFileSync(path.join(cwd, 'src/api/index.ts'), 'utf8')).toBe('the app')
+    expect(fs.readFileSync(path.join(cwd, 'src/api/handlers/client.ts'), 'utf8')).toBe(
+      'a handler file',
+    )
+    expect(log.mock.calls).toStrictEqual([
+      ['🔥 takibi-hono'],
+      ['✅ takibi-hono: generated successfully'],
+      [`🧹 cleanup: ${path.join(cwd, 'src/api')}`],
+      ['🔥 takibi-hono'],
+      ['✅ takibi-hono: generated successfully'],
+    ])
+  })
+
   it('empties split directories before generating, leaving handlers and other files alone', async () => {
     const log = vi.spyOn(console, 'log').mockReturnValue(undefined)
     const cwd = process.cwd()
