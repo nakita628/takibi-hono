@@ -18,6 +18,7 @@
     "@types/node": "26.6.6",
     "@typespec/http": "catalog:",
     "@typespec/openapi": "catalog:",
+    "@valibot/to-json-schema": "1.7.0",
     "arktype": "2.2.10",
     "effect": "4.1.7",
     "hono": "4.13.19",

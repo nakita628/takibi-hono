@@ -220,6 +220,9 @@ importers:
       '@typespec/openapi':
         specifier: 'catalog:'
         version: 1.18.0(@typespec/compiler@1.18.0(@types/node@26.6.6))(@typespec/http@1.18.0(@typespec/compiler@1.18.0(@types/node@26.6.6)))
+      '@valibot/to-json-schema':
+        specifier: 1.7.0
+        version: 1.7.0(valibot@1.5.0(typescript@7.0.2))
       arktype:
         specifier: 2.2.10
         version: 2.2.10
@@ -5638,7 +5641,6 @@ snapshots:
   '@valibot/to-json-schema@1.7.0(valibot@1.5.0(typescript@7.0.2))':
     dependencies:
       valibot: 1.5.0(typescript@7.0.2)
-    optional: true
 
   '@vitest/browser-preview@5.1.2(@types/node@26.6.12)(@vitest/ui@5.1.2)(@voidzero-dev/vite-plus-core@8.4.0(@types/node@26.6.12)(esbuild@0.27.7)(tsrs@7.1.0-beta.tsrs7)(typescript@7.0.2)(unrun@0.2.38)(yaml@2.9.1))(vitest@5.1.2)':
     dependencies:
