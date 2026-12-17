@@ -26,7 +26,7 @@ import { makeAggregateCode } from './components.js'
 import type { HandlerFiles } from './handler-files.js'
 import { carryMovedRoutes, parameterFiles } from './handler-files.js'
 import type { Layout, TakibiHonoConfig } from './layout.js'
-import { makeSpecifier } from './layout.js'
+import { makeHandlersSpecifier, makeSpecifier } from './layout.js'
 
 /** Writes `code`, keeping the hand-written parts of an existing file via `merge`. */
 function writeMerged(
@@ -241,7 +241,7 @@ export function writeRegisteredApp(
   const routes = orderRoutes(openapi)
   const code = makeRegisteredAppCode(routes, nameOperations(routes), {
     basePath: config.basePath,
-    handlersImport: `./${path.relative(layout.appDir, layout.handlersDir).replaceAll('\\', '/')}`,
+    handlersImport: makeHandlersSpecifier(layout),
     ...(config.split === true && { groups: routeGroups(openapi, layout, fileOf) }),
   })
   return writeMerged(layout.app, code, mergeInlineAppFile)
@@ -256,7 +256,7 @@ export function writeApp(handlerFiles: HandlerFiles, config: TakibiHonoConfig, l
     split: config.split,
     last: parameterFiles(handlerFiles),
     exportApp: layout.inline,
-    handlersImport: `./${path.relative(layout.appDir, layout.handlersDir).replaceAll('\\', '/')}`,
+    handlersImport: makeHandlersSpecifier(layout),
   })
   // The entry of `defineHandler` is merged link by link, so what the user chained on `api`
   // beside the mounts (`.notFound()`, a sub-app of their own) stays.

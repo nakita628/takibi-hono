@@ -1,5 +1,5 @@
 import { Hono } from 'hono'
-import { __rootHandler, petsHandler, _202401Handler } from './handlers'
+import { __rootHandler, petsHandler, _202401Handler } from '@/handlers'
 
 const app = new Hono()
 

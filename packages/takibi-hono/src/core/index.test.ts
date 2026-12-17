@@ -1400,7 +1400,7 @@ export const petsHandler = new Hono()
   .post('/pets', sValidator('json', PetSchema), (c) => {})
 `)
       expect(read('src/index.ts')).toBe(`import { Hono } from 'hono'
-import { petsHandler, usersHandler } from './handlers/index.ts'
+import { petsHandler, usersHandler } from '#/handlers/index.ts'
 
 const app = new Hono()
 
@@ -1409,7 +1409,7 @@ export const api = app.route('/', petsHandler).route('/', usersHandler)
 export default app
 `)
       expect(read('src/lib/client.ts')).toBe(`import { hc } from 'hono/client'
-import type { api } from '../index.ts'
+import type { api } from '#/index.ts'
 
 type Client = ReturnType<typeof hc<typeof api>>
 
@@ -1601,7 +1601,7 @@ export const api = app
 export default app
 `)
       expect(read('src/lib/client.ts')).toBe(`import { hc } from 'hono/client'
-import type { api } from '../index.ts'
+import type { api } from '#/index.ts'
 
 type Client = ReturnType<typeof hc<typeof api>>
 
@@ -1651,7 +1651,7 @@ export const api = app
 export default app
 `)
       expect(read('src/lib/client.ts')).toBe(`import { hc } from 'hono/client'
-import type { api } from '../index.ts'
+import type { api } from '#/index.ts'
 
 type Client = ReturnType<typeof hc<typeof api>>
 
@@ -1667,7 +1667,7 @@ export const client = hcWithType('/')
         Effect.provide(hono({ ...config, defineHandler: { split: true } }), NodeFileSystem.layer),
       )
       expect(read('src/index.ts')).toBe(`import { Hono } from 'hono'
-import { petsHandler, usersHandler } from './handlers/index.ts'
+import { petsHandler, usersHandler } from '#/handlers/index.ts'
 
 export const app = new Hono()
 

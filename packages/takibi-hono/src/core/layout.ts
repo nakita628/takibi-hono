@@ -250,6 +250,18 @@ export function resolveLayout(config: TakibiHonoConfig): Layout {
 }
 
 /**
+ * The path alias without its trailing slash, for a module written to `from`: the alias is
+ * the one of the app's package, so only a module of that package uses it.
+ */
+function aliasPrefixFor(layout: Layout, from: string) {
+  return layout.pathAlias !== undefined &&
+    layout.pathAlias !== '' &&
+    layout.packageRoot(from) === layout.packageRoot(layout.app)
+    ? layout.pathAlias.replace(/\/$/u, '')
+    : undefined
+}
+
+/**
  * The specifier a module in `fromDir` imports a target with: the target's `package` from
  * another package; the path alias when both sit in the app's package and the target is in
  * the app directory; relative otherwise.
@@ -260,18 +272,37 @@ export function makeSpecifier(layout: Layout, fromDir: string, target: Target) {
   const sameRoot = layout.packageRoot(from) === layout.packageRoot(file)
   if (!sameRoot && target.package !== undefined) return target.package
   const inside = toSpecifier(path.relative(layout.appDir, file))
-  if (
-    layout.pathAlias !== undefined &&
-    layout.pathAlias !== '' &&
-    sameRoot &&
-    layout.packageRoot(from) === layout.packageRoot(layout.app) &&
-    inside !== '' &&
-    !inside.startsWith('..')
-  ) {
-    return `${layout.pathAlias.replace(/\/$/u, '')}/${inside}`
+  const prefix = aliasPrefixFor(layout, from)
+  if (prefix !== undefined && sameRoot && inside !== '' && !inside.startsWith('..')) {
+    return `${prefix}/${inside}`
   }
   const rel = toSpecifier(path.relative(fromDir, file))
   return rel === '' ? '.' : rel.startsWith('.') ? rel : `./${rel}`
+}
+
+/**
+ * The specifier a module in `fromDir` imports the app entry with, as hono-takibi writes it:
+ * under the path alias, which stands for the directory the app entry is in, from a module of
+ * the app's package — the directory itself for an alias that names one (`@/api`), its `index`
+ * for an alias that names a root (`@/index`) — and as any other target otherwise.
+ */
+export function makeAppSpecifier(layout: Layout, fromDir: string, app: Target) {
+  const prefix = aliasPrefixFor(layout, path.join(fromDir, 'index.ts'))
+  if (prefix === undefined) return makeSpecifier(layout, fromDir, app)
+  return prefix.includes('/') ? prefix : `${prefix}/index`
+}
+
+/**
+ * The specifier the app entry imports the handlers directory beside it with: under the path
+ * alias, as hono-takibi's entry imports its routes (`@/handlers`), or relatively.
+ */
+export function makeHandlersSpecifier(layout: Layout) {
+  return makeSpecifier(layout, layout.appDir, {
+    output: layout.handlersDir,
+    split: true,
+    exportTypes: false,
+    package: undefined,
+  })
 }
 
 /**

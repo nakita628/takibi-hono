@@ -1,5 +1,5 @@
 import { Hono } from 'hono'
-import { nodesHandler, usersHandler } from './routes'
+import { nodesHandler, usersHandler } from '@/routes'
 
 const app = new Hono()
 

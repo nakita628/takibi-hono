@@ -17,7 +17,7 @@ import type { Route } from '../helper/operations.js'
 import { completeSpecifier } from '../helper/specifier.js'
 import { reservedGroupNames } from './handlers.js'
 import type { ClientOptions, HookLibrary, Layout, Target, TakibiHonoConfig } from './layout.js'
-import { HOOK_LIBRARIES, makeSpecifier, targetModule } from './layout.js'
+import { HOOK_LIBRARIES, makeAppSpecifier, makeSpecifier, targetModule } from './layout.js'
 
 // The client generators are delegated to hono-takibi; their entrypoint type is
 // the single source of truth for the OpenAPI shape they accept.
@@ -63,7 +63,8 @@ function isCrossPackage(layout: Layout, from: string, target: Target) {
 
 /**
  * The module the typed client imports the type of the app from: `client.import`, or the app
- * entry, relatively (or under `pathAlias`). An app entry in another package has to be named.
+ * entry, under `pathAlias` (`@/index`, or `@/api` for an alias that names the directory of the
+ * entry) or relatively. An app entry in another package has to be named.
  */
 function appSpecifier(layout: Layout, client: ClientOptions, target: Target) {
   if (client.import !== undefined) return Effect.succeed(client.import)
@@ -79,7 +80,7 @@ function appSpecifier(layout: Layout, client: ClientOptions, target: Target) {
           message: `client imports the app from another package: set client.import to the name of the package ${app.output} is written into.`,
         }),
       )
-    : Effect.succeed(makeSpecifier(layout, path.dirname(target.output), app))
+    : Effect.succeed(makeAppSpecifier(layout, path.dirname(target.output), app))
 }
 
 /**
