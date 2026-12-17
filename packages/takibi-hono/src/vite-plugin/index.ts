@@ -7,6 +7,7 @@ import { Console, Effect, FileSystem, Result } from 'effect'
 import type { Config } from '../config/index.js'
 import { ConfigError, DEFAULT_CONFIG_FILE, parseConfig } from '../config/index.js'
 import { hono } from '../core/index.js'
+import { resolveLayout } from '../core/layout.js'
 import { debounce } from '../utils/index.js'
 
 type ViteDevServer = {
@@ -83,24 +84,65 @@ function removeQuietly(target: string, recursive = false) {
   })
 }
 
-/** Deletes the `.ts` files directly inside a split output directory before it is regenerated. */
-function cleanupSplitDir(name: string, output: string) {
+/**
+ * Whether a file holds the user's code under one of `configs`, which no cleanup removes: a file
+ * of the handlers directory, or the app entry.
+ */
+function holdsUserCode(configs: readonly Config[]) {
+  const layouts = configs.map(resolveLayout)
+  const handlersDirs = layouts.map((layout) => toAbsolutePath(layout.handlersDir))
+  const apps = new Set(layouts.map((layout) => toAbsolutePath(layout.app)))
+  return (file: string) =>
+    apps.has(file) || handlersDirs.some((dir) => file.startsWith(`${dir}${path.sep}`))
+}
+
+/**
+ * Removes what the generator writes into a split output directory, the `.ts` files directly in
+ * it, except a file that holds the user's code. A directory inside it is not the generator's,
+ * and stays. Answers how many files went.
+ */
+function removeGeneratedFiles(directory: string, isUserCode: (file: string) => boolean) {
   return Effect.gen(function* () {
     const fs = yield* FileSystem.FileSystem
-    const directory = toAbsolutePath(output)
     const names = yield* fs
       .readDirectory(directory)
       .pipe(Effect.orElseSucceed((): readonly string[] => []))
     const files = names
       .filter((entry) => entry.endsWith('.ts'))
       .map((entry) => path.join(directory, entry))
+      .filter((file) => !isUserCode(file))
     const infos = yield* Effect.all(files.map(statOrNull), { concurrency: 'unbounded' })
     const removed = yield* Effect.all(
       files.filter((_, index) => infos[index]?.type === 'File').map((file) => removeQuietly(file)),
       { concurrency: 'unbounded' },
     )
-    const count = removed.filter(Boolean).length
+    return removed.filter(Boolean).length
+  })
+}
+
+/** Deletes the `.ts` files directly inside a split output directory before it is regenerated. */
+function cleanupSplitDir(name: string, output: string, isUserCode: (file: string) => boolean) {
+  return Effect.gen(function* () {
+    const count = yield* removeGeneratedFiles(toAbsolutePath(output), isUserCode)
     return count > 0 ? `🧹 ${name}: cleaned ${String(count)} files` : undefined
+  })
+}
+
+/**
+ * Removes a split output directory the config no longer names: the files the generator wrote
+ * there, and then the directory, once nothing else is in it. What else it holds, such as the
+ * handlers and the app nested under it, stays. Answers whether anything went.
+ */
+function removeSplitDir(directory: string, isUserCode: (file: string) => boolean) {
+  return Effect.gen(function* () {
+    const fs = yield* FileSystem.FileSystem
+    const count = yield* removeGeneratedFiles(directory, isUserCode)
+    const left = yield* fs
+      .readDirectory(directory)
+      .pipe(Effect.orElseSucceed((): readonly string[] => [directory]))
+    if (left.length > 0) return count > 0
+    // Empty, as just read: `rm` takes a directory only with `recursive`.
+    return yield* removeQuietly(directory, true)
   })
 }
 
@@ -153,19 +195,26 @@ function extractOutputPaths(config: Config) {
   return [...componentOutputs, ...baseOutput, ...clientOutputs].map(toAbsolutePath)
 }
 
-/** Removes generated outputs the previous config wrote and the current one no longer names. */
+/**
+ * Removes generated outputs the previous config wrote and the current one no longer names: a
+ * file, or what the generator wrote into a split directory (`removeSplitDir`). The handler
+ * files and the app entry of either config are the user's, and stay wherever they are.
+ */
 function cleanupStaleOutputs(previousConfig: Config, currentConfig: Config) {
   return Effect.gen(function* () {
     const current = new Set(extractOutputPaths(currentConfig))
     const stalePaths = [...new Set(extractOutputPaths(previousConfig))].filter(
       (stale) => !current.has(stale),
     )
+    const isUserCode = holdsUserCode([previousConfig, currentConfig])
     const infos = yield* Effect.all(stalePaths.map(statOrNull), { concurrency: 'unbounded' })
     const removed = yield* Effect.all(
       stalePaths.map((stale, index) => {
         const type = infos[index]?.type
-        if (type === 'Directory') return removeQuietly(stale, true)
-        if (type === 'File' && stale.endsWith('.ts')) return removeQuietly(stale)
+        if (type === 'Directory') return removeSplitDir(stale, isUserCode)
+        if (type === 'File' && stale.endsWith('.ts') && !isUserCode(stale)) {
+          return removeQuietly(stale)
+        }
         return Effect.succeed(false)
       }),
       { concurrency: 'unbounded' },
@@ -186,8 +235,9 @@ function runGeneration(config: Config) {
     const splitDirs = Object.entries(config.components ?? {}).flatMap(([key, value]) =>
       key !== 'output' && isSplitOutput(value) ? [[key, value.output] as const] : [],
     )
+    const isUserCode = holdsUserCode([config])
     const cleaned = yield* Effect.all(
-      splitDirs.map(([name, output]) => cleanupSplitDir(name, output)),
+      splitDirs.map(([name, output]) => cleanupSplitDir(name, output, isUserCode)),
       { concurrency: 'unbounded' },
     )
     const result = yield* Effect.result(hono(config))
