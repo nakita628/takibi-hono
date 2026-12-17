@@ -2952,6 +2952,143 @@ describe('handlerRouteKeys', () => {
   })
 })
 
+describe("mergeHandlerFile: a handler file of split: 'handlers', which exports its handlers", () => {
+  const names = [
+    { method: 'get', path: '/pets', name: 'getPetsHandler' },
+    { method: 'post', path: '/pets', name: 'postPetsHandler' },
+  ]
+  const generated = [
+    "import { defineHandler } from 'hono/handler'",
+    "import * as z from 'zod'",
+    '',
+    'export const getPetsHandler = defineHandler({ query: z.object({ limit: z.string() }) })(',
+    '  async (c, { query }) => {},',
+    ')',
+    '',
+    'export const postPetsHandler = defineHandler({ json: z.object({ name: z.string() }) })(',
+    '  async (c, { json }) => {},',
+    ')',
+    '',
+  ].join('\n')
+
+  it('keeps what each handler was given and the JSDoc above it, under the options the document has now', () => {
+    const existing = [
+      "import { defineHandler } from 'hono/handler'",
+      "import * as z from 'zod'",
+      "import { auth } from '../auth'",
+      '',
+      '// kept in memory',
+      'const pets: string[] = []',
+      '',
+      '/** Lists the pets. */',
+      'export const getPetsHandler = defineHandler({ query: z.object({ old: z.string() }) })(',
+      '  auth,',
+      '  async () => pets,',
+      ')',
+      '',
+      'export const postPetsHandler = defineHandler({ json: z.object({ name: z.string() }) })(',
+      '  async (c, { json }) => {},',
+      ')',
+      '',
+    ].join('\n')
+    expect(mergeHandlerFile(existing, generated, names)).toBe(
+      [
+        "import { defineHandler } from 'hono/handler'",
+        "import * as z from 'zod'",
+        "import { auth } from '../auth'",
+        '',
+        '// kept in memory',
+        'const pets: string[] = []',
+        '',
+        '/** Lists the pets. */',
+        'export const getPetsHandler = defineHandler({ query: z.object({ limit: z.string() }) })(',
+        '  auth,',
+        '  async () => pets,',
+        ')',
+        '',
+        'export const postPetsHandler = defineHandler({ json: z.object({ name: z.string() }) })(',
+        '  async (c, { json }) => {},',
+        ')',
+        '',
+      ].join('\n'),
+    )
+  })
+
+  it('takes the handler of each route of the Hono of split: true into its declaration', () => {
+    const existing = [
+      "import { Hono } from 'hono'",
+      "import { defineHandler } from 'hono/handler'",
+      "import * as z from 'zod'",
+      '',
+      'const pets: string[] = []',
+      '',
+      'export const petsHandler = new Hono()',
+      '  /** Lists the pets. */',
+      "  .get('/pets', defineHandler({ query: z.object({ limit: z.string() }) })(async () => pets))",
+      '  .post(',
+      "    '/pets',",
+      '    defineHandler({ json: z.object({ name: z.string() }) })(async (c, { json }) => {}),',
+      '  )',
+      '',
+    ].join('\n')
+    expect(mergeHandlerFile(existing, generated, names)).toBe(
+      [
+        "import { defineHandler } from 'hono/handler'",
+        "import * as z from 'zod'",
+        '',
+        'const pets: string[] = []',
+        '',
+        '/** Lists the pets. */',
+        'export const getPetsHandler = defineHandler({ query: z.object({ limit: z.string() }) })(async () => pets)',
+        '',
+        'export const postPetsHandler = defineHandler({ json: z.object({ name: z.string() }) })(',
+        '  async (c, { json }) => {},',
+        ')',
+        '',
+      ].join('\n'),
+    )
+  })
+
+  it('drops the handler of an operation the document no longer has', () => {
+    const existing = [
+      "import { defineHandler } from 'hono/handler'",
+      '',
+      'export const deletePetsHandler = defineHandler(async (c) => c.body(null, 204))',
+      '',
+    ].join('\n')
+    expect(mergeHandlerFile(existing, generated, names)).toBe(generated)
+  })
+
+  it('carries a handler from the file its route moved from, with the helper it uses', () => {
+    const existing = [
+      "import { defineHandler } from 'hono/handler'",
+      '',
+      "const greeting = 'hi'",
+      '',
+      'export const getPetsHandler = defineHandler(async (c) => c.text(greeting))',
+      '',
+    ].join('\n')
+    const merged = mergeRouteBodies(existing, generated, undefined, names)
+    expect(merged).toBe(
+      [
+        "import { defineHandler } from 'hono/handler'",
+        "import * as z from 'zod'",
+        '',
+        "const greeting = 'hi'",
+        '',
+        'export const getPetsHandler = defineHandler({ query: z.object({ limit: z.string() }) })(async (c) => c.text(greeting))',
+        '',
+        'export const postPetsHandler = defineHandler({ json: z.object({ name: z.string() }) })(',
+        '  async (c, { json }) => {},',
+        ')',
+        '',
+      ].join('\n'),
+    )
+    expect(isCarriedWhole(existing, [merged], names)).toBe(true)
+    expect(handlerRouteKeys(generated, names)).toStrictEqual(new Set(['get:/pets', 'post:/pets']))
+  })
+})
+
 describe('writtenHandlers', () => {
   const names = [
     { method: 'get', path: '/pets', name: 'getPetsHandler' },

@@ -232,10 +232,14 @@ The handler files (one per first path segment, plus `webhooks.ts` in hono-openap
 entry are **merged**, not rewritten: `writeHandlers` / `writeApp` read the existing file and
 `mergeHandlerFile` / `mergeAppFile` carry across handler bodies, user imports, non-handler code and
 route JSDoc. `writeHandlers` itself deletes the handler files no route maps to any more, once the handlers of their routes are carried to the file each route moved to (`core/handler-files.ts`), and keeps one that still holds something not carried.
-A handler file of 0.13's `layout: 'single'` declares the handler of each route apart, under the
-name of the route (`export const getPetsHandler = defineHandler(...)(...)`, the names of
-`handlerNames` in `core/handlers.ts`): the merge carries such a handler into its route by that
-name, and `checkNoHandlerFiles` holds the file as it holds one with routes.
+A handler file of `defineHandler: { split: 'handlers' }` (0.13's `layout: 'single'`) declares the
+handler of each route apart, under the name of the route
+(`export const getPetsHandler = defineHandler(...)(...)`, the names of `handlerNames` in
+`core/handlers.ts`), and the entry registers each route by that name (`writeRegisteredApp`).
+`mergeHandlerFile` reads a handler by that name as it reads one in a route call, both in the
+existing file and in the generated one (`replaceRouteParts`): a handler moves between the two
+forms of handler files with what it was given, and `checkNoHandlerFiles` holds such a file as it
+holds one with routes.
 The other way round, the entry of the inline app declares each handler under the name of its
 route, and the entry of handler files declares none: `checkNoInlineHandlers` stops a run that
 writes handler files while the entry holds such a handler that is not the stub

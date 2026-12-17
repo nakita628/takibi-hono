@@ -398,9 +398,31 @@ function extractRouteInfo(source: Source, names: readonly HandlerName[] = []) {
   return result
 }
 
-function replaceRouteParts(generated: Source, existingRoutes: ReadonlyMap<string, RouteInfo>) {
+/**
+ * The generated file with what the existing one gave each route (`existingRoutes`): the handler
+ * of each route call, and of each handler the generated file declares apart under the name of
+ * its route (`names`), which also takes the JSDoc that stood above the existing one.
+ */
+function replaceRouteParts(
+  generated: Source,
+  existingRoutes: ReadonlyMap<string, RouteInfo>,
+  names: readonly HandlerName[] = [],
+) {
   const seenPositions = new Set<number>()
   const ops: (readonly [start: number, end: number, text: string])[] = []
+  for (const { method, routePath, decl } of declaredHandlers(generated, names)) {
+    const existing = existingRoutes.get(routeKeyOf({ method, routePath }))
+    if (existing === undefined) continue
+    if (existing.comment !== undefined) {
+      ops.push([decl.statement.start, decl.statement.start, `${existing.comment}\n`])
+    }
+    if (existing.stub) continue
+    const kept =
+      existing.last === undefined
+        ? existing.body
+        : mergeHandler(generated, decl.init, existing.source, existing.last)
+    ops.push([decl.init.start, decl.init.end, kept])
+  }
   for (const { args, name, method, routePath } of routeCalls(generated)) {
     if (seenPositions.has(name.start)) continue
     seenPositions.add(name.start)
@@ -425,8 +447,12 @@ function replaceRouteParts(generated: Source, existingRoutes: ReadonlyMap<string
  *   (path, describeRoute call) is taken from generated. A handler given to `defineHandler`
  *   keeps what it is called with, under the generated options (`mergeHandler`).
  * - A handler the existing file declares apart under the name of its route (`names`), as
- *   the handler files of `layout: 'single'` exported them, goes into its route the same way,
- *   with the JSDoc above it, and its declaration goes (`generatorStatements`).
+ *   the handler files of `split: 'handlers'` (0.13's `layout: 'single'`) export them, goes into
+ *   its route the same way, with the JSDoc above it, and its declaration goes
+ *   (`generatorStatements`).
+ * - Where the generated file declares the handlers apart itself (`split: 'handlers'`), each
+ *   takes what the existing file gave its route, declared or written in a route call, and the
+ *   JSDoc above it; the Hono of an earlier run goes.
  * - A handler that is still the generator's stub is regenerated.
  * - Non-handler statements in existing (helpers, constants) are preserved with their comments,
  *   except one that declares a name the generated file declares (a schema in a one-file output).
@@ -443,7 +469,7 @@ export function mergeHandlerFile(
   if (existingFile.errors.length > 0) return existingCode
   const existingRoutes = extractRouteInfo(existingFile, names)
   const generatedFile = parseSnippet(generatedCode)
-  const mergedGenerated = replaceRouteParts(generatedFile, existingRoutes)
+  const mergedGenerated = replaceRouteParts(generatedFile, existingRoutes, names)
 
   const existingImportText = extractImportSection(existingFile)
   const existingBodyFile = parseSnippet(existingCode.slice(existingImportText.length))
@@ -1156,12 +1182,14 @@ export function mergeRouteBodies(
   if (existingFile.errors.length > 0) return generatedCode
   const existingRoutes = extractRouteInfo(existingFile, names)
   const generatedFile = parseSnippet(generatedCode)
-  const keys = new Set(routeCalls(generatedFile).map(routeKeyOf))
+  const keys = new Set(
+    [...routeCalls(generatedFile), ...declaredHandlers(generatedFile, names)].map(routeKeyOf),
+  )
   const moved = [...existingRoutes]
     .filter(([key, info]) => keys.has(key) && !info.stub)
     .map(([, info]) => info.body)
   if (moved.length === 0) return generatedCode
-  const merged = replaceRouteParts(generatedFile, existingRoutes)
+  const merged = replaceRouteParts(generatedFile, existingRoutes, names)
   const declared = new Set([
     ...topLevelNames(generatedFile),
     ...(ownCode === undefined ? [] : topLevelNames(parseSnippet(ownCode))),

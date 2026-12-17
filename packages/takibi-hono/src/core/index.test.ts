@@ -1757,6 +1757,132 @@ export default app
     )
   }
 
+  /** The files of `SINGLE` as they are on disk. */
+  function readSingle() {
+    return Object.fromEntries(Object.keys(SINGLE).map((file) => [file, read(file)]))
+  }
+
+  /**
+   * The files of `layout: 'single'` as a user edits them: a pets handler given middleware and
+   * a body, with a helper and a JSDoc, and the middleware of the app.
+   */
+  function editSingle(code: string, file: keyof typeof SINGLE) {
+    if (file === 'src/handlers/pets.ts') {
+      return code
+        .replace(
+          "import { PetSchema } from '../components'\n",
+          "import { PetSchema } from '../components'\nimport { auth } from '../auth'\n\n// kept in memory\nconst pets = [{ name: 'Rex' }]\n",
+        )
+        .replace(
+          'export const getPetsHandler = defineHandler({ response: z.array(PetSchema) })(async (c) => {})',
+          '/** Lists the pets. */\nexport const getPetsHandler = defineHandler({ response: z.array(PetSchema) })(\n  auth,\n  async () => pets,\n)',
+        )
+    }
+    return file === 'src/index.ts'
+      ? code
+          .replace(
+            "from './handlers'\n",
+            "from './handlers'\nimport { logger } from 'hono/logger'\n",
+          )
+          .replace('\nexport const api', '\napp.use(logger())\n\nexport const api')
+      : code
+  }
+
+  describe("defineHandler: { split: 'handlers' }", () => {
+    const config = {
+      input: 'slugs.yaml',
+      schema: 'zod',
+      defineHandler: { split: 'handlers' },
+      basePath: '/api',
+    } as const
+
+    beforeEach(async () => {
+      await fsp.writeFile('slugs.yaml', SLUGS)
+    })
+
+    it('writes the handler files that export the handlers and the entry that registers each route by name, as layout: single did', async () => {
+      await Effect.runPromise(Effect.provide(hono(config), NodeFileSystem.layer))
+      expect(list('src')).toStrictEqual([
+        'components/index.ts',
+        'handlers/index.ts',
+        'handlers/pets.ts',
+        'handlers/slug.ts',
+        'index.ts',
+      ])
+      expect(readSingle()).toStrictEqual(SINGLE)
+    })
+
+    it('keeps what the handlers of the files of layout: single were given, and the middleware of the app', async () => {
+      await seedSingle(editSingle)
+      const before = readSingle()
+      await Effect.runPromise(Effect.provide(hono(config), NodeFileSystem.layer))
+      expect(readSingle()).toStrictEqual(before)
+    })
+
+    it('takes the handler of each route of the files of split: true into its declaration', async () => {
+      await Effect.runPromise(
+        Effect.provide(hono({ ...config, defineHandler: { split: true } }), NodeFileSystem.layer),
+      )
+      await fsp.writeFile(
+        'src/handlers/pets.ts',
+        read('src/handlers/pets.ts')
+          .replace('(async (c) => {})', '(auth, async () => [])')
+          .replace('  .post(', '  /** Adds a pet. */\n  .post(')
+          .replace(
+            "import { PetSchema } from '../components'\n",
+            "import { PetSchema } from '../components'\nimport { auth } from '../auth'\n",
+          ),
+      )
+      await Effect.runPromise(Effect.provide(hono(config), NodeFileSystem.layer))
+      expect(read('src/handlers/pets.ts')).toBe(`import { defineHandler } from 'hono/handler'
+import * as z from 'zod'
+import { PetSchema } from '../components'
+import { auth } from '../auth'
+
+export const getPetsHandler = defineHandler({ response: z.array(PetSchema) })(auth, async () => [])
+
+/** Adds a pet. */
+export const postPetsHandler = defineHandler({ json: PetSchema })(async (c, { json }) => {})
+`)
+      expect(read('src/index.ts')).toBe(SINGLE['src/index.ts'])
+    })
+
+    it('exports a group per handler file under the top-level split, and a client per group', async () => {
+      await Effect.runPromise(
+        Effect.provide(
+          hono({ ...config, split: true, client: { output: 'src/client.ts', baseUrl: '/' } }),
+          NodeFileSystem.layer,
+        ),
+      )
+      expect(read('src/index.ts')).toBe(`import { Hono } from 'hono'
+import { getPetsHandler, postPetsHandler, getSlugHandler } from './handlers'
+
+export const app = new Hono().basePath('/api')
+
+export const pets = app.get('/pets', getPetsHandler).post('/pets', postPetsHandler)
+
+export const slug = app.get('/:slug', getSlugHandler)
+
+export default app
+`)
+      expect(read('src/client.ts')).toBe(`import { hc } from 'hono/client'
+import type { pets, slug } from '.'
+
+type PetsClient = ReturnType<typeof hc<typeof pets>>
+
+const hcPetsWithType = (...args: Parameters<typeof hc>): PetsClient => hc<typeof pets>(...args)
+
+export const petsClient = hcPetsWithType('/').api
+
+type SlugClient = ReturnType<typeof hc<typeof slug>>
+
+const hcSlugWithType = (...args: Parameters<typeof hc>): SlugClient => hc<typeof slug>(...args)
+
+export const slugClient = hcSlugWithType('/').api
+`)
+    })
+  })
+
   describe('defineHandler: { split: true }', () => {
     const config = {
       input: 'slugs.yaml',
@@ -2143,11 +2269,9 @@ export const slugClient = hcSlugWithType('/').api
       const error = await Effect.runPromise(
         Effect.flip(Effect.provide(hono(config), NodeFileSystem.layer)),
       )
-      expect(error).toStrictEqual(
-        new LayoutError({
-          message:
-            'defineHandler writes the handlers inline in src/index.ts, and src/handlers holds handler files (pets.ts, slug.ts). Set defineHandler: { split: true } to keep a handler file per first path segment, or move their handlers and delete the files to have them inline.',
-        }),
+      expect(error).toBeInstanceOf(LayoutError)
+      expect(error.message).toBe(
+        "defineHandler writes the handlers inline in src/index.ts, and src/handlers holds handler files (pets.ts, slug.ts). Set defineHandler: { split: true } or { split: 'handlers' } to keep a handler file per first path segment, or move their handlers and delete the files to have them inline.",
       )
       expect(read('src/index.ts')).toBe(before)
     })
@@ -2157,11 +2281,9 @@ export const slugClient = hcSlugWithType('/').api
       const error = await Effect.runPromise(
         Effect.flip(Effect.provide(hono(config), NodeFileSystem.layer)),
       )
-      expect(error).toStrictEqual(
-        new LayoutError({
-          message:
-            'defineHandler writes the handlers inline in src/index.ts, and src/handlers holds handler files (pets.ts, slug.ts). Set defineHandler: { split: true } to keep a handler file per first path segment, or move their handlers and delete the files to have them inline.',
-        }),
+      expect(error).toBeInstanceOf(LayoutError)
+      expect(error.message).toBe(
+        "defineHandler writes the handlers inline in src/index.ts, and src/handlers holds handler files (pets.ts, slug.ts). Set defineHandler: { split: true } or { split: 'handlers' } to keep a handler file per first path segment, or move their handlers and delete the files to have them inline.",
       )
       expect(list('src')).toStrictEqual([
         'handlers/index.ts',
