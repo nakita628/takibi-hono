@@ -6,6 +6,12 @@ paths:
   /surveys:
     post:
       operationId: createSurvey
+      parameters:
+        - name: X-Delete-Key
+          in: header
+          required: true
+          schema:
+            $ref: '#/components/schemas/Title'
       requestBody:
         required: true
         content:
@@ -23,7 +29,12 @@ components:
       x-required-message: Enter a title
     NewSurvey:
       type: object
-      required: [title]
+      required: [title, summary]
       properties:
         title:
           $ref: '#/components/schemas/Title'
+        summary:
+          # How @typespec/openapi3 writes a documented property of a referenced type (#196).
+          description: What the survey is about.
+          allOf:
+            - $ref: '#/components/schemas/Title'

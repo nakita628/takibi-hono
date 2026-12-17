@@ -418,6 +418,10 @@ function makeValidators(
   components: Components | undefined,
   adapter: ComponentAdapter,
 ) {
+  // The component schemas the `$ref`s of a validator name, as oas-truth passes them to its own
+  // conversions: schema-truth reads a value of the referenced schema through them, such as the
+  // `x-required-message` of a required key (#196).
+  const definitions = components?.schemas === undefined ? {} : { definitions: components.schemas }
   const parameters = new Map(
     [...route.parameters, ...(route.operation.parameters ?? [])].flatMap((raw) => {
       const parameter = resolveRef(raw, components?.parameters)
@@ -461,11 +465,13 @@ function makeValidators(
         contentType === undefined ? [] : [[name, { contentType }] as const],
       ),
     )
-    const options = Object.keys(properties).length > 0 ? { properties } : undefined
     return [
       [
         location === 'path' ? 'param' : location,
-        adapter.toExpression(schema, location, options),
+        adapter.toExpression(schema, location, {
+          ...(Object.keys(properties).length > 0 && { properties }),
+          ...definitions,
+        }),
       ] as const,
     ]
   })
@@ -493,7 +499,7 @@ function makeValidators(
           seen: new Set(),
         })
       : chosen.schema
-    return [[target, adapter.toExpression(schema, paramIn)] as const]
+    return [[target, adapter.toExpression(schema, paramIn, definitions)] as const]
   })
   return [...parameterValidators, ...bodyValidators]
 }
