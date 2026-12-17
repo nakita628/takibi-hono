@@ -3592,8 +3592,8 @@ packages:
   run-parallel@1.2.0:
     resolution: {integrity: sha512-5l4VyZR86LZ/lDxZTR6jqL8AFE2S0IFLMP26AbjsLVADxHdhB/c0GUsH+y39UfCi3dzz8OlQuPmnaJOMoDHQBA==}
 
-  schema-truth@0.19.0:
-    resolution: {integrity: sha512-8VYC1Zg7KizGp3r9MuPwwBRXjgJHb3R75F/L/aJXylvZmpDBjlvEW7oGByt3yop4+b0t/FTLdzvSD6Vbaue7pg==}
+  schema-truth@0.19.2:
+    resolution: {integrity: sha512-2cMXv2ydXls8u4TR7r+v5WgVKzQeigGbgJltAg3Zm9EBSAS68SvpCvrcJK/IJAR7p5mDxcJ3YJ+BzWaXkOgmwg==}
     hasBin: true
 
   secretlint@14.1.0:
@@ -6548,7 +6548,7 @@ snapshots:
       '@apidevtools/swagger-parser': 13.1.0(openapi-types@12.1.3)
       '@typespec/compiler': 1.18.0(@types/node@26.6.6)
       '@typespec/openapi3': 1.18.0(@typespec/compiler@1.18.0(@types/node@26.6.6))(@typespec/http@1.18.0(@typespec/compiler@1.18.0(@types/node@26.6.6)))(@typespec/openapi@1.18.0(@typespec/compiler@1.18.0(@types/node@26.6.6))(@typespec/http@1.18.0(@typespec/compiler@1.18.0(@types/node@26.6.6))))(@typespec/versioning@0.88.0(@typespec/compiler@1.18.0(@types/node@26.6.6)))
-      schema-truth: 0.19.0(@types/json-schema@7.0.15)(redis@6.2.1)(vite-plus@1.9.0(@types/node@26.6.6)(@vitest/browser-preview@5.1.2)(@vitest/ui@5.1.2)(esbuild@0.27.7)(typescript@7.0.2)(unrun@0.2.38)(vite@8.4.1(@types/node@26.6.6)(esbuild@0.27.7)(yaml@2.9.1))(vitest@5.1.2)(yaml@2.9.1))
+      schema-truth: 0.19.2(@types/json-schema@7.0.15)(redis@6.2.1)(vite-plus@1.9.0(@types/node@26.6.6)(@vitest/browser-preview@5.1.2)(@vitest/ui@5.1.2)(esbuild@0.27.7)(typescript@7.0.2)(unrun@0.2.38)(vite@8.4.1(@types/node@26.6.6)(esbuild@0.27.7)(yaml@2.9.1))(vitest@5.1.2)(yaml@2.9.1))
     transitivePeerDependencies:
       - '@astrojs/compiler-rs'
       - '@types/json-schema'
@@ -6876,7 +6876,7 @@ snapshots:
     dependencies:
       queue-microtask: 1.2.3
 
-  schema-truth@0.19.0(@types/json-schema@7.0.15)(redis@6.2.1)(vite-plus@1.9.0(@types/node@26.6.6)(@vitest/browser-preview@5.1.2)(@vitest/ui@5.1.2)(esbuild@0.27.7)(typescript@7.0.2)(unrun@0.2.38)(vite@8.4.1(@types/node@26.6.6)(esbuild@0.27.7)(yaml@2.9.1))(vitest@5.1.2)(yaml@2.9.1)):
+  schema-truth@0.19.2(@types/json-schema@7.0.15)(redis@6.2.1)(vite-plus@1.9.0(@types/node@26.6.6)(@vitest/browser-preview@5.1.2)(@vitest/ui@5.1.2)(esbuild@0.27.7)(typescript@7.0.2)(unrun@0.2.38)(vite@8.4.1(@types/node@26.6.6)(esbuild@0.27.7)(yaml@2.9.1))(vitest@5.1.2)(yaml@2.9.1)):
     dependencies:
       '@apidevtools/json-schema-ref-parser': 16.0.5(@types/json-schema@7.0.15)
       '@effect/platform-node': 4.1.7(effect@4.1.7)(redis@6.2.1)

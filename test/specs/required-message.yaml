@@ -1,0 +1,29 @@
+openapi: 3.1.0
+info:
+  title: Required message
+  version: 1.0.0
+paths:
+  /surveys:
+    post:
+      operationId: createSurvey
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/NewSurvey'
+      responses:
+        '200':
+          description: The survey the request described
+components:
+  schemas:
+    Title:
+      type: string
+      minLength: 1
+      x-required-message: Enter a title
+    NewSurvey:
+      type: object
+      required: [title]
+      properties:
+        title:
+          $ref: '#/components/schemas/Title'
