@@ -887,3 +887,80 @@ export const api=app.route('/',petsHandler)
 export default app`)
   })
 })
+
+/** A POST /pets route whose body (and responses) are `content` (and `responses`). */
+function postPets(content: { [key: string]: unknown }, responses: { [key: string]: unknown } = {}) {
+  return [
+    {
+      method: 'post',
+      path: '/pets',
+      parameters: [],
+      operation: { requestBody: { required: true, content }, responses },
+    },
+  ] as never
+}
+
+describe('makeHandlerCode: a media type written with parameters or in another case', () => {
+  const name = { type: 'object', required: ['name'], properties: { name: { type: 'string' } } }
+  const context = {
+    lib: 'zod',
+    openapi: false,
+    components: undefined,
+    responseRefs: false,
+    imports: [],
+  } as const
+
+  it.each([
+    ['application/json; charset=utf-8', 'json'],
+    ['Application/JSON', 'json'],
+    ['application/merge-patch+json; charset=utf-8', 'json'],
+    ['application/x-www-form-urlencoded; charset=utf-8', 'form'],
+    ['Multipart/Form-Data', 'form'],
+  ])('validates a body of %s as %s', (mediaType, target) => {
+    expect(makeHandlerCode('petsHandler', postPets({ [mediaType]: { schema: name } }), context))
+      .toBe(`import{Hono}from'hono'
+import{sValidator}from'@hono/standard-validator'
+import*as z from'zod'
+
+export const petsHandler=new Hono().post('/pets',sValidator('${target}',z.object({name:z.string()})),(c)=>{})`)
+  })
+
+  it('prefers application/json written with a parameter over another JSON type', () => {
+    expect(
+      makeHandlerCode(
+        'petsHandler',
+        postPets({
+          'application/vnd.api+json': { schema: { type: 'string' } },
+          'application/json; charset=utf-8': { schema: name },
+        }),
+        context,
+      ),
+    ).toBe(`import{Hono}from'hono'
+import{sValidator}from'@hono/standard-validator'
+import*as z from'zod'
+
+export const petsHandler=new Hono().post('/pets',sValidator('json',z.object({name:z.string()})),(c)=>{})`)
+  })
+
+  it('validates the body and the response of a defineHandler by JSON written with a parameter', () => {
+    expect(
+      makeHandlerCode(
+        'petsHandler',
+        postPets(
+          { 'application/json; charset=utf-8': { schema: name } },
+          {
+            '201': {
+              description: 'created',
+              content: { 'application/json; charset=utf-8': { schema: name } },
+            },
+          },
+        ),
+        { ...context, inline: true },
+      ),
+    ).toBe(`import{Hono}from'hono'
+import{defineHandler}from'hono/handler'
+import*as z from'zod'
+
+export const petsHandler=new Hono().post('/pets',defineHandler({json:z.object({name:z.string()}),response:z.object({name:z.string()})})(async(c,{json})=>{}))`)
+  })
+})

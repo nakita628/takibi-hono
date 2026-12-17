@@ -74,11 +74,28 @@ function makeRouteCall(method: string, args: readonly string[]) {
   return `.on(${[`'${method.toUpperCase()}'`, ...args].join(',')})`
 }
 
+/**
+ * A media type as RFC 9110 compares one: its type and subtype, in lower case, without its
+ * parameters (`application/json; charset=utf-8` is `application/json`).
+ */
+function mediaTypeEssence(mediaType: string) {
+  return mediaType
+    .replace(/;[\s\S]*$/u, '')
+    .trim()
+    .toLowerCase()
+}
+
+/**
+ * The validator target of a media type of the document: `json` for JSON and a `+json` type,
+ * `form` for the two form encodings, whatever parameters and case the media type is written
+ * with.
+ */
 function bodyTarget(mediaType: string) {
-  if (mediaType === 'application/x-www-form-urlencoded' || mediaType === 'multipart/form-data') {
+  const essence = mediaTypeEssence(mediaType)
+  if (essence === 'application/x-www-form-urlencoded' || essence === 'multipart/form-data') {
     return 'form'
   }
-  return /^application\/(?:[\w.-]+\+)?json$/u.test(mediaType) ? 'json' : undefined
+  return /^application\/(?:[\w.-]+\+)?json$/u.test(essence) ? 'json' : undefined
 }
 
 /** `map` with `one` applied to each of its values: the Objects of a document held by name. */
@@ -385,7 +402,9 @@ function makeValidators(
   })
   const bodyValidators = (['json', 'form'] as const).flatMap((target) => {
     const candidates = media.filter((entry) => entry.target === target)
-    const chosen = candidates.find((entry) => entry.type === 'application/json') ?? candidates[0]
+    const chosen =
+      candidates.find((entry) => mediaTypeEssence(entry.type) === 'application/json') ??
+      candidates[0]
     // A form body's fields arrive as text (or a `File`), so they are coerced as `formData`.
     const paramIn = target === 'form' ? 'formData' : undefined
     if (chosen === undefined) return []
