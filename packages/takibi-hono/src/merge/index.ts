@@ -41,6 +41,18 @@ type RouteInfo = {
   readonly stub: boolean
 }
 
+/**
+ * The name the handler of a route is declared under where a handler file declares its handlers
+ * apart for the app entry to register, as `defineHandler: { layout: 'single' }` wrote them up
+ * to 0.13 (`export const getPetsHandler = defineHandler({...})(handler)`): by it, the merge finds
+ * the handler of the route in such a file.
+ */
+export type HandlerName = {
+  readonly method: string
+  readonly path: string
+  readonly name: string
+}
+
 /** A `.get('/path', ...)` or `.on('METHOD', '/path', ...)` call, by the name it is called by. */
 type RouteCall = {
   readonly name: IdentifierName
@@ -269,8 +281,38 @@ function isRedeclared(statement: Statement, generatedNames: ReadonlySet<string>)
   )
 }
 
-function extractRouteInfo(source: Source) {
+/**
+ * The handlers a file declares apart, each under the name of its route (`names`):
+ * `export const getPetsHandler = defineHandler({...})(handler)`, or a function of that name.
+ */
+function declaredHandlers(source: Source, names: readonly HandlerName[]) {
+  const inits = new Map(variableInits(source).map((decl) => [decl.name, decl]))
+  return names.flatMap(({ method, path, name }) => {
+    const decl = inits.get(name)
+    return decl === undefined || !isWrittenInRoute(decl.init)
+      ? []
+      : [{ method, routePath: path, decl }]
+  })
+}
+
+/**
+ * What each route of the file contributes, by `method:path`: the handler of its route call, or,
+ * for a route the file has no call of, the handler it declares apart under the route's name
+ * (`declaredHandlers`), which goes into the route of the regenerated file.
+ */
+function extractRouteInfo(source: Source, names: readonly HandlerName[] = []) {
   const result = new Map<string, RouteInfo>()
+  for (const { method, routePath, decl } of declaredHandlers(source, names)) {
+    result.set(routeKeyOf({ method, routePath }), {
+      method,
+      routePath,
+      body: textOf(source.code, decl.init),
+      last: decl.init,
+      source,
+      comment: commentBefore(source.code, decl.statement.start),
+      stub: isStubHandler(decl.init),
+    })
+  }
   for (const { args, name, method, routePath } of routeCalls(source)) {
     const last = args.at(-1)
     result.set(`${method}:${routePath}`, {
@@ -312,6 +354,9 @@ function replaceRouteParts(generated: Source, existingRoutes: ReadonlyMap<string
  * - Route handler bodies present in existing are preserved; generated metadata
  *   (path, describeRoute call) is taken from generated. A handler given to `defineHandler`
  *   keeps what it is called with, under the generated options (`mergeHandler`).
+ * - A handler the existing file declares apart under the name of its route (`names`), as
+ *   the handler files of `layout: 'single'` exported them, goes into its route the same way,
+ *   with the JSDoc above it, and its declaration goes.
  * - A handler that is still the generator's stub is regenerated.
  * - Non-handler statements in existing (helpers, constants) are preserved, except one that
  *   declares a name the generated file declares (a schema in a one-file output).
@@ -319,16 +364,24 @@ function replaceRouteParts(generated: Source, existingRoutes: ReadonlyMap<string
  * - Leading JSDoc comments above route calls in existing are restored on output.
  * - An existing file that does not parse is kept as it is: its edit is still in progress.
  */
-export function mergeHandlerFile(existingCode: string, generatedCode: string) {
+export function mergeHandlerFile(
+  existingCode: string,
+  generatedCode: string,
+  names: readonly HandlerName[] = [],
+) {
   const existingFile = parseSnippet(existingCode)
   if (existingFile.errors.length > 0) return existingCode
-  const existingRoutes = extractRouteInfo(existingFile)
+  const existingRoutes = extractRouteInfo(existingFile, names)
   const generatedFile = parseSnippet(generatedCode)
   const mergedGenerated = replaceRouteParts(generatedFile, existingRoutes)
 
   const existingImportText = extractImportSection(existingFile)
   const existingBodyFile = parseSnippet(existingCode.slice(existingImportText.length))
-  const generatedNames = declaredNames(generatedFile)
+  // A handler declared under the name of a route is the generator's, numbered too.
+  const generatedNames = new Set([
+    ...declaredNames(generatedFile),
+    ...names.map((handler) => handler.name),
+  ])
   const handlerRanges = variableStatements(existingBodyFile)
     .filter((s) => s.names.some((name) => name.endsWith('Handler') || generatedNames.has(name)))
     .map((s) => [s.fullStart, s.end] as const)
@@ -839,7 +892,13 @@ export function mergeInlineAppFile(existingCode: string, generatedCode: string) 
     // What stood in front of a declaration the file no longer has, and what stood behind all.
     ...[...own.keys()].filter((anchor) => !placed.has(anchor)).flatMap(ownAt),
   ].join('\n\n')
-  const imports = mergeImports(existingFile, extractImportSection(merged), code)
+  // An import of a name the file declares now is what the declaration stands in for: the
+  // handlers the entry of `layout: 'single'` imported from its handler files.
+  const imports = mergeImports(
+    withoutImportsOf(existingFile, new Set(mergedNames)),
+    extractImportSection(merged),
+    code,
+  )
   const assembled = `${[imports, '', code]
     .join('\n')
     .replaceAll(/\n{3,}/gu, '\n\n')
@@ -847,16 +906,49 @@ export function mergeInlineAppFile(existingCode: string, generatedCode: string) 
   return restoreRouteComments(assembled, extractRouteInfo(existingFile))
 }
 
+/**
+ * The file without the names its imports bring in that `declared` holds, each import keeping
+ * its other names; an import left with none goes. A name imported beside its declaration would
+ * be bound twice.
+ */
+function withoutImportsOf(source: Source, declared: ReadonlySet<string>) {
+  const ops = importDeclarations(source).flatMap((decl) => {
+    const kept = decl.specifiers.filter((specifier) => !declared.has(specifier.local.name))
+    if (kept.length === decl.specifiers.length) return []
+    const named = kept.filter((specifier) => specifier.type === 'ImportSpecifier')
+    const clause = [
+      ...kept
+        .filter((specifier) => specifier.type !== 'ImportSpecifier')
+        .map((specifier) => textOf(source.code, specifier)),
+      ...(named.length > 0
+        ? [`{ ${named.map((specifier) => textOf(source.code, specifier)).join(', ')} }`]
+        : []),
+    ].join(', ')
+    const kind = decl.importKind === 'type' ? 'type ' : ''
+    const from = source.code.slice(decl.source.start, decl.end)
+    const text = kept.length === 0 ? '' : `import ${kind}${clause} from ${from}`
+    return [[decl.start, decl.end, text] as const]
+  })
+  return ops.length === 0 ? source : parseSnippet(applyRangeOps(source.code, ops))
+}
+
 /** A route as the merge knows it: `method:path`. */
 function routeKeyOf(call: { readonly method: string; readonly routePath: string }) {
   return `${call.method}:${call.routePath}`
 }
 
-/** The routes a handler file holds, as `method:path`; `undefined` for a file that does not parse. */
-export function handlerRouteKeys(code: string): ReadonlySet<string> | undefined {
+/**
+ * The routes a handler file holds a handler of, as `method:path`: the routes it calls, and those
+ * whose handler it declares apart under the name of the route (`names`). `undefined` for a file
+ * that does not parse.
+ */
+export function handlerRouteKeys(
+  code: string,
+  names: readonly HandlerName[] = [],
+): ReadonlySet<string> | undefined {
   const source = parseSnippet(code)
   if (source.errors.length > 0) return undefined
-  return new Set(routeCalls(source).map(routeKeyOf))
+  return new Set([...routeCalls(source), ...declaredHandlers(source, names)].map(routeKeyOf))
 }
 
 /** The names a top-level statement declares, and its text without `export`. */
@@ -930,16 +1022,18 @@ function referencedHelpers(
  * with the imports and the top-level helpers they refer to — a helper without its `export`, so
  * that two files never export one name, and only when neither `generatedCode` nor `ownCode`
  * (the file it is merged into next, when there is one) declares its name already. For routes that moved from
- * another handler file, as the files written before kebab case do.
+ * another handler file, as the files written before kebab case do. A handler declared apart
+ * under the name of its route (`names`) is carried as `mergeHandlerFile` carries it.
  */
 export function mergeRouteBodies(
   existingCode: string,
   generatedCode: string,
   ownCode: string | undefined,
+  names: readonly HandlerName[] = [],
 ) {
   const existingFile = parseSnippet(existingCode)
   if (existingFile.errors.length > 0) return generatedCode
-  const existingRoutes = extractRouteInfo(existingFile)
+  const existingRoutes = extractRouteInfo(existingFile, names)
   const generatedFile = parseSnippet(generatedCode)
   const keys = new Set(routeCalls(generatedFile).map(routeKeyOf))
   const moved = [...existingRoutes]

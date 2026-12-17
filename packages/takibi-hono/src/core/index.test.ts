@@ -1696,6 +1696,54 @@ export const petsHandler = new Hono()
     })
   })
 
+  // The handler files and the entry `defineHandler: { layout: 'single' }` wrote for SLUGS up to
+  // 0.13: each handler declared in its file under the name of its route, for the entry to
+  // register by that name.
+  const SINGLE = {
+    'src/handlers/index.ts': "export * from './slug'\nexport * from './pets'\n",
+    'src/handlers/pets.ts': `import { defineHandler } from 'hono/handler'
+import * as z from 'zod'
+import { PetSchema } from '../components'
+
+export const getPetsHandler = defineHandler({ response: z.array(PetSchema) })(async (c) => {})
+
+export const postPetsHandler = defineHandler({ json: PetSchema })(async (c, { json }) => {})
+`,
+    'src/handlers/slug.ts': `import { defineHandler } from 'hono/handler'
+import * as z from 'zod'
+
+export const getSlugHandler = defineHandler({ param: z.object({ slug: z.string() }) })(async (
+  c,
+  { param },
+) => {})
+`,
+    'src/index.ts': `import { Hono } from 'hono'
+import { getPetsHandler, postPetsHandler, getSlugHandler } from './handlers'
+
+export const app = new Hono().basePath('/api')
+
+export const api = app
+  .get('/pets', getPetsHandler)
+  .post('/pets', postPetsHandler)
+  .get('/:slug', getSlugHandler)
+
+export default app
+`,
+  } as const
+
+  /** Writes the output of `layout: 'single'`, each file as `edit` makes it (`null`: not written). */
+  async function seedSingle(
+    edit: (code: string, file: keyof typeof SINGLE) => string | null = (code) => code,
+  ) {
+    await fsp.mkdir('src/handlers', { recursive: true })
+    await Promise.all(
+      Object.entries(SINGLE).map(async ([file, code]) => {
+        const edited = edit(code, file as keyof typeof SINGLE)
+        if (edited !== null) await fsp.writeFile(file, edited)
+      }),
+    )
+  }
+
   describe('defineHandler: { split: true }', () => {
     const config = {
       input: 'slugs.yaml',
@@ -1841,6 +1889,87 @@ export default app
 `)
     })
 
+    it('moves each handler of the handler files of layout: single into its route, with what it was given', async () => {
+      await seedSingle((code, file) => {
+        if (file === 'src/handlers/pets.ts') {
+          return code
+            .replace(
+              "import { PetSchema } from '../components'\n",
+              "import { PetSchema } from '../components'\nimport { auth } from '../auth'\n\nconst pets: z.infer<typeof PetSchema>[] = []\n",
+            )
+            .replace(
+              '\nexport const getPetsHandler',
+              '\n/** Lists the pets. */\nexport const getPetsHandler',
+            )
+            .replace('(async (c) => {})', '(auth, async (c) => pets)')
+            .replace(
+              '(async (c, { json }) => {})',
+              '(async (c, { json }) => {\n  pets.push(json)\n  return json\n})',
+            )
+        }
+        if (file === 'src/index.ts') {
+          return code
+            .replace(
+              "from './handlers'\n",
+              "from './handlers'\nimport { logger } from 'hono/logger'\n",
+            )
+            .replace('\nexport const api', '\napp.use(logger())\n\nexport const api')
+        }
+        return code
+      })
+      await Effect.runPromise(Effect.provide(hono(config), NodeFileSystem.layer))
+      expect(list('src')).toStrictEqual([
+        'components/index.ts',
+        'handlers/index.ts',
+        'handlers/pets.ts',
+        'handlers/slug.ts',
+        'index.ts',
+      ])
+      expect(read('src/handlers/pets.ts')).toBe(`import { Hono } from 'hono'
+import { defineHandler } from 'hono/handler'
+import * as z from 'zod'
+import { PetSchema } from '../components'
+import { auth } from '../auth'
+
+const pets: z.infer<typeof PetSchema>[] = []
+
+export const petsHandler = new Hono()
+  /** Lists the pets. */
+  .get(
+    '/pets',
+    defineHandler({ response: z.array(PetSchema) })(auth, async (c) => pets),
+  )
+  .post(
+    '/pets',
+    defineHandler({ json: PetSchema })(async (c, { json }) => {
+      pets.push(json)
+      return json
+    }),
+  )
+`)
+      expect(read('src/handlers/slug.ts')).toBe(`import { Hono } from 'hono'
+import { defineHandler } from 'hono/handler'
+import * as z from 'zod'
+
+export const slugHandler = new Hono().get(
+  '/:slug',
+  defineHandler({ param: z.object({ slug: z.string() }) })(async (c, { param }) => {}),
+)
+`)
+      expect(read('src/index.ts')).toBe(`import { Hono } from 'hono'
+import { petsHandler, slugHandler } from './handlers'
+import { logger } from 'hono/logger'
+
+export const app = new Hono().basePath('/api')
+
+app.use(logger())
+
+export const api = app.route('/', petsHandler).route('/', slugHandler)
+
+export default app
+`)
+    })
+
     it('creates the client with the type of api', async () => {
       await Effect.runPromise(
         Effect.provide(
@@ -1972,6 +2101,32 @@ export const slugClient = hcSlugWithType('/').api
         }),
       )
       expect(read('src/index.ts')).toBe(before)
+    })
+
+    it('refuses to start from stubs beside the handler files of layout: single, which declare the handler of each route', async () => {
+      await seedSingle()
+      const error = await Effect.runPromise(
+        Effect.flip(Effect.provide(hono(config), NodeFileSystem.layer)),
+      )
+      expect(error).toStrictEqual(
+        new LayoutError({
+          message:
+            'defineHandler writes the handlers inline in src/index.ts, and src/handlers holds handler files (pets.ts, slug.ts). Set defineHandler: { split: true } to keep a handler file per first path segment, or move their handlers and delete the files to have them inline.',
+        }),
+      )
+      expect(list('src')).toStrictEqual([
+        'handlers/index.ts',
+        'handlers/pets.ts',
+        'handlers/slug.ts',
+        'index.ts',
+      ])
+      expect(read('src/index.ts')).toBe(SINGLE['src/index.ts'])
+    })
+
+    it('declares the handlers the entry of layout: single imported, once their files are gone', async () => {
+      await seedSingle((code, file) => (file === 'src/index.ts' ? code : null))
+      await Effect.runPromise(Effect.provide(hono(config), NodeFileSystem.layer))
+      expect(read('src/index.ts')).toBe(ENTRY)
     })
 
     it('creates the client with the type of api', async () => {
