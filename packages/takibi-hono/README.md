@@ -103,6 +103,9 @@ export default defineConfig({
   },
 
   // The typed Hono client. baseUrl is '/' (the default) or an environment variable.
+  // A client that is not an index.ts is re-exported by the index.ts beside it, as in hono-takibi
+  // (src/lib/index.ts for src/lib/client.ts; one you wrote keeps what it exports), and rpc and
+  // the hooks import it from there. Beside the app entry, as here, that index.ts is the app.
   client: {
     output: 'src/client.ts',
     baseUrl: { env: 'VITE_API_URL' },

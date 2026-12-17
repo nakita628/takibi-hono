@@ -12,7 +12,9 @@ The client-side keys are hono-takibi's (`client`, `rpc`, the kebab-case query ho
 `docs`, at the top level). The typed Hono client (`client`) is generated here
 (`src/generator/client.ts`); the rest (RPC, query hooks, the `App` type, docs) is delegated to the
 client-generation dependency wired in `src/core/client.ts`, and rpc and the hooks import the
-generated client.
+generated client. As in hono-takibi, a client that is not an `index.ts` is re-exported by the
+`index.ts` beside it (`clientBarrel`, unless that file is another output), and rpc and the hooks
+import it through that file, or the client itself when they are beside it.
 
 This repository is operated **through agent conversation**, and this guide is the rules it is
 run by, for people and agents alike: the layout, the commands and the definition of done, the
@@ -270,7 +272,9 @@ the other; the client groups and rpc / hooks' `grouping` use the same names.
 
 Everything else — components, split component directories, clients — is the generator's and is
 rewritten wholesale; the Vite plugin empties split component directories before a run (client
-outputs are single files).
+outputs are single files). The one exception is the `index.ts` beside the client, which the user
+may have written: it keeps what it exports and gains the client (`mergeBarrelFile`), and it is
+written only when that changes it (`emitMerged`).
 
 ### The oas-truth boundary
 

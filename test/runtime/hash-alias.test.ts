@@ -45,6 +45,7 @@ describe('hash-alias: fully specified imports', () => {
     ])
     expect(localSpecifiers(path.join(root, 'src/lib/client.ts'))).toStrictEqual(['#src/index.ts'])
     expect(localSpecifiers(path.join(root, 'src/lib/rpc.ts'))).toStrictEqual(['#src/lib/client.ts'])
+    expect(localSpecifiers(path.join(root, 'src/lib/index.ts'))).toStrictEqual(['./client.ts'])
   })
 })
 

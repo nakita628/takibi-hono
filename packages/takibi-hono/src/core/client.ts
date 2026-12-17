@@ -1,20 +1,18 @@
 import path from 'node:path'
 
 import { Data, Effect } from 'effect'
-import type { FileSystem } from 'effect'
 import { docs } from 'hono-takibi/docs'
 import { hooks } from 'hono-takibi/hooks'
 import { rpc } from 'hono-takibi/rpc'
 import { type as typeDeclarations } from 'hono-takibi/type'
 import type { OpenAPI } from 'oas-truth'
 
-import { WriteOptions } from '../context/index.js'
-import { emit } from '../emit/index.js'
+import { emit, emitMerged, specifyImport } from '../emit/index.js'
 import { makeClientCode } from '../generator/client.js'
 import { nameGroups } from '../generator/handler.js'
 import { collectRoutes, nameHandlerFiles, pathItemsOf } from '../helper/operations.js'
 import type { Route } from '../helper/operations.js'
-import { completeSpecifier } from '../helper/specifier.js'
+import { mergeBarrelFile } from '../merge/index.js'
 import { reservedGroupNames } from './handlers.js'
 import type { ClientOptions, HookLibrary, Layout, Target, TakibiHonoConfig } from './layout.js'
 import { HOOK_LIBRARIES, makeAppSpecifier, makeSpecifier, targetModule } from './layout.js'
@@ -84,8 +82,21 @@ function appSpecifier(layout: Layout, client: ClientOptions, target: Target) {
 }
 
 /**
- * The module rpc or a query hook imports the client from: relatively (or under `pathAlias`),
- * or by `client.package` from another package.
+ * What rpc or a query hook written to `output` imports the client from, as hono-takibi has it:
+ * the barrel beside the client (`clientBarrel`), or the client's own file when there is no
+ * barrel or `output` is beside the client — the barrel is for the others, and may come to
+ * re-export the file that would import it.
+ */
+function clientModule(layout: Layout, client: Target, output: string): Target {
+  const beside = path.resolve(path.dirname(output)) === path.resolve(path.dirname(client.output))
+  return layout.clientBarrel === undefined || beside
+    ? client
+    : { ...client, output: path.dirname(layout.clientBarrel), split: true }
+}
+
+/**
+ * The module rpc or a query hook imports the client from (`clientModule`): relatively (or
+ * under `pathAlias`), or by `client.package` from another package.
  */
 function clientSpecifier(layout: Layout, key: string, output: string) {
   const target = layout.client
@@ -102,7 +113,9 @@ function clientSpecifier(layout: Layout, key: string, output: string) {
           message: `${key} imports the client from another package: set client.package to the name of the package ${target.output} is written into.`,
         }),
       )
-    : Effect.succeed(makeSpecifier(layout, path.dirname(output), target))
+    : Effect.succeed(
+        makeSpecifier(layout, path.dirname(output), clientModule(layout, target, output)),
+      )
 }
 
 /** The handler file of each group, as `writeHandlers` answers it; a group missing from it is its own file. */
@@ -177,6 +190,15 @@ function writeClient(
       ...(groups.length > 0 && { groups }),
     })
     yield* emit(code, output)
+    // The `index.ts` beside it re-exports it, as hono-takibi writes one: one there already keeps
+    // what it exports and gains the client (`mergeBarrelFile`).
+    if (layout.clientBarrel !== undefined) {
+      yield* emitMerged(
+        `export * from './${path.basename(output, '.ts')}'\n`,
+        yield* resolveWithin(baseDir, layout.clientBarrel),
+        mergeBarrelFile,
+      )
+    }
   })
 }
 
@@ -237,16 +259,12 @@ function writeHooks(
     readonly layout: Layout
     readonly baseDir: string
     readonly grouping: (route: string) => string
-    readonly specified: (
-      specifier: string,
-      output: string,
-    ) => Effect.Effect<string, never, FileSystem.FileSystem>
   },
 ) {
   return Effect.gen(function* () {
     const { basePath } = run.config
     const output = yield* resolveWithin(run.baseDir, configured)
-    const importPath = yield* run.specified(
+    const importPath = yield* specifyImport(
       yield* clientSpecifier(run.layout, library, configured),
       output,
     )
@@ -270,12 +288,8 @@ function delegateClients(
   const grouping = makeGrouping(openapi, config, layout, handlerFiles)
   return Effect.gen(function* () {
     // hono-takibi writes these files itself, and the client is the one generated file each
-    // imports: under a `#` `pathAlias` its specifier is completed to the file here.
-    const style = (yield* WriteOptions).importStyle
-    const specified = (specifier: string, output: string) =>
-      style?.fullySpecified === true
-        ? completeSpecifier(specifier, output, style.alias)
-        : Effect.succeed(specifier)
+    // imports: under a `#` `pathAlias` its specifier is completed to the file here
+    // (`specifyImport`).
     // hono-takibi declares its own (structurally equivalent) OpenAPI document type.
     // oxlint-disable-next-line typescript/consistent-type-assertions, typescript/no-unsafe-type-assertion -- see above
     const oa = withoutHead(openapi) as ClientOpenAPI
@@ -288,13 +302,13 @@ function delegateClients(
         const cfg = config[library]
         return cfg === undefined
           ? Effect.void
-          : writeHooks(oa, library, cfg.output, { config, layout, baseDir, grouping, specified })
+          : writeHooks(oa, library, cfg.output, { config, layout, baseDir, grouping })
       },
       { discard: true },
     )
     if (config.rpc !== undefined) {
       const output = yield* resolveWithin(baseDir, config.rpc.output)
-      const importPath = yield* specified(
+      const importPath = yield* specifyImport(
         yield* clientSpecifier(layout, 'rpc', config.rpc.output),
         output,
       )

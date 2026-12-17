@@ -1590,3 +1590,49 @@ function mergeImports(existingFile: Source, generatedImports: string, body: stri
     ? `${generatedImports}${userImports.join('\n')}\n`
     : generatedImports
 }
+
+/**
+ * A specifier as the module it names, so that one module written two ways is one:
+ * `./client.ts` is `./client`, `./lib/index.ts` is `./lib`. One without an extension is
+ * answered as it is, as hono-takibi reads it.
+ */
+function canonicalSpecifier(specifier: string) {
+  const bare = specifier.replace(/\.(?:ts|js|mts|mjs|cts|cjs)$/u, '')
+  if (bare === specifier) return specifier
+  if (bare === './index') return '.'
+  if (bare === '../index') return '..'
+  return bare.replace(/\/index$/u, '')
+}
+
+/** What a module re-exports: `export * from './client'`, `export { a } from './a'`. */
+function reexports(source: Source) {
+  return source.program.body.flatMap((statement) =>
+    (statement.type === 'ExportAllDeclaration' || statement.type === 'ExportNamedDeclaration') &&
+    statement.source !== null
+      ? [
+          {
+            module: canonicalSpecifier(statement.source.value),
+            text: textOf(source.code, statement),
+          },
+        ]
+      : [],
+  )
+}
+
+/**
+ * The barrel beside the client (`index.ts`) with what `generatedCode` re-exports — the client,
+ * `export * from './client'` — as hono-takibi merges it: every export the barrel has stays, as
+ * it may re-export modules of the user's, and a module it re-exports already, however it is
+ * written (`./client.ts`), is not re-exported twice. A file that does not parse is kept as it is.
+ */
+export function mergeBarrelFile(existingCode: string, generatedCode: string) {
+  const existingFile = parseSnippet(existingCode)
+  if (existingFile.errors.length > 0) return existingCode
+  const exported = new Set(reexports(existingFile).map((reexport) => reexport.module))
+  const missing = reexports(parseSnippet(generatedCode))
+    .filter((reexport) => !exported.has(reexport.module))
+    .map((reexport) => reexport.text)
+  if (missing.length === 0) return existingCode
+  const base = existingCode.trimEnd()
+  return `${base === '' ? '' : `${base}\n`}${missing.join('\n')}\n`
+}

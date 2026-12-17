@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vite-plus/test'
 
+import type { TakibiHonoConfig } from './layout.js'
 import { makeAppSpecifier, makeHandlersSpecifier, makeSpecifier, resolveLayout } from './layout.js'
 
 const base = { input: 'openapi.yaml', schema: 'zod' } as const
@@ -240,5 +241,62 @@ describe('makeHandlersSpecifier', () => {
     expect(makeHandlersSpecifier({ ...resolveLayout({ ...base, output }), pathAlias })).toBe(
       expected,
     )
+  })
+})
+
+// The `index.ts` beside the client re-exports it, as hono-takibi writes one, unless the client is
+// that file or another output is: the app entry, the barrel of the handlers, a components
+// module, rpc, a query hook, the types.
+const CLIENT_BARRELS: readonly (readonly [
+  string,
+  Partial<TakibiHonoConfig>,
+  string | undefined,
+])[] = [
+  [
+    'a client in a directory of its own',
+    { client: { output: 'src/lib/client.ts', baseUrl: '/' } },
+    'src/lib/index.ts',
+  ],
+  [
+    'a client written to an index.ts',
+    { client: { output: 'src/lib/index.ts', baseUrl: '/' } },
+    undefined,
+  ],
+  [
+    'a client beside the app entry',
+    { client: { output: 'src/client.ts', baseUrl: '/' } },
+    undefined,
+  ],
+  [
+    'a client in the handlers directory',
+    { client: { output: 'src/handlers/client.ts', baseUrl: '/' } },
+    undefined,
+  ],
+  [
+    'a client beside the module of the components',
+    { client: { output: 'src/components/client.ts', baseUrl: '/' } },
+    undefined,
+  ],
+  [
+    'a client beside rpc written to an index.ts',
+    { client: { output: 'src/lib/client.ts', baseUrl: '/' }, rpc: { output: 'src/lib/index.ts' } },
+    undefined,
+  ],
+  [
+    'a client beside a query hook written to an index.ts',
+    { client: { output: 'src/lib/client.ts', baseUrl: '/' }, swr: { output: 'src/lib/index.ts' } },
+    undefined,
+  ],
+  [
+    'a client beside the types written to an index.ts',
+    { client: { output: 'src/lib/client.ts', baseUrl: '/' }, type: { output: 'src/lib/index.ts' } },
+    undefined,
+  ],
+  ['no client', {}, undefined],
+]
+
+describe('resolveLayout: the barrel of the client', () => {
+  it.each(CLIENT_BARRELS)('%s', (_, config, barrel) => {
+    expect(resolveLayout({ ...base, ...config }).clientBarrel).toBe(barrel)
   })
 })

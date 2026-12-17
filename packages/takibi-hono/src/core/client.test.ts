@@ -711,7 +711,7 @@ export const client = hcWithType(baseUrl)
 `)
   })
 
-  it.concurrent('delegated rpc output imports the generated client', async () => {
+  it.concurrent('delegated rpc output imports the generated client through the index.ts beside it', async () => {
     const d = tmpDir('rpc_content')
     await Effect.runPromise(
       Effect.provide(
@@ -719,9 +719,10 @@ export const client = hcWithType(baseUrl)
         NodeFileSystem.layer,
       ),
     )
+    await expect(read(d, 'lib/index.ts')).resolves.toBe("export * from './client'\n")
     await expect(read(d, 'rpc.ts')).resolves
       .toBe(`import type { ClientRequestOptions } from 'hono/client'
-import { client } from './lib/client'
+import { client } from './lib'
 
 export async function getPing(options?: ClientRequestOptions) {
   return await client.ping.$get(undefined, options)
