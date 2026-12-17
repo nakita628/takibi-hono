@@ -296,6 +296,46 @@ function inlineHandler(node: Node | undefined) {
 }
 
 /**
+ * A handler written with `defineHandler` (`inlineHandler`), with `.respondWith(...)` behind it
+ * when the user put it there: Hono's own way to make the response of what the handler returns
+ * (`defineHandler({...})(handler).respondWith((c, value) => c.html(...))`).
+ */
+function definedHandler(node: Node | undefined) {
+  if (
+    node?.type === 'CallExpression' &&
+    node.callee.type === 'MemberExpression' &&
+    node.callee.property.type === 'Identifier' &&
+    node.callee.property.name === 'respondWith'
+  ) {
+    return inlineHandler(node.callee.object)
+  }
+  return inlineHandler(node)
+}
+
+/**
+ * What the middleware and the handler of a `defineHandler` handler are handed to — the
+ * `defineHandler({...})` of one with options, the `defineHandler` of one without — in what the
+ * user made of it: the handler itself, `.respondWith(...)` behind it, a function of theirs
+ * around it (`withLog(defineHandler({...})(handler))`). Not inside a function: what the handler
+ * and its middleware do is theirs.
+ */
+function handlerHeadsIn(node: Node): readonly Node[] {
+  if (
+    node.type === 'ParenthesizedExpression' ||
+    node.type === 'TSAsExpression' ||
+    node.type === 'TSSatisfiesExpression' ||
+    node.type === 'TSNonNullExpression'
+  ) {
+    return handlerHeadsIn(node.expression)
+  }
+  if (node.type === 'MemberExpression') return handlerHeadsIn(node.object)
+  if (node.type !== 'CallExpression') return []
+  const called = inlineHandler(node)
+  if (called !== undefined) return [called.head]
+  return [node.callee, ...node.arguments].flatMap(handlerHeadsIn)
+}
+
+/**
  * The handler argument of a route call as the generator writes it: the empty handler, bare or
  * handed alone to `defineHandler` (`defineHandler({ query })(async (c, { query }) => {})`).
  * The user's middleware before the handler, or a body, makes it theirs.
@@ -339,15 +379,15 @@ function isRedeclared(statement: Statement, generatedNames: ReadonlySet<string>)
 
 /**
  * The handlers a file declares apart, each under the name of its route (`names`):
- * `export const getPetsHandler = defineHandler({...})(handler)`, or a function of that name.
+ * `export const getPetsHandler = defineHandler({...})(handler)`, or whatever the user made of
+ * it under that name — `.respondWith(...)` behind it, a function of theirs around it, a handler
+ * of their own.
  */
 function declaredHandlers(source: Source, names: readonly HandlerName[]) {
   const inits = new Map(variableInits(source).map((decl) => [decl.name, decl]))
   return names.flatMap(({ method, path, name }) => {
     const decl = inits.get(name)
-    return decl === undefined || !isWrittenInRoute(decl.init)
-      ? []
-      : [{ method, routePath: path, decl }]
+    return decl === undefined ? [] : [{ method, routePath: path, decl }]
   })
 }
 
@@ -359,10 +399,10 @@ function isRouteChain(node: Node) {
 /**
  * Whether a top-level statement of an existing handler file declares what the generator
  * writes: the handler of a route under the name of the route (`routeHandlerNames`, as
- * `layout: 'single'` wrote them), which the merge carries into the route, or, under a name the
- * generator gives (`…Handler`), a Hono with routes (the group of an earlier run) or a
- * `defineHandler` handler (one of an operation the document no longer has). A local of the
- * user's is neither, whatever its name.
+ * `layout: 'single'` wrote them), whatever the user made of it, which the merge carries into
+ * the route, or, under a name the generator gives (`…Handler`), a Hono with routes (the group
+ * of an earlier run) or a `defineHandler` handler (one of an operation the document no longer
+ * has). A local of the user's is neither, whatever its name.
  */
 function isGeneratorDeclaration(statement: Statement, routeHandlerNames: ReadonlySet<string>) {
   const node = statement.type === 'ExportNamedDeclaration' ? statement.declaration : statement
@@ -371,9 +411,9 @@ function isGeneratorDeclaration(statement: Statement, routeHandlerNames: Readonl
     (decl) =>
       decl.id.type === 'Identifier' &&
       decl.init !== null &&
-      ((routeHandlerNames.has(decl.id.name) && isWrittenInRoute(decl.init)) ||
+      (routeHandlerNames.has(decl.id.name) ||
         (decl.id.name.endsWith('Handler') &&
-          (inlineHandler(decl.init) !== undefined || isRouteChain(decl.init)))),
+          (definedHandler(decl.init) !== undefined || isRouteChain(decl.init)))),
   )
 }
 
@@ -609,25 +649,44 @@ function chainOf(node: Node): { readonly root: Node; readonly links: readonly Li
   return { root: node, links: links.toReversed() }
 }
 
-/** A handler written in its route: `defineHandler({...})(handler)`, or a bare function. */
+/**
+ * A handler written in its route: `defineHandler({...})(handler)`, with `.respondWith(...)`
+ * behind it or not, or a bare function.
+ */
 function isWrittenInRoute(node: Node) {
   return (
-    inlineHandler(node) !== undefined ||
+    definedHandler(node) !== undefined ||
     node.type === 'ArrowFunctionExpression' ||
     node.type === 'FunctionExpression'
   )
 }
 
 /**
- * What the user gave a handler, to hand to the `defineHandler` of the regenerated one: the
- * middleware and the handler of `defineHandler({...})(auth, handler)`, or a bare function.
- * Nothing for the stub, which is regenerated.
+ * What the user gave the handler of a route of the inline app: what they made of its
+ * declaration, whatever it is, or, in an app written before the handlers were declared apart,
+ * the handler written in its route. Nothing for the stub, which is regenerated.
  */
-function givenTo(source: Source, node: Node | undefined) {
-  if (node === undefined || isStubHandler(node)) return undefined
-  const called = inlineHandler(node)
-  if (called !== undefined) return source.code.slice(called.head.end, node.end)
-  return isWrittenInRoute(node) ? `(${textOf(source.code, node)})` : undefined
+function givenHandler(declared: Node | undefined, route: Node | undefined) {
+  if (declared !== undefined && !isStubHandler(declared)) return declared
+  return route !== undefined && isWrittenInRoute(route) && !isStubHandler(route) ? route : undefined
+}
+
+/**
+ * A handler of the user's under the options the document has now (`head`, the generated
+ * `defineHandler({...})`, or `defineHandler` for an operation that validates nothing): the
+ * `defineHandler` it is built on takes them, with what the user made of it around it kept
+ * (`handlerHeadsIn`), and a bare function (`(c) => ...`, of an app generated before
+ * `defineHandler`) is handed to it. Anything else — a handler of the user's own module, one
+ * built on no `defineHandler` or on several — stays as it is.
+ */
+function withOptions(head: string, source: Source, node: Node) {
+  const text = textOf(source.code, node)
+  if (node.type === 'ArrowFunctionExpression' || node.type === 'FunctionExpression') {
+    return `${head}(${text})`
+  }
+  const [own, ...more] = handlerHeadsIn(node)
+  if (own === undefined || more.length > 0) return text
+  return `${source.code.slice(node.start, own.start)}${head}${source.code.slice(own.end, node.end)}`
 }
 
 /** The name a route call registers as its handler, when it is one: `.get('/pets', getPetsHandler)`. */
@@ -639,10 +698,11 @@ function handlerNameOf(route: RouteCall) {
 /**
  * The handler of a regenerated route, with what the user gave the existing one: the options of
  * `defineHandler` are the generated ones (none, when the operation validates nothing any more),
- * and what it is called with — the middleware and the handler — the user's. A handler written
- * bare (`(c) => ...`, of an app generated before `defineHandler`) is handed to the generated
- * `defineHandler`; anything else the user put in its place (a handler of their own module)
- * stays as it is.
+ * and the rest the user's (`withOptions`): what it is called with — the middleware and the
+ * handler — and what they made of it, `.respondWith(...)` behind it or a function of theirs
+ * around it. A handler written bare (`(c) => ...`, of an app generated before `defineHandler`)
+ * is handed to the generated `defineHandler`; anything else the user put in its place (a
+ * handler of their own module) stays as it is.
  */
 function mergeHandler(
   generated: Source,
@@ -663,16 +723,9 @@ function mergeHandler(
   ) {
     return textOf(generated.code, generatedLast)
   }
-  if (written === undefined) return kept
-  const head = textOf(generated.code, written.head)
-  const called = inlineHandler(existingLast)
-  if (called !== undefined) {
-    return `${head}${existing.code.slice(called.head.end, existingLast.end)}`
-  }
-  return existingLast.type === 'ArrowFunctionExpression' ||
-    existingLast.type === 'FunctionExpression'
-    ? `${head}(${kept})`
-    : kept
+  return written === undefined
+    ? kept
+    : withOptions(textOf(generated.code, written.head), existing, existingLast)
 }
 
 /** A regenerated route call, with the handler and the route's own middleware of the existing one. */
@@ -994,13 +1047,12 @@ export function mergeInlineAppFile(existingCode: string, generatedCode: string) 
     if (chains.length > 0 && !new RegExp(`\\b${name}\\b`, 'u').test(registered)) {
       return [[declared.statement.start, declared.statement.end, ''] as const]
     }
-    const own = existing.get(name)
-    // What it was given where it was declared, or in its route by an app written before the
-    // handlers were declared apart.
-    const given =
-      givenTo(existingFile, own?.init) ??
-      givenTo(existingFile, existingRoutes.get(key)?.args.at(-1))
-    return given === undefined ? [] : [[written.head.end, declared.init.end, given] as const]
+    const given = givenHandler(existing.get(name)?.init, existingRoutes.get(key)?.args.at(-1))
+    if (given === undefined) return []
+    const head = textOf(generatedCode, written.head)
+    return [
+      [declared.init.start, declared.init.end, withOptions(head, existingFile, given)] as const,
+    ]
   })
   // A handler the entry imports but no route registers any more — the user kept one of their
   // own in its place — is not imported.
@@ -1026,7 +1078,7 @@ export function mergeInlineAppFile(existingCode: string, generatedCode: string) 
       const name = handlerNameOf(route)
       return name !== undefined &&
         !handlerRoutes.has(name) &&
-        inlineHandler(existing.get(name)?.init) !== undefined
+        definedHandler(existing.get(name)?.init) !== undefined
         ? [name]
         : []
     }),

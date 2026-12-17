@@ -121,8 +121,8 @@ describe('define-merge', () => {
 // each handler for the entry to register by name: with `defineHandler: { split: true }`
 // (cases/define-split-from-single) each runs in its route now, and with `{ split: 'handlers' }`
 // (cases/define-handlers-merge) it stays declared in its file and registered by the entry. Either
-// way it runs behind the regenerated validators, with the middleware the user gave it and the
-// middleware of the app.
+// way it runs behind the regenerated validators, with the middleware the user gave it, the
+// `.respondWith(...)` they put behind it, and the middleware of the app.
 describe.each([{ name: 'define-split-from-single' }, { name: 'define-handlers-merge' }])(
   '$name',
   ({ name }) => {
@@ -145,6 +145,13 @@ describe.each([{ name: 'define-split-from-single' }, { name: 'define-handlers-me
       const missing = await request(name, '/api/pets/7')
       expect(missing.status).toBe(404)
       expect(await missing.text()).toBe('no pet 7')
+    })
+
+    it('answers with the respondWith the user put behind the handler', async () => {
+      const reports = await request(name, '/api/2024-01/reports')
+      expect(reports.status).toBe(200)
+      expect(reports.headers.get('Cache-Control')).toBe('max-age=86400')
+      expect(await reports.json()).toStrictEqual(['2024-01'])
     })
 
     it('serves a route whose declared handler was the stub with the generated stub', async () => {

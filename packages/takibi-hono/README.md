@@ -299,7 +299,9 @@ media type is not validated, and with `typebox` neither is one given by `content
 
 Running takibi-hono again keeps what you wrote:
 
-- handler bodies, and the middleware in front of them
+- handler bodies, the middleware in front of them, and what you made of a handler: the
+  `.respondWith(...)` behind it, a function of yours around it, or a handler of your own in its
+  place
 - your imports, helpers and constants, with the comments you wrote on them
 - in `src/index.ts`: what you made of `app`, your statements between `app` and the routes
   (`app.use(logger())`), and what you chained beside the generated routes
