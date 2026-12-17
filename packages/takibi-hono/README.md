@@ -206,6 +206,35 @@ export default app
 With `{ split: 'handlers' }`, every route of the app stands in `src/index.ts`, and each handler
 is declared in its file, where it is typed once rather than inside the type of the whole chain.
 
+`response` is the JSON schema of the operation's success responses. A handler returns the value
+of its success, which Hono validates against `response` and answers as JSON; `c.json()` would skip
+that check, so a handler with `response` cannot return it. A success status other than 200 is set
+by `c.status()`. A failure is thrown as an `HTTPException`, the way `defineHandler` throws its own
+400 and 500: its `res` is the response, and `app.onError()` can shape every failure at once.
+
+```ts
+// src/handlers/pets.ts — the body of the handler is yours
+import { defineHandler } from 'hono/handler'
+import { HTTPException } from 'hono/http-exception'
+
+import { NewPetSchema, PetSchema } from '../components'
+
+export const postPetsHandler = defineHandler({ json: NewPetSchema, response: PetSchema })(async (
+  c,
+  { json },
+) => {
+  if (await hasPet(json.name)) {
+    throw new HTTPException(409, { res: c.json({ message: 'already exists' }, 409) })
+  }
+  c.status(201)
+  return addPet(json)
+})
+```
+
+The client (`hc`) types every response as the success, whatever its status: Hono's types carry
+neither the status of a returned value nor a thrown failure. Check `res.ok` before reading the
+body.
+
 Up to 0.13, `defineHandler: {}` wrote handler files: that is `{ split: true }` now, and
 `defineHandler.layout` is gone: `layout: 'single'`, handler files that export each handler for
 `src/index.ts` to register by name, is `{ split: 'handlers' }`. A project's handlers move between
