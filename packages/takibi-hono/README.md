@@ -84,7 +84,12 @@ export default defineConfig({
   // Adds .readonly() to the schemas
   readonly: true,
 
-  // The import prefix of generated files: '@/' (tsconfig paths) or '#/' (package.json imports)
+  // Import prefix the generated files of this package use for a file in the directory of the
+  // app entry, `@/handlers` instead of `./handlers`; the client imports the app as `@/index`. It
+  // is the alias of that directory: with `"@/*": ["./src/*"]` in tsconfig, `@/` for an entry in
+  // src, `@/api/` for one in src/api (the client then imports `@/api`). A file outside the
+  // directory is imported relatively, as in hono-takibi. A prefix starting with `#` is
+  // package.json "imports": the imports are then fully specified (`#/handlers/index.ts`).
   pathAlias: '@/',
 
   // Components in one file (the default, src/components/index.ts) ...

@@ -369,7 +369,7 @@ const ConfigSchema = Schema.Struct({
     ).annotate({
       title: 'Path alias',
       description:
-        "Import prefix the generated files use for one another instead of relative paths: `@/` where the tsconfig maps `@/*` to the directory of the app entry, or `#/` where the `imports` of package.json map `#/*` to it. A `#` alias is resolved by Node itself, which completes neither an extension nor a directory, so under one every import of a generated file is fully specified (`#/handlers/index.ts`, `./pets.ts`). It is the alias of the package the app entry is in, so only files written into that package use it. As hono-takibi's `pathAlias`.",
+        "Import prefix the generated files use for one another instead of relative paths: `@/` where the tsconfig maps `@/*` to the directory of the app entry (`@/api/` where it maps `@/*` to its parent and the entry is in `api`), or `#/` where the `imports` of package.json map `#/*` to it. A file in that directory is imported under it (`@/handlers`), the app entry too (`@/index`, or `@/api` for an alias that names the directory), and a file outside it relatively. A `#` alias is resolved by Node itself, which completes neither an extension nor a directory, so under one every import of a generated file is fully specified (`#/handlers/index.ts`, `./pets.ts`). It is the alias of the package the app entry is in, so only files written into that package use it. As hono-takibi's `pathAlias`.",
       examples: ['@/', '~/', '#/'],
     }),
   ),

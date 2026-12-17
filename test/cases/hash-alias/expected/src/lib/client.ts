@@ -1,5 +1,5 @@
 import { hc } from 'hono/client'
-import type { api } from '../index.ts'
+import type { api } from '#src/index.ts'
 
 type Client = ReturnType<typeof hc<typeof api>>
 

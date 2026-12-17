@@ -34,13 +34,16 @@ describe('hash-alias: fully specified imports', () => {
     expect(specifiers.filter((specifier) => !specifier.endsWith('.ts'))).toStrictEqual([])
   })
 
-  it('imports under the alias inside the app directory, and the barrels by index.ts', () => {
+  it('imports under the alias inside the app directory, the app entry too, and the barrels by index.ts', () => {
     expect(localSpecifiers(path.join(root, 'src/handlers/pets.ts'))).toStrictEqual([
       '#src/components/schemas/index.ts',
     ])
     expect(localSpecifiers(path.join(root, 'src/handlers/index.ts'))).toContain('./pets.ts')
-    expect(localSpecifiers(path.join(root, 'src/index.ts'))).toStrictEqual(['./handlers/index.ts'])
-    expect(localSpecifiers(path.join(root, 'src/lib/client.ts'))).toStrictEqual(['../index.ts'])
+    // As hono-takibi: the entry imports its handlers, and the client the app, under the alias.
+    expect(localSpecifiers(path.join(root, 'src/index.ts'))).toStrictEqual([
+      '#src/handlers/index.ts',
+    ])
+    expect(localSpecifiers(path.join(root, 'src/lib/client.ts'))).toStrictEqual(['#src/index.ts'])
     expect(localSpecifiers(path.join(root, 'src/lib/rpc.ts'))).toStrictEqual(['#src/lib/client.ts'])
   })
 })

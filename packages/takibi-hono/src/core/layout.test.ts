@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vite-plus/test'
 
-import { makeSpecifier, resolveLayout } from './layout.js'
+import { makeAppSpecifier, makeHandlersSpecifier, makeSpecifier, resolveLayout } from './layout.js'
 
 const base = { input: 'openapi.yaml', schema: 'zod' } as const
 
@@ -199,6 +199,46 @@ describe('makeSpecifier', () => {
     const layoutWithAlias = { ...layout, pathAlias: '@/', packageRoot: twoPackages }
     expect(makeSpecifier(layoutWithAlias, 'packages/kit/src', target)).toBe(
       '../../../src/components',
+    )
+  })
+})
+
+// What hono-takibi writes for the same layout and `pathAlias` (#174): the client imports the app
+// entry under the alias, and the entry the files of its directory.
+const appTarget = (output: string) => ({
+  output,
+  split: false,
+  exportTypes: false,
+  package: undefined,
+})
+
+describe('makeAppSpecifier', () => {
+  it.each([
+    ['no path alias', 'src/handlers', undefined, '..'],
+    ['an alias that names a root', 'src/handlers', '@/', '@/index'],
+    ['a # alias that names a root', 'src/handlers', '#/', '#/index'],
+    ['an alias that names the directory of the entry', 'src/api/handlers', '@/api/', '@/api'],
+    ['no path alias, the entry in src/api', 'src/api/handlers', undefined, '../api'],
+  ])('imports the app entry with %s', (_, output, pathAlias, expected) => {
+    const layout = { ...resolveLayout({ ...base, output }), pathAlias }
+    expect(makeAppSpecifier(layout, 'src/lib', appTarget(layout.app))).toBe(expected)
+  })
+
+  it('does not use the path alias from a file of another package', () => {
+    const layout = { ...resolveLayout(base), pathAlias: '@/', packageRoot: twoPackages }
+    expect(makeAppSpecifier(layout, 'packages/web/src', appTarget(layout.app))).toBe('../../../src')
+  })
+})
+
+describe('makeHandlersSpecifier', () => {
+  it.each([
+    ['src/handlers', undefined, './handlers'],
+    ['src/handlers', '@/', '@/handlers'],
+    ['src/handlers', '#/', '#/handlers'],
+    ['src/api/handlers', '@/api/', '@/api/handlers'],
+  ])('imports %s with the path alias %s', (output, pathAlias, expected) => {
+    expect(makeHandlersSpecifier({ ...resolveLayout({ ...base, output }), pathAlias })).toBe(
+      expected,
     )
   })
 })

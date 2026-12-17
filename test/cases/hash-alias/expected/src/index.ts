@@ -1,5 +1,5 @@
 import { Hono } from 'hono'
-import { __rootHandler, petsHandler, _202401Handler } from './handlers/index.ts'
+import { __rootHandler, petsHandler, _202401Handler } from '#src/handlers/index.ts'
 
 export const app = new Hono().basePath('/api')
 
