@@ -1,4 +1,12 @@
-import type { ComponentAdapter, Components, Operation, ParamIn, Schema, SchemaLib } from 'oas-truth'
+import type {
+  ComponentAdapter,
+  Components,
+  Operation,
+  Parameter,
+  ParamIn,
+  Schema,
+  SchemaLib,
+} from 'oas-truth'
 import {
   isRecord,
   makeSchemaIdentifiers,
@@ -384,6 +392,23 @@ function inlineChildren(schema: Schema, context: TextRefContext): Schema {
 }
 
 /**
+ * How a parameter is checked: against its `schema`, read from its text, or against the
+ * schema of its `content` when that media type is JSON (`contentType`), whose text is parsed
+ * first. `content` holds one media type. A parameter given by another media type, or by
+ * `content` where the library reads no content type (TypeBox), is not checked: `undefined`,
+ * since its raw text would be checked against the schema.
+ */
+function parameterReading(parameter: Parameter, adapter: ComponentAdapter) {
+  if (parameter.schema !== undefined) return { schema: parameter.schema }
+  const [entry] = Object.entries(parameter.content ?? {})
+  if (entry === undefined || adapter.readsContentType !== true) return undefined
+  const [contentType, media] = entry
+  return bodyTarget(contentType) === 'json' && 'schema' in media && isRecord(media.schema)
+    ? { schema: media.schema, contentType }
+    : undefined
+}
+
+/**
  * `[target, expression]` per Hono validator: one object schema per parameter
  * location (schema-truth applies the wire coercion), then one per body target
  * (`application/json` wins over other JSON types; a form body is coerced as `formData`).
@@ -396,35 +421,52 @@ function makeValidators(
   const parameters = new Map(
     [...route.parameters, ...(route.operation.parameters ?? [])].flatMap((raw) => {
       const parameter = resolveRef(raw, components?.parameters)
-      // An operation-level parameter overrides the Path Item's one with the same name and location.
-      return parameter?.schema !== undefined
-        ? [[`${parameter.in}:${wireName(parameter)}`, parameter] as const]
-        : []
+      // An operation-level parameter overrides the Path Item's one with the same name and
+      // location, whether either is given by `schema` or by `content`.
+      return parameter === undefined
+        ? []
+        : [[`${parameter.in}:${wireName(parameter)}`, parameter] as const]
     }),
   )
   const parameterValidators = PARAMETER_LOCATIONS.flatMap((location) => {
-    const group = [...parameters.values()].filter((parameter) => parameter.in === location)
+    const group = [...parameters.values()].flatMap((parameter) => {
+      const reading = parameter.in === location ? parameterReading(parameter, adapter) : undefined
+      return reading === undefined ? [] : [{ parameter, name: wireName(parameter), ...reading }]
+    })
     if (group.length === 0) return []
-    const schema: Schema = {
-      type: 'object',
-      properties: Object.fromEntries(
-        group.map((parameter) => [wireName(parameter), parameter.schema ?? {}]),
-      ),
-      required: group
-        .filter((parameter) => location === 'path' || parameter.required === true)
-        .map(wireName),
-    }
-    // Every location arrives as text, and schema-truth coerces each one from it. A parameter's
-    // `style` / `explode` / `allowEmptyValue` are not passed: they apply to the expression's
-    // root, which is this synthesized object, not the parameter.
-    const coerced = inlineTextRefs(schema, {
+    const context = {
       paramIn: location,
       adapter,
       schemas: components?.schemas,
-      seen: new Set(),
-    })
+      seen: new Set<string>(),
+    }
+    // Every location arrives as text, and schema-truth coerces each one from it. A parameter
+    // given by JSON `content` is read as that media type instead, through `properties`: its
+    // text is parsed and the document checked, so a component under it reads as declared. A
+    // parameter's `style` / `explode` / `allowEmptyValue` are not passed.
+    const schema: Schema = {
+      type: 'object',
+      properties: Object.fromEntries(
+        group.map((entry) => [
+          entry.name,
+          entry.contentType === undefined ? inlineTextRefs(entry.schema, context) : entry.schema,
+        ]),
+      ),
+      required: group
+        .filter((entry) => location === 'path' || entry.parameter.required === true)
+        .map((entry) => entry.name),
+    }
+    const properties = Object.fromEntries(
+      group.flatMap(({ name, contentType }) =>
+        contentType === undefined ? [] : [[name, { contentType }] as const],
+      ),
+    )
+    const options = Object.keys(properties).length > 0 ? { properties } : undefined
     return [
-      [location === 'path' ? 'param' : location, adapter.toExpression(coerced, location)] as const,
+      [
+        location === 'path' ? 'param' : location,
+        adapter.toExpression(schema, location, options),
+      ] as const,
     ]
   })
   const body = resolveRef(route.operation.requestBody, components?.requestBodies)

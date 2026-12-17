@@ -285,6 +285,151 @@ import*as z from'zod'
 export const limitsHandler=new Hono().get('/limits',sValidator('header',z.object({"x-rate-limit":z.preprocess((val)=>typeof val==='string'&&/^-?(?:0|[1-9]\\d*)$/.test(val)?globalThis.Number(val):val,z.number().int()),"x-request-id":z.string()})),(c)=>{})`)
   })
 
+  // An operation-level parameter given by `content` overrides the Path Item's one of the same
+  // name and location (#145), and its JSON text is parsed before its schema checks it.
+  it('reads a JSON content parameter as the document it holds, over the Path Item one', () => {
+    const route = {
+      method: 'get',
+      path: '/items',
+      parameters: [{ name: 'filter', in: 'query', schema: { type: 'string' } }],
+      operation: {
+        parameters: [
+          {
+            name: 'filter',
+            in: 'query',
+            required: true,
+            content: {
+              'application/json': {
+                schema: {
+                  type: 'object',
+                  required: ['q'],
+                  properties: { q: { type: 'string', minLength: 1 } },
+                },
+              },
+            },
+          },
+        ],
+        responses: {},
+      },
+    }
+    expect(
+      makeHandlerCode('itemsHandler', [route] as never, {
+        lib: 'zod',
+        openapi: false,
+        components: undefined,
+        responseRefs: false,
+        imports: [],
+      }),
+    ).toBe(`import{Hono}from'hono'
+import{sValidator}from'@hono/standard-validator'
+import*as z from'zod'
+
+export const itemsHandler=new Hono().get('/items',sValidator('query',z.object({filter:z.preprocess((val)=>{if(typeof val!=='string')return val;try{return globalThis.JSON.parse(val)}catch{return val}},z.object({q:z.string().min(1)}))})),(c)=>{})`)
+  })
+
+  // TypeBox reads no content type, so the document's text would be checked as it is.
+  it('checks no JSON content parameter in TypeBox, nor the Path Item one it overrides', () => {
+    const route = {
+      method: 'get',
+      path: '/items',
+      parameters: [{ name: 'filter', in: 'query', schema: { type: 'string' } }],
+      operation: {
+        parameters: [
+          {
+            name: 'filter',
+            in: 'query',
+            required: true,
+            content: { 'application/json': { schema: { type: 'object' } } },
+          },
+        ],
+        responses: {},
+      },
+    }
+    expect(
+      makeHandlerCode('itemsHandler', [route] as never, {
+        lib: 'typebox',
+        openapi: false,
+        components: undefined,
+        responseRefs: false,
+        imports: [],
+      }),
+    ).toBe(`import{Hono}from'hono'
+
+export const itemsHandler=new Hono().get('/items',(c)=>{})`)
+  })
+
+  it('checks no parameter of a media type other than JSON, nor the Path Item one it overrides', () => {
+    const route = {
+      method: 'get',
+      path: '/items',
+      parameters: [{ name: 'filter', in: 'query', schema: { type: 'integer' } }],
+      operation: {
+        parameters: [
+          {
+            name: 'filter',
+            in: 'query',
+            content: {
+              'application/x-www-form-urlencoded': {
+                schema: { type: 'object', properties: { a: { type: 'integer' } } },
+              },
+            },
+          },
+        ],
+        responses: {},
+      },
+    }
+    expect(
+      makeHandlerCode('itemsHandler', [route] as never, {
+        lib: 'zod',
+        openapi: false,
+        components: undefined,
+        responseRefs: false,
+        imports: [],
+      }),
+    ).toBe(`import{Hono}from'hono'
+
+export const itemsHandler=new Hono().get('/items',(c)=>{})`)
+  })
+
+  // A component read from text is expanded in place (see above); under a JSON parameter the
+  // value is the parsed document, so the component is checked as declared, by its name.
+  it('keeps a component under a JSON content parameter as its reference', () => {
+    const route = {
+      method: 'get',
+      path: '/items',
+      parameters: [],
+      operation: {
+        parameters: [
+          { name: 'page', in: 'query', schema: { $ref: '#/components/schemas/Count' } },
+          {
+            name: 'counts',
+            in: 'query',
+            content: {
+              'application/json': {
+                schema: { type: 'array', items: { $ref: '#/components/schemas/Count' } },
+              },
+            },
+          },
+        ],
+        responses: {},
+      },
+    }
+    expect(
+      makeHandlerCode('itemsHandler', [route] as never, {
+        lib: 'zod',
+        openapi: false,
+        components: { schemas: { Count: { type: 'integer', minimum: 0 } } },
+        responseRefs: false,
+        imports: [{ name: 'CountSchema', from: '../components' }],
+      }),
+    ).toBe(`import{Hono}from'hono'
+import{sValidator}from'@hono/standard-validator'
+import*as z from'zod'
+import{CountSchema}from'../components'
+
+export const itemsHandler=new Hono().get('/items',sValidator('query',z.object({page:z.preprocess((val)=>typeof val==='string'&&/^-?(?:0|[1-9]\\d*)$/.test(val)?globalThis.Number(val):val,z.number().int().min(0)).exactOptional(),counts:z.preprocess((val)=>{if(typeof val!=='string')return val;try{return globalThis.JSON.parse(val)}catch{return val}},z.array(CountSchema)).exactOptional()})),(c)=>{})`)
+  })
+
   it.each([
     [
       'typebox',
