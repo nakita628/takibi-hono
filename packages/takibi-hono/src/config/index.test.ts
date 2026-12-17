@@ -142,7 +142,7 @@ describe('parseConfig', () => {
     await expect(parse(config)).resolves.toStrictEqual(config)
   })
 
-  it.each([true, {}, { split: true }, { split: false }])(
+  it.each([true, {}, { split: true }, { split: false }, { split: 'handlers' }])(
     'accepts defineHandler %j',
     async (defineHandler) => {
       const config = { ...base, defineHandler }
@@ -150,18 +150,21 @@ describe('parseConfig', () => {
     },
   )
 
-  describe.each([{}, { split: true }])('defineHandler %j', (defineHandler) => {
-    it.each([
-      ['client', { client: { output: 'src/client.ts', baseUrl: '/' } }],
-      ['type', { type: { output: 'src/types.ts' } }],
-      ['docs', { docs: { output: 'docs/api.md', curl: true, baseUrl: 'http://localhost:3000' } }],
-      ['output, the directory index.ts stands beside', { output: 'src/server/handlers' }],
-      ['split, the routes divided into groups', { split: true }],
-    ])('takes %s', async (_, extra) => {
-      const config = { ...base, defineHandler, ...extra }
-      await expect(parse(config)).resolves.toStrictEqual(config)
-    })
-  })
+  describe.each([{}, { split: true }, { split: 'handlers' }])(
+    'defineHandler %j',
+    (defineHandler) => {
+      it.each([
+        ['client', { client: { output: 'src/client.ts', baseUrl: '/' } }],
+        ['type', { type: { output: 'src/types.ts' } }],
+        ['docs', { docs: { output: 'docs/api.md', curl: true, baseUrl: 'http://localhost:3000' } }],
+        ['output, the directory index.ts stands beside', { output: 'src/server/handlers' }],
+        ['split, the routes divided into groups', { split: true }],
+      ])('takes %s', async (_, extra) => {
+        const config = { ...base, defineHandler, ...extra }
+        await expect(parse(config)).resolves.toStrictEqual(config)
+      })
+    },
+  )
 
   it.each([
     [
@@ -172,7 +175,12 @@ describe('parseConfig', () => {
     [
       'defineHandler.layout, which defineHandler.split replaced',
       { ...base, defineHandler: { layout: 'single' } },
-      "Invalid config: defineHandler.layout: layout was removed: the handlers are written inline in the app entry unless defineHandler.split is true, which writes a handler file per first path segment (the former default, layout: 'split'). The former layout: 'single', handler files whose handlers the entry registered by name, is no longer generated: split: true moves each handler of those files into its route, with what it was given, and without split the run stops while the files are there.",
+      "Invalid config: defineHandler.layout: layout was removed: the handlers are written inline in the app entry unless defineHandler.split says otherwise. split: true writes a handler file per first path segment, each a Hono with its routes (the former default, layout: 'split'); split: 'handlers' writes a handler file per first path segment that exports the handlers of its routes, which the entry registers by name (the former layout: 'single').",
+    ],
+    [
+      'a defineHandler.split that is neither a boolean nor handlers',
+      { ...base, defineHandler: { split: 'files' } },
+      'Invalid config: defineHandler.split: Expected boolean | "handlers"',
     ],
     [
       'defineHandler with typebox',
@@ -182,6 +190,8 @@ describe('parseConfig', () => {
   ])('rejects %s', async (_, config, message) => {
     const error = await parseError(config)
     expect(error).toStrictEqual(new ConfigError({ message }))
+    // toStrictEqual compares the tag of the error, not its message.
+    expect(error.message).toBe(message)
   })
 
   it('takes no file of its own: the app is index.ts', async () => {

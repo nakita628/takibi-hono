@@ -10,6 +10,7 @@ import {
   makeAppCode,
   makeHandlerCode,
   makeInlineAppCode,
+  makeRegisteredAppCode,
   nameOperations,
   nameHandlers,
   nameGroups,
@@ -72,9 +73,10 @@ function orderRoutes(openapi: OpenAPI) {
 
 /**
  * The name of the handler of each route: the entry of an app with its handlers inline declares
- * it under that name (`getPetsHandler`), and so did each handler file of
- * `defineHandler: { layout: 'single' }`, for the entry to register, up to 0.13. The merge finds
- * the handler of a route in such a file by it.
+ * it under that name (`getPetsHandler`), and each handler file of
+ * `defineHandler: { split: 'handlers' }` exports it under that name for the entry to register,
+ * as the handler files of 0.13's `layout: 'single'` did. The merge finds the handler of a route
+ * in such a file by it.
  */
 export function handlerNames(openapi: OpenAPI) {
   const routes = orderRoutes(openapi)
@@ -86,17 +88,20 @@ export function handlerNames(openapi: OpenAPI) {
 }
 
 /**
- * What the entry of an app with its handlers inline binds beside its groups, which no group is
- * named: `app`, and the handlers it declares.
+ * What the entry of an app that registers its routes by the names of their handlers binds
+ * beside its groups, which no group is named: `app`, and the handlers it declares (inline) or
+ * imports (`split: 'handlers'`).
  */
 export function reservedGroupNames(openapi: OpenAPI, layout: Layout) {
-  return layout.single ? ['app', ...nameOperations(orderRoutes(openapi)).values()] : []
+  return layout.single || layout.registered
+    ? ['app', ...nameOperations(orderRoutes(openapi)).values()]
+    : []
 }
 
 /**
- * The group of each route of a split app with its handlers inline, by `routeKey`: the export
- * of its handler file (`fileOf`; a group missing from it is its own file), as the client names
- * its groups.
+ * The group of each route of a split app that registers its routes by name, by `routeKey`: the
+ * export of its handler file (`fileOf`; a group missing from it is its own file), as the client
+ * names its groups.
  */
 function routeGroups(openapi: OpenAPI, layout: Layout, fileOf: ReadonlyMap<string, string>) {
   const groups = collectRoutes(openapi)
@@ -168,9 +173,11 @@ export function writeHandlers(
       responseRefs: layout.targets.responses !== undefined,
       imports: componentImports(openapi, layout, handlersDir),
       inline: layout.inline,
+      ...(layout.registered && { handlers: nameOperations(orderRoutes(openapi)) }),
     }
     const handlerOf = nameHandlers([...fileOf.values()])
-    // A handler file of `layout: 'single'` declares the handler of each route under its name.
+    // A handler file of `split: 'handlers'` (0.13's `layout: 'single'`) declares the handler of
+    // each route under its name.
     const routeNames = handlerNames(openapi)
     const { codes, kept } = carryMovedRoutes(
       handlerFiles,
@@ -217,6 +224,27 @@ export function writeHandlers(
     )
     return fileOf
   })
+}
+
+/**
+ * The app entry of `defineHandler: { split: 'handlers' }`: the one Hono instance, with every
+ * route registered on it by the handler its handler file exports. The middleware the user put
+ * on the app or in front of a route, and the rest of their code, survive through
+ * `mergeInlineAppFile`.
+ */
+export function writeRegisteredApp(
+  openapi: OpenAPI,
+  config: TakibiHonoConfig,
+  layout: Layout,
+  fileOf: ReadonlyMap<string, string>,
+) {
+  const routes = orderRoutes(openapi)
+  const code = makeRegisteredAppCode(routes, nameOperations(routes), {
+    basePath: config.basePath,
+    handlersImport: `./${path.relative(layout.appDir, layout.handlersDir).replaceAll('\\', '/')}`,
+    ...(config.split === true && { groups: routeGroups(openapi, layout, fileOf) }),
+  })
+  return writeMerged(layout.app, code, mergeInlineAppFile)
 }
 
 /**

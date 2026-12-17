@@ -126,7 +126,9 @@ export function carryMovedRoutes(
     [...files.existing].map(([file, code]) => [file, handlerRouteKeys(code, names)] as const),
   )
   const groupKeys = new Map(
-    [...generated].map(([group, code]) => [group, [...(handlerRouteKeys(code) ?? [])]] as const),
+    [...generated].map(
+      ([group, code]) => [group, [...(handlerRouteKeys(code, names) ?? [])]] as const,
+    ),
   )
   const holds = (file: string, group: string) =>
     (groupKeys.get(group) ?? []).some((key) => keysOf.get(file)?.has(key) === true)
@@ -177,7 +179,7 @@ export function checkNoHandlerFiles(layout: Layout, routeNames: readonly Handler
     })
     if (held.length > 0) {
       yield* new LayoutError({
-        message: `defineHandler writes the handlers inline in ${layout.app}, and ${handlersDir} holds handler files (${held.join(', ')}). Set defineHandler: { split: true } to keep a handler file per first path segment, or move their handlers and delete the files to have them inline.`,
+        message: `defineHandler writes the handlers inline in ${layout.app}, and ${handlersDir} holds handler files (${held.join(', ')}). Set defineHandler: { split: true } or { split: 'handlers' } to keep a handler file per first path segment, or move their handlers and delete the files to have them inline.`,
       })
     }
   })

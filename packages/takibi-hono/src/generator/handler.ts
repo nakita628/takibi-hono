@@ -29,6 +29,13 @@ type HandlerContext = {
    * `defineHandler({...})(handler)`, in place of the validator middleware.
    */
   readonly inline?: boolean | undefined
+  /**
+   * `defineHandler: { split: 'handlers' }`: the name of the handler of each route, by
+   * {@link routeKey}, under which the handler file exports it,
+   * `export const getPetsHandler = defineHandler({...})(handler)`, for the app entry to
+   * register, in place of a `new Hono()` of its own.
+   */
+  readonly handlers?: ReadonlyMap<string, string> | undefined
 }
 
 /** The request targets `defineHandler` validates, in the order its options are written. */
@@ -510,6 +517,35 @@ function makeInlineHandler(route: Route, context: InlineAppContext, adapter: Com
 export type InlineAppContext = Pick<HandlerContext, 'lib' | 'components'>
 
 /**
+ * The app entry of `defineHandler: { split: 'handlers' }`, with its imports
+ * (`makeAppDeclarations`): every route is registered on the one Hono instance by the name its
+ * handler file exports its handler under (`names`, by {@link routeKey}). `routes` are in the
+ * order they are registered.
+ */
+export function makeRegisteredAppCode(
+  routes: readonly Route[],
+  names: ReadonlyMap<string, string>,
+  options: {
+    readonly basePath: string | undefined
+    readonly handlersImport: string
+    readonly groups?: RouteGroups | undefined
+  },
+) {
+  const registered = routes.map((route) => ({
+    route,
+    name: names.get(routeKey(route)) ?? toOperationVarName(route.method, route.path),
+  }))
+  const handlers = registered.map(({ name }) => name)
+  const calls = registered.map(({ route, name }) =>
+    makeRouteCall(route.method, [quote(route.path), name]),
+  )
+  // A document with no operation has no handler file, and so no handlers module to import.
+  const imported =
+    handlers.length > 0 ? `import{${handlers.join(',')}}from'${options.handlersImport}'\n` : ''
+  return `import{Hono}from'hono'\n${imported}\n${makeAppDeclarations(options.basePath, routes, calls, options.groups)}`
+}
+
+/**
  * The handler name of every route, in order: its method and path, numbered when an earlier
  * route already has the name (`/pets` and `/pets/` under one name without `Index`).
  */
@@ -609,13 +645,26 @@ export function routeKey(route: Route) {
  * The routes of one handler file: a `new Hono()` route chain the app entry mounts. With
  * `inline` (`defineHandler`), each handler is `defineHandler({...})(handler)` written in its
  * route; without it, the validators are middleware in front of a `(c)=>{}` stub for the merge
- * to fill.
+ * to fill. With `handlers`, the file is no Hono: it exports the handler of each route under its
+ * name, for the app entry to register.
  */
 export function makeHandlerCode(
   varName: string,
   routes: readonly Route[],
   context: HandlerContext,
 ) {
+  const { handlers } = context
+  if (handlers !== undefined) {
+    const adapter = makeInlineAdapter(context.lib, { resolver: false })
+    const declarations = routes.map((route) => {
+      const name = handlers.get(routeKey(route)) ?? toOperationVarName(route.method, route.path)
+      return `export const ${name}=${makeInlineHandler(route, context, adapter)}`
+    })
+    return withImports(declarations.join('\n\n'), [
+      ...makeLibraryImports(context.lib),
+      ...context.imports,
+    ])
+  }
   if (context.inline === true) {
     const adapter = makeInlineAdapter(context.lib, { resolver: false })
     const calls = routes.map((route) =>

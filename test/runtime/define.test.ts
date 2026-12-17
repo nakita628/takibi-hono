@@ -7,7 +7,9 @@
 // answers, by target, the data `c.req.valid()` holds — what `defineHandler` validated and
 // coerced — as a body Response, which a response schema lets through unvalidated. So a 200
 // carries what reached the handler, and a 400 is `defineHandler`'s rejection, with the
-// `{ error, issues }` body it writes.
+// `{ error, issues }` body it writes. cases/define-handlers runs the same requests through
+// `defineHandler: { split: 'handlers' }`: each handler file exports its handlers, and src/index.ts
+// registers every route by name, the routes of each first path segment under their group.
 import type { Hono } from 'hono'
 import { describe, expect, it } from 'vite-plus/test'
 
@@ -35,7 +37,10 @@ const json = (body: unknown): RequestInit => ({
   body: JSON.stringify(body),
 })
 
-describe.each(LIBRARIES.map((lib) => ({ name: `define-${lib}` })))('$name', ({ name }) => {
+describe.each([
+  ...LIBRARIES.map((lib) => ({ name: `define-${lib}` })),
+  { name: 'define-handlers' },
+])('$name', ({ name }) => {
   it('coerces a query parameter, reads a cookie and a path parameter', async () => {
     const listed = await validated(name, '/api/pets?limit=5&tag=dog', {
       headers: { Cookie: 'session=s1' },
@@ -112,46 +117,49 @@ describe('define-merge', () => {
   })
 })
 
-// Regeneration with `defineHandler: { split: true }` over hand-edited output of 0.13's
-// `layout: 'single'` (cases/define-split-from-single), whose handler files declared each handler
-// for the entry to register by name: each runs in its route now, behind the regenerated
-// validators, with the middleware the user gave it and the middleware of the app.
-describe('define-split-from-single', () => {
-  const name = 'define-split-from-single'
+// Regeneration over hand-edited output of 0.13's `layout: 'single'`, whose handler files declared
+// each handler for the entry to register by name: with `defineHandler: { split: true }`
+// (cases/define-split-from-single) each runs in its route now, and with `{ split: 'handlers' }`
+// (cases/define-handlers-merge) it stays declared in its file and registered by the entry. Either
+// way it runs behind the regenerated validators, with the middleware the user gave it and the
+// middleware of the app.
+describe.each([{ name: 'define-split-from-single' }, { name: 'define-handlers-merge' }])(
+  '$name',
+  ({ name }) => {
+    it('runs the handlers the handler files declared, behind the regenerated validators', async () => {
+      const root = await request(name, '/api')
+      expect(await root.json()).toStrictEqual({ status: 'ok' })
+      const empty = await request(name, '/api/pets')
+      expect(empty.status).toBe(200)
+      expect(await empty.json()).toStrictEqual([])
+      expect(empty.headers.get('X-Requests-Seen')).toBe('0')
+      expect(await status(name, '/api/pets?limit=abc')).toBe(400)
 
-  it('runs the handlers the handler files declared, each in its route', async () => {
-    const root = await request(name, '/api')
-    expect(await root.json()).toStrictEqual({ status: 'ok' })
-    const empty = await request(name, '/api/pets')
-    expect(empty.status).toBe(200)
-    expect(await empty.json()).toStrictEqual([])
-    expect(empty.headers.get('X-Requests-Seen')).toBe('0')
-    expect(await status(name, '/api/pets?limit=abc')).toBe(400)
+      const created = await request(name, '/api/pets', json({ name: 'Rex', tag: 'dog' }))
+      expect(created.status).toBe(201)
+      expect(await created.json()).toStrictEqual({ id: 1, name: 'Rex', tag: 'dog' })
+      const listed = await request(name, '/api/pets?limit=10')
+      expect(await listed.json()).toStrictEqual([{ id: 1, name: 'Rex', tag: 'dog' }])
+      expect(listed.headers.get('X-Requests-Seen')).toBe('1')
 
-    const created = await request(name, '/api/pets', json({ name: 'Rex', tag: 'dog' }))
-    expect(created.status).toBe(201)
-    expect(await created.json()).toStrictEqual({ id: 1, name: 'Rex', tag: 'dog' })
-    const listed = await request(name, '/api/pets?limit=10')
-    expect(await listed.json()).toStrictEqual([{ id: 1, name: 'Rex', tag: 'dog' }])
-    expect(listed.headers.get('X-Requests-Seen')).toBe('1')
+      const missing = await request(name, '/api/pets/7')
+      expect(missing.status).toBe(404)
+      expect(await missing.text()).toBe('no pet 7')
+    })
 
-    const missing = await request(name, '/api/pets/7')
-    expect(missing.status).toBe(404)
-    expect(await missing.text()).toBe('no pet 7')
-  })
+    it('serves a route whose declared handler was the stub with the generated stub', async () => {
+      const deleted = await request(name, '/api/pets/7', { method: 'DELETE' })
+      expect(deleted.status).toBe(200)
+      expect(await deleted.json()).toStrictEqual({ param: { petId: 7 } })
+    })
 
-  it('serves a route whose declared handler was the stub with the generated stub', async () => {
-    const deleted = await request(name, '/api/pets/7', { method: 'DELETE' })
-    expect(deleted.status).toBe(200)
-    expect(await deleted.json()).toStrictEqual({ param: { petId: 7 } })
-  })
-
-  it('answers with the not-found handler the entry kept, behind its last route', async () => {
-    const res = await request(name, '/api/nothing')
-    expect(res.status).toBe(404)
-    expect(await res.text()).toBe('custom not found')
-  })
-})
+    it('answers with the not-found handler the entry kept, behind its last route', async () => {
+      const res = await request(name, '/api/nothing')
+      expect(res.status).toBe(404)
+      expect(await res.text()).toBe('custom not found')
+    })
+  },
+)
 
 // cases/define-inline (`defineHandler: {}`): a single Hono instance in src/index.ts, every
 // route registered on it by the handler declared for it in that file.
