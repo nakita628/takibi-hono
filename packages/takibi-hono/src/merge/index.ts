@@ -1047,6 +1047,31 @@ export function handlerRouteKeys(
   return new Set([...routeCalls(source), ...declaredHandlers(source, names)].map(routeKeyOf))
 }
 
+/**
+ * The name of each route of the document (`names`) whose handler a file holds with code of the
+ * user's: declared apart under that name, as the app of `defineHandler` without `split`
+ * declares it (`const getPetsHandler = defineHandler({...})(handler)`), or written in its route,
+ * and not the stub. One registered by a name it imports is held elsewhere. Nothing for a file
+ * that does not parse, which the merge keeps as it is.
+ */
+export function writtenHandlers(code: string, names: readonly HandlerName[]) {
+  const source = parseSnippet(code)
+  if (source.errors.length > 0) return []
+  const declared = declaredHandlers(source, names)
+    .filter((handler) => !isStubHandler(handler.decl.init))
+    .map(routeKeyOf)
+  const written = routeCalls(source).flatMap((route) => {
+    const last = route.args.at(-1)
+    return last !== undefined && isWrittenInRoute(last) && !isStubHandler(last)
+      ? [routeKeyOf(route)]
+      : []
+  })
+  const held = new Set([...declared, ...written])
+  return names
+    .filter(({ method, path }) => held.has(routeKeyOf({ method, routePath: path })))
+    .map((handler) => handler.name)
+}
+
 /** The names a top-level statement declares, and where it starts without its `export`. */
 function declarationOf(source: Source, statement: Statement) {
   const node = statement.type === 'ExportNamedDeclaration' ? statement.declaration : statement

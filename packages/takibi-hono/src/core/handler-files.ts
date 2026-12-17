@@ -7,7 +7,12 @@ import { readdir, readFile } from '../file/index.js'
 import type { Route } from '../helper/operations.js'
 import { collectRoutes, collectWebhookRoutes } from '../helper/operations.js'
 import type { HandlerName } from '../merge/index.js'
-import { handlerRouteKeys, isCarriedWhole, mergeRouteBodies } from '../merge/index.js'
+import {
+  handlerRouteKeys,
+  isCarriedWhole,
+  mergeRouteBodies,
+  writtenHandlers,
+} from '../merge/index.js'
 import { freeFileName, looseName } from '../utils/index.js'
 import type { Layout, TakibiHonoConfig } from './layout.js'
 import { LayoutError } from './layout.js'
@@ -173,6 +178,25 @@ export function checkNoHandlerFiles(layout: Layout, routeNames: readonly Handler
     if (held.length > 0) {
       yield* new LayoutError({
         message: `defineHandler writes the handlers inline in ${layout.app}, and ${handlersDir} holds handler files (${held.join(', ')}). Set defineHandler: { split: true } to keep a handler file per first path segment, or move their handlers and delete the files to have them inline.`,
+      })
+    }
+  })
+}
+
+/**
+ * Fails when the handlers are to be written in handler files and the app entry holds handlers
+ * of the user's inline, as `defineHandler` without `split` writes them, each declared under the
+ * name of its route (`routeNames`). An entry that mounts handler files declares no handler, so
+ * its regeneration would drop theirs while the handler files start from stubs. A handler that
+ * is still the stub holds nothing of the user's.
+ */
+export function checkNoInlineHandlers(layout: Layout, routeNames: readonly HandlerName[]) {
+  return Effect.gen(function* () {
+    const code = yield* readFile(layout.app)
+    const held = code === null ? [] : writtenHandlers(code, routeNames)
+    if (held.length > 0) {
+      yield* new LayoutError({
+        message: `The handlers are written in handler files in ${layout.handlersDir}, and ${layout.app} holds handlers written inline (${held.join(', ')}), which it would no longer declare. Set defineHandler: {} to keep them inline, or empty them (async (c) => {}) and run again to have the handler files, then move what they held into them.`,
       })
     }
   })
