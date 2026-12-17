@@ -7,6 +7,7 @@ import {
   mergeHandlerFile,
   mergeInlineAppFile,
   mergeRouteBodies,
+  writtenHandlers,
 } from './index.js'
 
 describe('mergeHandlerFile', () => {
@@ -2948,6 +2949,58 @@ describe('handlerRouteKeys', () => {
       '',
     ].join('\n')
     expect(handlerRouteKeys(code)).toStrictEqual(new Set(['get:/pets', 'post:/pets']))
+  })
+})
+
+describe('writtenHandlers', () => {
+  const names = [
+    { method: 'get', path: '/pets', name: 'getPetsHandler' },
+    { method: 'post', path: '/pets', name: 'postPetsHandler' },
+    { method: 'get', path: '/:slug', name: 'getSlugHandler' },
+  ]
+
+  it('names the handlers of the routes an entry of inline handlers holds, not the stubs', () => {
+    const code = [
+      "import { Hono } from 'hono'",
+      "import { defineHandler } from 'hono/handler'",
+      '',
+      'export const app = new Hono()',
+      '',
+      'const getPetsHandler = defineHandler(async (c) => {})',
+      '',
+      "const postPetsHandler = defineHandler(auth, async (c) => c.json('added'))",
+      '',
+      'const getSlugHandler = defineHandler(async (c) => {})',
+      '',
+      'export const api = app',
+      "  .get('/pets', getPetsHandler)",
+      "  .post('/pets', postPetsHandler)",
+      "  .get('/:slug', getSlugHandler)",
+      '',
+    ].join('\n')
+    expect(writtenHandlers(code, names)).toStrictEqual(['postPetsHandler'])
+  })
+
+  it('names a handler written in its route, and none registered by a name the file imports', () => {
+    const code = [
+      "import { Hono } from 'hono'",
+      "import { getPetsHandler } from './handlers'",
+      '',
+      'export const app = new Hono()',
+      '',
+      'export const api = app',
+      "  .get('/pets', getPetsHandler)",
+      "  .post('/pets', (c) => c.json('added'))",
+      "  .get('/:slug', (c) => {})",
+      '',
+    ].join('\n')
+    expect(writtenHandlers(code, names)).toStrictEqual(['postPetsHandler'])
+  })
+
+  it('names nothing in a file that does not parse', () => {
+    expect(
+      writtenHandlers("const getPetsHandler = defineHandler((c) => c.json('x')", names),
+    ).toStrictEqual([])
   })
 })
 

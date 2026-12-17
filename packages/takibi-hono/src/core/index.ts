@@ -9,7 +9,7 @@ import { completeWritten } from '../helper/specifier.js'
 import { parseOpenAPI } from '../openapi/index.js'
 import { makeClients } from './client.js'
 import { writeComponents } from './components.js'
-import { checkNoHandlerFiles, resolveHandlerFiles } from './handler-files.js'
+import { checkNoHandlerFiles, checkNoInlineHandlers, resolveHandlerFiles } from './handler-files.js'
 import { handlerNames, writeApp, writeHandlers, writeInlineApp } from './handlers.js'
 import type { TakibiHonoConfig } from './layout.js'
 import { checkPackages, resolveLayout } from './layout.js'
@@ -79,10 +79,12 @@ function write(
     const layout = { ...shape, packageRoot: yield* makePackageRoot(shape) }
     yield* checkPackages(openapi, layout)
     // The one-shot mode names its file; a config with the handlers inline has a handlers
-    // directory it does not write, which may hold the handler files of an earlier run.
+    // directory it does not write, which may hold the handler files of an earlier run. One
+    // with handler files has an entry that may hold the inline handlers of an earlier run.
     if (layout.single && layout.aggregate !== layout.app) {
       yield* checkNoHandlerFiles(layout, handlerNames(openapi))
     }
+    if (!layout.single) yield* checkNoInlineHandlers(layout, handlerNames(openapi))
     yield* writeComponents(openapi, config, layout)
     if (layout.single) {
       yield* writeInlineApp(openapi, config, layout)

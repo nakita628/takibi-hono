@@ -236,6 +236,10 @@ A handler file of 0.13's `layout: 'single'` declares the handler of each route a
 name of the route (`export const getPetsHandler = defineHandler(...)(...)`, the names of
 `handlerNames` in `core/handlers.ts`): the merge carries such a handler into its route by that
 name, and `checkNoHandlerFiles` holds the file as it holds one with routes.
+The other way round, the entry of the inline app declares each handler under the name of its
+route, and the entry of handler files declares none: `checkNoInlineHandlers` stops a run that
+writes handler files while the entry holds such a handler that is not the stub
+(`writtenHandlers` in `merge/index.ts`), which the merge of the entry would drop.
 What of an existing handler file is the generator's is read from what a declaration holds, never
 from its name alone (`generatorStatements` in `merge/index.ts`): a Hono with routes or a
 `defineHandler` handler under a `…Handler` name, and a handler declared under the name of its

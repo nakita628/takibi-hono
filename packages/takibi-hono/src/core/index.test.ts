@@ -1861,6 +1861,42 @@ export const petsHandler = new Hono()
       )
     })
 
+    it('refuses to drop the handlers an entry of inline handlers holds, and writes nothing', async () => {
+      await Effect.runPromise(
+        Effect.provide(hono({ ...config, defineHandler: {} }), NodeFileSystem.layer),
+      )
+      const inline = read('src/index.ts').replace(
+        'defineHandler({ json: PetSchema })(async (c, { json }) => {})',
+        'defineHandler({ json: PetSchema })(async (c, { json }) => json)',
+      )
+      await fsp.writeFile('src/index.ts', inline)
+      const error = await Effect.runPromise(
+        Effect.flip(Effect.provide(hono(config), NodeFileSystem.layer)),
+      )
+      expect(error).toBeInstanceOf(LayoutError)
+      expect(error.message).toBe(
+        'The handlers are written in handler files in src/handlers, and src/index.ts holds handlers written inline (postPetsHandler), which it would no longer declare. Set defineHandler: {} to keep them inline, or empty them (async (c) => {}) and run again to have the handler files, then move what they held into them.',
+      )
+      expect(list('src')).toStrictEqual(['components/index.ts', 'index.ts'])
+      expect(read('src/index.ts')).toBe(inline)
+    })
+
+    it('writes the handler files over an entry whose inline handlers are still the stubs', async () => {
+      await Effect.runPromise(
+        Effect.provide(hono({ ...config, defineHandler: {} }), NodeFileSystem.layer),
+      )
+      await Effect.runPromise(Effect.provide(hono(config), NodeFileSystem.layer))
+      expect(list('src')).toStrictEqual([
+        'components/index.ts',
+        'handlers/index.ts',
+        'handlers/pets.ts',
+        'handlers/slug.ts',
+        'index.ts',
+      ])
+      expect(read('src/index.ts')).toBe(ENTRY)
+      expect(read('src/handlers/pets.ts')).toBe(PETS)
+    })
+
     it('exports a group per handler file under the top-level split', async () => {
       await Effect.runPromise(
         Effect.provide(hono({ ...config, split: true }), NodeFileSystem.layer),
