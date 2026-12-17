@@ -1,3 +1,4 @@
+// The pets of the store, kept in memory until there is a database.
 import { createMiddleware } from 'hono/factory'
 import { defineHandler } from 'hono/handler'
 import * as z from 'zod'
@@ -41,6 +42,9 @@ export const postPetsHandler = defineHandler({
   return pet
 })
 
+// Answers 404 until the store keeps the pets by id.
+/** Reads one pet. */
+// The body is a placeholder.
 export const getPetsPetIdHandler = defineHandler({
   param: z.object({
     petId: z.preprocess(
@@ -51,6 +55,8 @@ export const getPetsPetIdHandler = defineHandler({
   }),
   response: PetSchema,
 })((c) => c.body(`no pet ${c.req.param('petId')}`, 404))
+
+// The handlers below are stubs still.
 
 export const deletePetsPetIdHandler = defineHandler({
   param: z.object({

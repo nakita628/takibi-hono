@@ -5,7 +5,9 @@ import { defineConfig } from 'takibi-hono/config'
 // each handler file exporting the handlers of its routes for the entry to register by name. Each
 // handler keeps what the user gave it — the middleware and the handler — under the options of
 // the spec, with the JSDoc above it; the helpers and imports of the files stay, and so do the
-// middleware on the app and the not-found handler of the entry.
+// middleware on the app and the not-found handler of the entry. The comments the user wrote
+// above what the generator writes stay above it (#177): above the imports, above and below a
+// handler's JSDoc, and above `app`, `api` and the default export.
 export default defineConfig({
   input: 'specs/petstore.yaml',
   schema: 'zod',

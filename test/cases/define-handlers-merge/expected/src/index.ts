@@ -1,3 +1,4 @@
+// The app of the pet store.
 import { Hono } from 'hono'
 import {
   getHandler,
@@ -10,10 +11,12 @@ import {
 } from './handlers'
 import { logger } from 'hono/logger'
 
+// No onError: the defaults answer the failures.
 export const app = new Hono().basePath('/api')
 
 app.use(logger())
 
+// Every route of the app, registered by name.
 export const api = app
   .get('/', getHandler)
   .get('/pets', getPetsHandler)
@@ -24,4 +27,5 @@ export const api = app
   .get('/2024-01/reports', get202401ReportsHandler)
   .notFound((c) => c.text('custom not found', 404))
 
+/** What the server runs. */
 export default app

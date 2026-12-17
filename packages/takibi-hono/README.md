@@ -303,7 +303,8 @@ Running takibi-hono again keeps what you wrote:
 - your imports, helpers and constants, with the comments you wrote on them
 - in `src/index.ts`: what you made of `app`, your statements between `app` and the routes
   (`app.use(logger())`), and what you chained beside the generated routes
-- JSDoc comments on routes
+- the comments you wrote above what takibi-hono writes: above the imports, a handler (its JSDoc
+  and any other comment), a route, `app`, `api` and the default export
 
 Validators, `describeRoute` and the options of a `defineHandler` are written again from the
 spec. A new route gets a stub, and a route that is gone from the spec is removed.

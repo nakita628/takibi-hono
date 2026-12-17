@@ -233,7 +233,8 @@ uses the library's plain Hono validator middleware (`sValidator`, or `tbValidato
 The handler files (one per first path segment, plus `webhooks.ts` in hono-openapi mode) and the app
 entry are **merged**, not rewritten: `writeHandlers` / `writeApp` read the existing file and
 `mergeHandlerFile` / `mergeAppFile` carry across handler bodies, user imports, non-handler code and
-route JSDoc. `writeHandlers` itself deletes the handler files no route maps to any more, once the handlers of their routes are carried to the file each route moved to (`core/handler-files.ts`), and keeps one that still holds something not carried.
+the comments above what the generator writes (above the imports, a handler, a route, `app`, `api`
+and the default export). `writeHandlers` itself deletes the handler files no route maps to any more, once the handlers of their routes are carried to the file each route moved to (`core/handler-files.ts`), and keeps one that still holds something not carried.
 A handler file of `defineHandler: { split: 'handlers' }` (0.13's `layout: 'single'`) declares the
 handler of each route apart, under the name of the route
 (`export const getPetsHandler = defineHandler(...)(...)`, the names of `handlerNames` in
