@@ -137,6 +137,12 @@ export type Layout = {
   readonly registered: boolean
   /** The typed client, when the `client` block is set. */
   readonly client: Target | undefined
+  /**
+   * The `index.ts` beside the client that re-exports it, which rpc and the query hooks import
+   * the client through, as hono-takibi writes one: for a client that is not an `index.ts`
+   * itself, unless that file is another output (`clientBarrelOf`).
+   */
+  readonly clientBarrel: string | undefined
   /** The directories the typed client, rpc and the query hooks are written into. */
   readonly clientDirs: readonly string[]
   readonly pathAlias: string | undefined
@@ -182,13 +188,41 @@ export function targetModule(target: Target) {
   return target.split ? path.join(target.output, 'index.ts') : target.output
 }
 
+/** Where each output of the config is written (`placeOutputs`), and the barrel of the client. */
+export function resolveLayout(config: TakibiHonoConfig): Layout {
+  const layout = placeOutputs(config)
+  return { ...layout, clientBarrel: clientBarrelOf(config, layout) }
+}
+
+/**
+ * The `index.ts` beside the client that re-exports it, as hono-takibi writes one: for a client
+ * that is not an `index.ts` itself, unless that file is another output — the app entry beside
+ * the client, the barrel of the handlers, a components module, rpc, a query hook, the types.
+ */
+function clientBarrelOf(config: TakibiHonoConfig, layout: Omit<Layout, 'clientBarrel'>) {
+  const { client } = layout
+  if (client === undefined || path.basename(client.output) === 'index.ts') return undefined
+  const barrel = path.join(path.dirname(client.output), 'index.ts')
+  const written = [
+    layout.app,
+    path.join(layout.handlersDir, 'index.ts'),
+    ...Object.values(layout.targets).map(targetModule),
+    config.rpc?.output,
+    config.type?.output,
+    ...HOOK_LIBRARIES.map((library) => config[library]?.output),
+  ]
+  return written.some((file) => file !== undefined && path.resolve(file) === path.resolve(barrel))
+    ? undefined
+    : barrel
+}
+
 /**
  * Two modes. Per-kind: any `components.<kind>` config places that kind (schemas
  * default to `src/components/index.ts`; a kind with no config is not generated).
  * Aggregate: otherwise every kind shares one module — `components.output`, or
  * `src/components/index.ts`.
  */
-export function resolveLayout(config: TakibiHonoConfig): Layout {
+function placeOutputs(config: TakibiHonoConfig): Omit<Layout, 'clientBarrel'> {
   const handlersDir = config.output ?? 'src/handlers'
   const client = config.client
   const define = config.defineHandler

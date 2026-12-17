@@ -4,6 +4,7 @@ import {
   handlerRouteKeys,
   isCarriedWhole,
   mergeAppFile,
+  mergeBarrelFile,
   mergeHandlerFile,
   mergeInlineAppFile,
   mergeRouteBodies,
@@ -3624,5 +3625,31 @@ describe('what the user made of a handler: .respondWith(...) behind it, a functi
       'postPetsHandler',
       'getSlugHandler',
     ])
+  })
+})
+
+describe('mergeBarrelFile', () => {
+  const client = "export * from './client'\n"
+
+  it.each([
+    ['writes the client into an empty barrel', '', client],
+    [
+      'adds the client to what the barrel exports, under it',
+      "// the helpers of the app\nexport * from './format'\n",
+      "// the helpers of the app\nexport * from './format'\nexport * from './client'\n",
+    ],
+    ['keeps a barrel that exports the client already', client, client],
+    [
+      'keeps a barrel that exports the client by its file already',
+      "export { client } from './client.ts'\n",
+      "export { client } from './client.ts'\n",
+    ],
+    [
+      'keeps a barrel that does not parse',
+      "export * from './format\n",
+      "export * from './format\n",
+    ],
+  ])('%s', (_, existing, merged) => {
+    expect(mergeBarrelFile(existing, client)).toBe(merged)
   })
 })

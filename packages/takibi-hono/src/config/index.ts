@@ -208,7 +208,7 @@ function moved(old: string, key: string) {
 const ClientSchema = Schema.Struct({
   output: TypeScriptPathSchema.annotate({
     description:
-      'The typed Hono client of the generated app, exported as `client`, with its type declared once so that it is worked out when the file is compiled. rpc and the hooks import it.',
+      'The typed Hono client of the generated app, exported as `client`, with its type declared once so that it is worked out when the file is compiled. A client that is not an `index.ts` is re-exported by the `index.ts` beside it, as in hono-takibi (one there already keeps what it exports), unless that file is another output; rpc and the hooks import the client through it, or the client itself when they are beside it.',
   }),
   baseUrl: BaseUrlSchema,
   import: Schema.optionalKey(PackageSchema).annotate({
