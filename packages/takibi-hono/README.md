@@ -72,7 +72,8 @@ export default defineConfig({
   // A prefix for every route
   basePath: '/api',
 
-  // hono-openapi output: describeRoute in front of each handler
+  // hono-openapi output: describeRoute in front of each handler. With schema: 'valibot',
+  // hono-openapi documents a schema through @valibot/to-json-schema: install it beside valibot.
   openapi: true,
 
   // Hono 5's defineHandler in place of the validator middleware. See defineHandler below.
