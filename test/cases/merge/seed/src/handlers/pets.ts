@@ -5,9 +5,10 @@ import * as z from 'zod'
 import type { Pet } from '../components'
 import { PetSchema } from '../components'
 
+/** The most pets a page lists. */
 const LIMIT = 10
 
-const pets: Pet[] = []
+const pets: Pet[] = [] // kept in memory, gone on restart
 
 export const petsHandler = new Hono()
   /** Lists the pets kept in memory, up to LIMIT. */

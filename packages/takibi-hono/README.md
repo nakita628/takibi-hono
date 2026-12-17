@@ -213,7 +213,7 @@ export const usersClient = hcUsersWithType('/')
 Running takibi-hono again keeps what you wrote:
 
 - handler bodies, and the middleware in front of them
-- your imports, helpers and constants
+- your imports, helpers and constants, with the comments you wrote on them
 - in `src/index.ts`: what you made of `app`, your statements between `app` and the routes
   (`app.use(logger())`), and what you chained beside the generated routes
 - JSDoc comments on routes

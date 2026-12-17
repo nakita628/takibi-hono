@@ -358,8 +358,8 @@ function replaceRouteParts(generated: Source, existingRoutes: ReadonlyMap<string
  *   the handler files of `layout: 'single'` exported them, goes into its route the same way,
  *   with the JSDoc above it, and its declaration goes.
  * - A handler that is still the generator's stub is regenerated.
- * - Non-handler statements in existing (helpers, constants) are preserved, except one that
- *   declares a name the generated file declares (a schema in a one-file output).
+ * - Non-handler statements in existing (helpers, constants) are preserved with their comments,
+ *   except one that declares a name the generated file declares (a schema in a one-file output).
  * - Imports are reconciled: user imports kept, generator-managed imports overwritten.
  * - Leading JSDoc comments above route calls in existing are restored on output.
  * - An existing file that does not parse is kept as it is: its edit is still in progress.
@@ -387,9 +387,11 @@ export function mergeHandlerFile(
     .map((s) => [s.fullStart, s.end] as const)
   const isInsideHandlerRange = (pos: number) =>
     handlerRanges.some(([start, end]) => pos >= start && pos <= end)
-  const nonHandlerCode = existingBodyFile.program.body
-    .filter((s) => !isInsideHandlerRange(s.start) && !isRedeclared(s, generatedNames))
-    .map((s) => textOf(existingBodyFile.code, s))
+  const nonHandlerCode = existingBodyFile.program.body.flatMap((s, index) =>
+    isInsideHandlerRange(s.start) || isRedeclared(s, generatedNames)
+      ? []
+      : [withComments(existingBodyFile, index)],
+  )
 
   const mergedGeneratedFile = parseSnippet(mergedGenerated)
   const generatedImportText = extractImportSection(mergedGeneratedFile)
@@ -698,10 +700,31 @@ function routesOf(inits: readonly { readonly init: Node }[]) {
   return inits.flatMap((decl) => chainOf(decl.init).links).flatMap((link) => toRouteCall(link.call))
 }
 
-/** A top-level statement with the comments above it: from the end of the statement before. */
-function withLeadingComments(source: Source, index: number) {
-  const { body } = source.program
-  return source.code.slice(body[index - 1]?.end ?? 0, body[index]?.end ?? 0).trim()
+// The rest of a line after a statement, when it is a comment (`// the page size`, `/* why */`).
+const TRAILING_COMMENT = /^\s*(?:\/\/.*|\/\*(?:[^*]|\*(?!\/))*\*\/)\s*$/u
+
+/**
+ * Where the top-level statement at `index` ends, with the comment on its last line
+ * (`const limit = 10 // the page size`), which is its own and not the next statement's.
+ */
+function statementEnd(source: Source, index: number) {
+  const end = source.program.body[index]?.end ?? 0
+  const lineEnd = source.code.indexOf('\n', end)
+  const rest = source.code.slice(end, lineEnd === -1 ? source.code.length : lineEnd)
+  return TRAILING_COMMENT.test(rest) ? end + rest.trimEnd().length : end
+}
+
+/**
+ * A top-level statement as the user wrote it: with the comments above it, from the statement
+ * before, and the comment on its last line. `from` leaves out the start of the statement: its
+ * `export`, for a helper carried into another file.
+ */
+function withComments(source: Source, index: number, from?: number) {
+  const statement = source.program.body[index]
+  if (statement === undefined) return ''
+  const start = index === 0 ? 0 : statementEnd(source, index - 1)
+  const above = source.code.slice(start, statement.start)
+  return `${above}${source.code.slice(from ?? statement.start, statementEnd(source, index))}`.trim()
 }
 
 /**
@@ -876,7 +899,7 @@ export function mergeInlineAppFile(existingCode: string, generatedCode: string) 
       isRedeclared(statement, replaced) ||
       isFormerDefinition(statement)
         ? []
-        : [{ anchor: anchorOf(index), text: withLeadingComments(existingFile, index) }],
+        : [{ anchor: anchorOf(index), text: withComments(existingFile, index) }],
     ),
     (entry) => entry.anchor,
   )
@@ -887,7 +910,7 @@ export function mergeInlineAppFile(existingCode: string, generatedCode: string) 
       if (statement.type === 'ImportDeclaration') return []
       const anchors = statementNames(merged, statement).filter((name) => !placed.has(name))
       for (const name of anchors) placed.add(name)
-      return [...anchors.flatMap(ownAt), withLeadingComments(merged, index)]
+      return [...anchors.flatMap(ownAt), withComments(merged, index)]
     }),
     // What stood in front of a declaration the file no longer has, and what stood behind all.
     ...[...own.keys()].filter((anchor) => !placed.has(anchor)).flatMap(ownAt),
@@ -951,7 +974,7 @@ export function handlerRouteKeys(
   return new Set([...routeCalls(source), ...declaredHandlers(source, names)].map(routeKeyOf))
 }
 
-/** The names a top-level statement declares, and its text without `export`. */
+/** The names a top-level statement declares, and where it starts without its `export`. */
 function declarationOf(source: Source, statement: Statement) {
   const node = statement.type === 'ExportNamedDeclaration' ? statement.declaration : statement
   if (node === null) return undefined
@@ -965,7 +988,7 @@ function declarationOf(source: Source, statement: Statement) {
           node.id !== null
         ? [node.id.name]
         : []
-  return names.length > 0 ? { names, text: textOf(source.code, node) } : undefined
+  return names.length > 0 ? { names, start: node.start } : undefined
 }
 
 /** Every name the top-level statements of a file declare, functions and classes included. */
@@ -986,16 +1009,21 @@ function identifierNames(code: string) {
 
 /**
  * The top-level declarations of a handler file that are not its handler (the user's helpers),
- * or `undefined` when it holds a statement that declares nothing (`app.use(...)`), which
- * cannot be carried anywhere.
+ * each with its comments, or `undefined` when it holds a statement that declares nothing
+ * (`app.use(...)`), which cannot be carried anywhere.
  */
 function helperDeclarations(source: Source) {
-  const statements = source.program.body.filter(
-    (statement) =>
-      statement.type !== 'ImportDeclaration' &&
-      !(declarationOf(source, statement)?.names ?? []).some((name) => name.endsWith('Handler')),
-  )
-  const declarations = statements.map((statement) => declarationOf(source, statement))
+  const declarations = source.program.body.flatMap((statement, index) => {
+    if (statement.type === 'ImportDeclaration') return []
+    const declaration = declarationOf(source, statement)
+    if (declaration?.names.some((name) => name.endsWith('Handler')) === true) return []
+    // With the comments the user wrote above it, and without its `export`.
+    return [
+      declaration === undefined
+        ? undefined
+        : { names: declaration.names, text: withComments(source, index, declaration.start) },
+    ]
+  })
   return declarations.every((declaration) => declaration !== undefined) ? declarations : undefined
 }
 
