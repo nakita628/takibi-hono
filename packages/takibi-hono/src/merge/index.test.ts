@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vite-plus/test'
 
 import {
   handlerRouteKeys,
+  isCarriedWhole,
   mergeAppFile,
   mergeHandlerFile,
   mergeInlineAppFile,
@@ -2947,5 +2948,100 @@ describe('handlerRouteKeys', () => {
       '',
     ].join('\n')
     expect(handlerRouteKeys(code)).toStrictEqual(new Set(['get:/pets', 'post:/pets']))
+  })
+})
+
+describe('mergeHandlerFile: a local of the user’s whose name ends in Handler', () => {
+  const generated = [
+    "import { Hono } from 'hono'",
+    '',
+    "export const petsHandler = new Hono().get('/pets', (c) => {})",
+    '',
+  ].join('\n')
+
+  it('keeps the declaration and the route that refers to it, merge after merge', () => {
+    const existing = [
+      "import { Hono } from 'hono'",
+      '',
+      "const listHandler = () => new Response('pets')",
+      '',
+      "export const petsHandler = new Hono().get('/pets', listHandler)",
+      '',
+    ].join('\n')
+    const merged = mergeHandlerFile(existing, generated)
+    expect(merged).toBe(existing)
+    expect(mergeHandlerFile(merged, generated)).toBe(existing)
+  })
+
+  it('keeps a defineHandler handler the route refers to', () => {
+    const existing = [
+      "import { Hono } from 'hono'",
+      "import { defineHandler } from 'hono/handler'",
+      '',
+      "const listPetsHandler = defineHandler(async (c) => c.json(['kept']))",
+      '',
+      "export const petsHandler = new Hono().get('/pets', listPetsHandler)",
+      '',
+    ].join('\n')
+    expect(mergeHandlerFile(existing, generated)).toBe(existing)
+  })
+
+  it('keeps a handler declared under the name of its route when its route call refers to it', () => {
+    const existing = [
+      "import { Hono } from 'hono'",
+      "import { defineHandler } from 'hono/handler'",
+      '',
+      "export const getPetsHandler = defineHandler(async (c) => c.json(['kept']))",
+      '',
+      "export const petsHandler = new Hono().get('/pets', getPetsHandler)",
+      '',
+    ].join('\n')
+    expect(
+      mergeHandlerFile(existing, generated, [
+        { method: 'get', path: '/pets', name: 'getPetsHandler' },
+      ]),
+    ).toBe(existing)
+  })
+
+  it('drops the Hono of an earlier run and a defineHandler handler nothing refers to', () => {
+    const existing = [
+      "import { Hono } from 'hono'",
+      "import { defineHandler } from 'hono/handler'",
+      '',
+      'export const deletePetsHandler = defineHandler(async (c) => c.body(null, 204))',
+      '',
+      "export const petHandler = new Hono().get('/pets', (c) => c.json(['kept']))",
+      '',
+    ].join('\n')
+    expect(mergeHandlerFile(existing, generated)).toBe(
+      [
+        "import { Hono } from 'hono'",
+        '',
+        "export const petsHandler = new Hono().get('/pets', (c) => c.json(['kept']))",
+        '',
+      ].join('\n'),
+    )
+  })
+})
+
+describe('mergeRouteBodies: a local handler of the user’s, used by a route that moved', () => {
+  it('is carried with the route', () => {
+    const existing = [
+      "import { Hono } from 'hono'",
+      '',
+      "const listHandler = () => new Response('profiles')",
+      '',
+      "export const userProfilesHandler = new Hono().get('/user_profiles', listHandler)",
+      '',
+    ].join('\n')
+    const generated = [
+      "import { Hono } from 'hono'",
+      '',
+      "export const userProfilesHandler = new Hono().get('/user_profiles', (c) => {})",
+      '',
+    ].join('\n')
+    const merged = mergeRouteBodies(existing, generated, undefined)
+    expect(merged).toBe(existing)
+    expect(isCarriedWhole(existing, [merged])).toBe(true)
   })
 })

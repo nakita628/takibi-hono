@@ -144,7 +144,7 @@ export function carryMovedRoutes(
     .filter(
       ([file, code]) =>
         groups.some((group) => broken(ownOf(group)) && holds(file, group)) ||
-        !isCarriedWhole(code, [...codes.values()]),
+        !isCarriedWhole(code, [...codes.values()], names),
     )
     .map(([file]) => file)
   return { codes, kept }
