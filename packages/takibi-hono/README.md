@@ -208,6 +208,15 @@ export const petsClient = hcPetsWithType('/')
 export const usersClient = hcUsersWithType('/')
 ```
 
+## Request bodies
+
+A request body is validated per format the spec gives it: `json` for `application/json` and the
+`+json` types, `form` for `application/x-www-form-urlencoded` and `multipart/form-data`, each
+read without its parameters (`application/json; charset=utf-8` is JSON). Give a request body one
+format: a body that offers JSON and a form as alternatives gets a validator for each, and Hono
+validates a format the request does not carry as `{}`, so a request in either format is answered
+with 400.
+
 ## Regeneration
 
 Running takibi-hono again keeps what you wrote:
