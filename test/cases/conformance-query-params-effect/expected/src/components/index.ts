@@ -43,11 +43,9 @@ export const LevelSchema = Schema.Literals([1, 2, 3]).annotate({ identifier: 'Le
 
 export type Level = Schema.Schema.Type<typeof LevelSchema>
 
-export const NameSchema = Schema.String.check(
-  Schema.makeFilter((input) => [...input].length >= 2, {
-    expected: 'a string of at least 2 characters',
-  }),
-).annotate({ identifier: 'Name' })
+export const NameSchema = Schema.String.check(Schema.isMinCodePoints(2)).annotate({
+  identifier: 'Name',
+})
 
 export type Name = Schema.Schema.Type<typeof NameSchema>
 

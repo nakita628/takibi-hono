@@ -94,7 +94,13 @@ export const combinatorsHandler = new Hono().get(
         })
         .to('number >= 1'),
       'typeless_len?': type('string').narrow(
-        (data, ctx) => [...data].length >= 3 || ctx.mustBe('at least 3 characters'),
+        (data, ctx) =>
+          globalThis.Array.from(data).length >= 3 ||
+          ctx.reject({
+            code: 'minLength',
+            rule: 3,
+            actual: globalThis.String(globalThis.Array.from(data).length),
+          }),
       ),
       'nconst?': type('string')
         .pipe((data, ctx) => {

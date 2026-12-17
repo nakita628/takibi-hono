@@ -17,11 +17,7 @@ export const typesHandler = new Hono().post(
         bounded: Schema.optionalKey(
           Schema.Union([
             Schema.Number.check(Schema.isInt(), Schema.isGreaterThanOrEqualTo(1)),
-            Schema.String.check(
-              Schema.makeFilter((input) => [...input].length >= 2, {
-                expected: 'a string of at least 2 characters',
-              }),
-            ),
+            Schema.String.check(Schema.isMinCodePoints(2)),
           ]),
         ),
         moment: Schema.optionalKey(

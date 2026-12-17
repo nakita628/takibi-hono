@@ -133,14 +133,7 @@ export const optionalHandler = new Hono().get(
                 ),
             ),
             length: Schema.optionalKey(
-              Schema.String.check(
-                Schema.makeFilter((input) => [...input].length >= 2, {
-                  expected: 'a string of at least 2 characters',
-                }),
-                Schema.makeFilter((input) => [...input].length <= 4, {
-                  expected: 'a string of at most 4 characters',
-                }),
-              ),
+              Schema.String.check(Schema.isMinCodePoints(2), Schema.isMaxCodePoints(4)),
             ),
             pattern: Schema.optionalKey(Schema.String.check(Schema.isPattern(/^[a-z]+-\d{1,3}$/))),
             ref_int: Schema.optionalKey(

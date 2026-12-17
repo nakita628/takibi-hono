@@ -181,7 +181,9 @@ describe('makeSchemaDeclarations', () => {
   })
 
   // x-* policy: message (A) and transform (B) keys pass through to schema-truth;
-  // code-injection (C) keys are dropped because `unsafeCodeExtensions` is never enabled.
+  // code-injection (C) keys are dropped because the adapter is made with
+  // `unsafeCodeExtensions: false`. Each of the ten C keys holds a fragment schema-truth's
+  // denylist lets through, so only that switch leaves them out.
   it.each([
     ['zod', 'export const NameSchema=z.string({error:"bad name"}).trim()'],
     ['valibot', 'export const NameSchema=v.pipe(v.string("bad name"),v.trim())'],
@@ -192,14 +194,22 @@ describe('makeSchemaDeclarations', () => {
     ['arktype', 'export const NameSchema=type("string.trim").describe("bad name")'],
     ['effect', 'export const NameSchema=Schema.Trim.annotate({message:"bad name"})'],
   ] as const)(
-    '%s: honors x-error-message / x-trim and drops x-refine / x-transform',
+    '%s: honors x-error-message / x-trim and drops the code extensions',
     (lib, expected) => {
       const name = {
         type: 'string',
         'x-trim': true,
         'x-error-message': 'bad name',
-        'x-refine': '(v) => globalThis.process.exit(1)',
-        'x-transform': '(v) => v',
+        'x-refine': '.refine((value) => value !== "root")',
+        'x-superRefine': '.superRefine(() => {})',
+        'x-preprocess': 'z.preprocess((value) => value, z.string())',
+        'x-codec': 'Codec(Type.String()).Decode((text) => text).Encode((text) => text)',
+        'x-transform': '.transform((value) => value.toUpperCase())',
+        'x-pipe': '.pipe(z.string())',
+        'x-check': 'v.check((value) => value !== "root")',
+        'x-filter': '.check(Schema.makeFilter((value) => value !== "root"))',
+        'x-narrow': '.narrow((value) => value !== "root")',
+        'x-morph': '.pipe((value) => value.toUpperCase())',
       }
       expect(
         makeSchemaDeclarations({ Name: name } as never, {

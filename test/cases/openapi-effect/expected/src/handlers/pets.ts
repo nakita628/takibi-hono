@@ -178,11 +178,7 @@ export const petsHandler = new Hono()
       'form',
       Schema.toStandardSchemaV1(
         Schema.Struct({
-          caption: Schema.String.check(
-            Schema.makeFilter((input) => [...input].length >= 1, {
-              expected: 'a string of at least 1 character',
-            }),
-          ),
+          caption: Schema.String.check(Schema.isMinCodePoints(1)),
           featured: Schema.optionalKey(
             Schema.String.check(
               Schema.isPattern(/^(?:true|1|yes|on|y|enabled|false|0|no|off|n|disabled)$/i),

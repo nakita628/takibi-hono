@@ -51,11 +51,7 @@ export const paramsHandler = new Hono().get(
         .pipe((data, ctx) =>
           /^-?\d+$/.test(data) ? globalThis.BigInt(data) : ctx.error('an integer'),
         )
-        .narrow(
-          (data, ctx) =>
-            (data >= -9223372036854775808n && data <= 9223372036854775807n) ||
-            ctx.mustBe('an int64'),
-        ),
+        .narrow((data) => data >= -9223372036854775808n && data <= 9223372036854775807n),
       'int64_arr?': type('unknown').pipe(
         (data) => (data === undefined || globalThis.Array.isArray(data) ? data : [data]),
         type(
@@ -63,11 +59,7 @@ export const paramsHandler = new Hono().get(
             .pipe((data, ctx) =>
               /^-?\d+$/.test(data) ? globalThis.BigInt(data) : ctx.error('an integer'),
             )
-            .narrow(
-              (data, ctx) =>
-                (data >= -9223372036854775808n && data <= 9223372036854775807n) ||
-                ctx.mustBe('an int64'),
-            ),
+            .narrow((data) => data >= -9223372036854775808n && data <= 9223372036854775807n),
         ).array(),
       ),
       'bigint?': type('string').pipe((data, ctx) =>
@@ -106,9 +98,7 @@ export const paramsHandler = new Hono().get(
         .pipe((data, ctx) =>
           /^-?\d+$/.test(data) ? globalThis.BigInt(data) : ctx.error('an integer'),
         )
-        .narrow(
-          (data, ctx) => (data >= 0n && data <= 18446744073709551615n) || ctx.mustBe('a uint64'),
-        ),
+        .narrow((data) => data >= 0n && data <= 18446744073709551615n),
       'uint64_arr?': type('unknown').pipe(
         (data) => (data === undefined || globalThis.Array.isArray(data) ? data : [data]),
         type(
@@ -116,10 +106,7 @@ export const paramsHandler = new Hono().get(
             .pipe((data, ctx) =>
               /^-?\d+$/.test(data) ? globalThis.BigInt(data) : ctx.error('an integer'),
             )
-            .narrow(
-              (data, ctx) =>
-                (data >= 0n && data <= 18446744073709551615n) || ctx.mustBe('a uint64'),
-            ),
+            .narrow((data) => data >= 0n && data <= 18446744073709551615n),
         ).array(),
       ),
       'number?': type('string').pipe((data, ctx) => {

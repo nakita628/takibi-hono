@@ -133,10 +133,12 @@ export type InlineAdapterOptions = {
 /**
  * oas-truth's adapter plus the host `reservedTypeNames` (so a schema named
  * `Compile` cannot shadow the TypeBox import) and, in hono-openapi mode,
- * `resolver(...)` around each chosen `schema:` slot.
+ * `resolver(...)` around each chosen `schema:` slot. It leaves schema-truth's code
+ * extensions (`x-refine`, `x-transform`, `x-codec`, ...) out, which oas-truth's adapter
+ * reads unless told not to: takibi-hono takes no code from the documents it reads.
  */
 export function makeInlineAdapter(lib: SchemaLib, options: InlineAdapterOptions): ComponentAdapter {
-  const adapter = makeAdapter(lib)
+  const adapter = makeAdapter(lib, { unsafeCodeExtensions: false })
   const { reserved, toStandardSchema } = LIBRARIES[lib]
   const slots = options.slots === undefined ? undefined : new Set(options.slots)
   return {

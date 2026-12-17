@@ -157,13 +157,7 @@ export const combinatorsHandler = new Hono().get(
             )
             .check(Schema.isGreaterThanOrEqualTo(1)),
         ),
-        typeless_len: Schema.optionalKey(
-          Schema.String.check(
-            Schema.makeFilter((input) => [...input].length >= 3, {
-              expected: 'a string of at least 3 characters',
-            }),
-          ),
-        ),
+        typeless_len: Schema.optionalKey(Schema.String.check(Schema.isMinCodePoints(3))),
         nconst: Schema.optionalKey(
           Schema.String.check(Schema.isPattern(/^-?(?:0|[1-9]\d*)(?:\.\d+)?(?:[eE][+-]?\d+)?$/))
             .pipe(

@@ -25,11 +25,7 @@ export const optionalHandler = new Hono().get(
             .pipe((data, ctx) =>
               /^-?\d+$/.test(data) ? globalThis.BigInt(data) : ctx.error('an integer'),
             )
-            .narrow(
-              (data, ctx) =>
-                (data >= -9223372036854775808n && data <= 9223372036854775807n) ||
-                ctx.mustBe('an int64'),
-            ),
+            .narrow((data) => data >= -9223372036854775808n && data <= 9223372036854775807n),
           'num_opt?': type('string').pipe((data, ctx) => {
             const value = /^-?(?:0|[1-9]\d*)(?:\.\d+)?(?:[eE][+-]?\d+)?$/.test(data)
               ? globalThis.Number(data)

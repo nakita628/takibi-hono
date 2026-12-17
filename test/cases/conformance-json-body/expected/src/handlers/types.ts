@@ -11,21 +11,7 @@ export const typesHandler = new Hono().post(
     z.object({
       either: z.union([z.int(), z.string()]).exactOptional(),
       flagged: z.union([z.number(), z.boolean()]).nullable().exactOptional(),
-      bounded: z
-        .union([
-          z.int().min(1),
-          z.string().check((ctx) => {
-            if ([...ctx.value].length < 2)
-              ctx.issues.push({
-                code: 'too_small',
-                minimum: 2,
-                origin: 'string',
-                inclusive: true,
-                input: ctx.value,
-              })
-          }),
-        ])
-        .exactOptional(),
+      bounded: z.union([z.int().min(1), z.string().min(2)]).exactOptional(),
       moment: z.iso.datetime({ offset: true }).exactOptional(),
       clock: z
         .string()

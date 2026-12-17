@@ -4,11 +4,12 @@ import { withImports } from './imports.js'
 import { makeInlineAdapter, makeLibraryImports } from './library.js'
 
 describe('makeInlineAdapter', () => {
+  // The fragment passes schema-truth's denylist, so only the adapter's switch leaves it out.
   it('drops code-injection x-* keys from inline schemas', () => {
     expect(
       makeInlineAdapter('zod', { resolver: false }).toExpression({
         type: 'string',
-        'x-refine': '(v) => globalThis.process.exit(1)',
+        'x-refine': '.refine((value) => value !== "root")',
       }),
     ).toBe('z.string()')
   })

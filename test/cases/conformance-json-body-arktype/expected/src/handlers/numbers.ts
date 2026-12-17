@@ -12,27 +12,17 @@ export const numbersHandler = new Hono().post(
       'id?': type('bigint | number.integer')
         .or(/^-?\d+$/)
         .pipe((data) => globalThis.BigInt(data))
-        .narrow(
-          (data, ctx) =>
-            (data >= -9223372036854775808n && data <= 9223372036854775807n) ||
-            ctx.mustBe('an int64'),
-        ),
+        .narrow((data) => data >= -9223372036854775808n && data <= 9223372036854775807n),
       'unsigned?': type('bigint | number.integer')
         .or(/^-?\d+$/)
         .pipe((data) => globalThis.BigInt(data))
-        .narrow(
-          (data, ctx) => (data >= 0n && data <= 18446744073709551615n) || ctx.mustBe('a uint64'),
-        ),
+        .narrow((data) => data >= 0n && data <= 18446744073709551615n),
       'ranged?': type('bigint | number.integer')
         .or(/^-?\d+$/)
         .pipe((data) => globalThis.BigInt(data))
-        .narrow(
-          (data, ctx) =>
-            (data >= -9223372036854775808n && data <= 9223372036854775807n) ||
-            ctx.mustBe('an int64'),
-        )
-        .narrow((data, ctx) => data >= 1n || ctx.mustBe('at least 1'))
-        .narrow((data, ctx) => data <= 100n || ctx.mustBe('at most 100')),
+        .narrow((data) => data >= -9223372036854775808n && data <= 9223372036854775807n)
+        .narrow((data, ctx) => data >= 1n || ctx.reject({ code: 'min', rule: 1 }))
+        .narrow((data, ctx) => data <= 100n || ctx.reject({ code: 'max', rule: 100 })),
       'level?': type('bigint | number.integer')
         .or(/^-?\d+$/)
         .pipe((data) => globalThis.BigInt(data))
@@ -44,30 +34,18 @@ export const numbersHandler = new Hono().post(
       'cursor?': type('bigint | number.integer')
         .or(/^-?\d+$/)
         .pipe((data) => globalThis.BigInt(data))
-        .narrow(
-          (data, ctx) =>
-            (data >= -9223372036854775808n && data <= 9223372036854775807n) ||
-            ctx.mustBe('an int64'),
-        ),
+        .narrow((data) => data >= -9223372036854775808n && data <= 9223372036854775807n),
       'maybe?': type(
         type('bigint | number.integer')
           .or(/^-?\d+$/)
           .pipe((data) => globalThis.BigInt(data))
-          .narrow(
-            (data, ctx) =>
-              (data >= -9223372036854775808n && data <= 9223372036854775807n) ||
-              ctx.mustBe('an int64'),
-          ),
+          .narrow((data) => data >= -9223372036854775808n && data <= 9223372036854775807n),
       ).or('null'),
       'ids?': type(
         type('bigint | number.integer')
           .or(/^-?\d+$/)
           .pipe((data) => globalThis.BigInt(data))
-          .narrow(
-            (data, ctx) =>
-              (data >= -9223372036854775808n && data <= 9223372036854775807n) ||
-              ctx.mustBe('an int64'),
-          ),
+          .narrow((data) => data >= -9223372036854775808n && data <= 9223372036854775807n),
       ).array(),
       'small?': 'number.integer >= -2147483648 & number.integer <= 2147483647',
       'ref?': IdSchema,

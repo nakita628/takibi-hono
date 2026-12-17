@@ -16,6 +16,10 @@
 npm install -D takibi-hono
 ```
 
+The generated code imports the schema library the config names. A Zod schema counts a string's
+`minLength` / `maxLength` in code points, as JSON Schema does, from zod 4.5 on; an earlier zod
+counts UTF-16 code units.
+
 ## Setup
 
 ```ts

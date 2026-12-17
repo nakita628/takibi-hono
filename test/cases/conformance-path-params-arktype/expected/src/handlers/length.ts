@@ -10,8 +10,24 @@ export const lengthHandler = new Hono().get(
     'param',
     type({
       value: type('string')
-        .narrow((data, ctx) => [...data].length >= 2 || ctx.mustBe('at least 2 characters'))
-        .narrow((data, ctx) => [...data].length <= 4 || ctx.mustBe('at most 4 characters')),
+        .narrow(
+          (data, ctx) =>
+            globalThis.Array.from(data).length >= 2 ||
+            ctx.reject({
+              code: 'minLength',
+              rule: 2,
+              actual: globalThis.String(globalThis.Array.from(data).length),
+            }),
+        )
+        .narrow(
+          (data, ctx) =>
+            globalThis.Array.from(data).length <= 4 ||
+            ctx.reject({
+              code: 'maxLength',
+              rule: 4,
+              actual: globalThis.String(globalThis.Array.from(data).length),
+            }),
+        ),
     }),
   ),
   (c) => {},

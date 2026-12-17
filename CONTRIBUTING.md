@@ -119,8 +119,10 @@ which part.
   `coverage/`, and the generated parts of `fixtures/vite-plugin/src` (regenerate them).
 - **`effect` and `@effect/platform-node` are pinned exactly** to the release `hono-takibi` uses
   (its Effects are composed in `src/core/client.ts`). They move together, in one change.
-- **The C-layer `x-*` extensions (code injection) stay unsupported.** `unsafeCodeExtensions` is
-  never passed to schema-truth. Read [Vendor extensions](#vendor-extensions-x-) before touching them.
+- **The C-layer `x-*` extensions (code injection) stay unsupported.** oas-truth's adapter reads
+  them unless told not to, and `makeInlineAdapter` (`src/helper/library.ts`) tells it not to:
+  `makeAdapter(lib, { unsafeCodeExtensions: false })`. Read [Vendor extensions](#vendor-extensions-x-)
+  before touching them.
 - **A mistake in oas-truth or schema-truth is fixed there, never worked around here.** Both live
   in [nakita628/truth](https://github.com/nakita628/truth): report it as an issue there, as [Report a mistake to truth](#report-a-mistake-to-truth)
   says, rather than string-patching or special-casing their output.
@@ -327,8 +329,8 @@ Three layers, decided 2026-05-24:
 - **C — code injection**: **unsupported, permanently.** The ten keys are `x-refine`,
   `x-superRefine`, `x-preprocess`, `x-codec`, `x-transform`, `x-pipe`, `x-check`, `x-filter`,
   `x-narrow` and `x-morph`.
-  schema-truth's `unsafeCodeExtensions` is never passed, by takibi-hono or by oas-truth's
-  adapter.
+  oas-truth's adapter reads them by default from oas-truth 0.19 on, so takibi-hono makes every
+  adapter with `unsafeCodeExtensions: false`, which the adapter hands on to schema-truth.
 
 <!-- The bypass examples below split a word on purpose. cspell:ignore tructor -->
 
@@ -342,10 +344,11 @@ evaluator in schema-truth instead of the denylist, a fresh threat-model review, 
 operating guidance for SaaS / playground use. Until then a proposal to expose it is declined.
 
 **Transparency contract:** takibi-hono and oas-truth's adapter pass **every** `x-*` key through to
-schema-truth unfiltered. C-layer keys disappear only because schema-truth defaults
-`unsafeCodeExtensions` to `false` — never because takibi-hono strips them.
-`generator/schemas.test.ts` (all five libs: A and B applied, C dropped) and
-`helper/library.test.ts` (the inline path drops C) pin that. Per-extension behavior is
+schema-truth unfiltered. C-layer keys disappear only because the adapter is made with
+`unsafeCodeExtensions: false` — never because takibi-hono strips them.
+`generator/schemas.test.ts` (all five libs: A and B applied, the ten C keys dropped) and
+`helper/library.test.ts` (the inline path drops C) pin that, with fragments schema-truth's
+denylist lets through, so only that switch can leave them out. Per-extension behavior is
 schema-truth's to test.
 
 ### Public API
