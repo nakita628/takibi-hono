@@ -336,7 +336,10 @@ export const petsHandler = new Hono()
         )
         .replace('export const api', 'app.use(logger())\n\nexport const api'),
     )
-    await fsp.writeFile('src/handlers/old.ts', 'export const oldHandler = 1\n')
+    await fsp.writeFile(
+      'src/handlers/old.ts',
+      "import { Hono } from 'hono'\n\nexport const oldHandler = new Hono().get('/old', (c) => c.text('old'))\n",
+    )
 
     await Effect.runPromise(Effect.provide(hono(config), NodeFileSystem.layer))
     expect(list('src/handlers')).toStrictEqual(['index.ts', 'pets.ts', 'users.ts'])
@@ -381,6 +384,16 @@ export const api = app.route('/', petsHandler).route('/', usersHandler)
 
 export default app
 `)
+  })
+
+  it('keeps a handler file no path maps to while it holds a value of the user’s named …Handler', async () => {
+    const config = { input: 'openapi.yaml', schema: 'zod' } as const
+    await fsp.mkdir('src/handlers', { recursive: true })
+    await fsp.writeFile('src/handlers/old.ts', 'export const oldHandler = 1\n')
+
+    await Effect.runPromise(Effect.provide(hono(config), NodeFileSystem.layer))
+    expect(list('src/handlers')).toStrictEqual(['index.ts', 'old.ts', 'pets.ts', 'users.ts'])
+    expect(read('src/handlers/old.ts')).toBe('export const oldHandler = 1\n')
   })
 
   describe('handler file names', () => {

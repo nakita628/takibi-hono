@@ -61,15 +61,10 @@ type RouteCall = {
   readonly args: readonly Node[]
 }
 
-/**
- * A top-level `const` / `let` / `var` statement, exported or not. `fullStart` is where the
- * trivia before it begins — the end of the statement before, or the start of the file — so
- * that a range covering it takes its comments along.
- */
+/** A top-level `const` / `let` / `var` statement, exported or not. */
 type VariableStatement = {
   readonly start: number
   readonly end: number
-  readonly fullStart: number
   readonly exported: boolean
   readonly names: readonly string[]
   readonly text: string
@@ -137,12 +132,17 @@ function extractImportSection(source: Source) {
  */
 function isReferenced(decl: ImportDeclaration, code: string) {
   const locals = new Set(decl.specifiers.map((specifier) => specifier.local.name))
-  const { program } = parseSource(code)
+  return identifiersIn(parseSource(code).program).some((name) => locals.has(name))
+}
+
+/** The name of every identifier under `node`, the node itself included. */
+function identifiersIn(node: Node) {
   return descendantsWhere(
-    program,
-    (node): node is Node & { readonly name: string } =>
-      (node.type === 'Identifier' || node.type === 'JSXIdentifier') && 'name' in node,
-  ).some((node) => locals.has(node.name))
+    node,
+    (candidate): candidate is Node & { readonly name: string } =>
+      (candidate.type === 'Identifier' || candidate.type === 'JSXIdentifier') &&
+      'name' in candidate,
+  ).map((identifier) => identifier.name)
 }
 
 /** The name an import specifier imports (`a` in `{ a as b }`). */
@@ -154,15 +154,13 @@ function importedName(specifier: ImportDeclaration['specifiers'][number]) {
 }
 
 function variableStatements(source: Source): readonly VariableStatement[] {
-  const { body } = source.program
-  return body.flatMap((statement, index) => {
+  return source.program.body.flatMap((statement) => {
     const node = statement.type === 'ExportNamedDeclaration' ? statement.declaration : statement
     if (node?.type !== 'VariableDeclaration') return []
     return [
       {
         start: statement.start,
         end: statement.end,
-        fullStart: index === 0 ? 0 : (body[index - 1]?.end ?? 0),
         exported: statement.type === 'ExportNamedDeclaration',
         names: node.declarations.flatMap((decl) =>
           decl.id.type === 'Identifier' ? [decl.id.name] : [],
@@ -315,6 +313,58 @@ function declaredHandlers(source: Source, names: readonly HandlerName[]) {
   })
 }
 
+/** Whether `node` is the Hono of a handler file: a chain with routes. */
+function isRouteChain(node: Node) {
+  return chainOf(node).links.some((link) => toRouteCall(link.call).length > 0)
+}
+
+/**
+ * Whether a top-level statement of an existing handler file declares what the generator
+ * writes: the handler of a route under the name of the route (`routeHandlerNames`, as
+ * `layout: 'single'` wrote them), which the merge carries into the route, or, under a name the
+ * generator gives (`…Handler`), a Hono with routes (the group of an earlier run) or a
+ * `defineHandler` handler (one of an operation the document no longer has). A local of the
+ * user's is neither, whatever its name.
+ */
+function isGeneratorDeclaration(statement: Statement, routeHandlerNames: ReadonlySet<string>) {
+  const node = statement.type === 'ExportNamedDeclaration' ? statement.declaration : statement
+  if (node?.type !== 'VariableDeclaration') return false
+  return node.declarations.some(
+    (decl) =>
+      decl.id.type === 'Identifier' &&
+      decl.init !== null &&
+      ((routeHandlerNames.has(decl.id.name) && isWrittenInRoute(decl.init)) ||
+        (decl.id.name.endsWith('Handler') &&
+          (inlineHandler(decl.init) !== undefined || isRouteChain(decl.init)))),
+  )
+}
+
+/**
+ * The top-level statements of an existing handler file that the regenerated file stands in
+ * for: those that declare what the generator writes (`isGeneratorDeclaration`), unless what the
+ * user keeps refers to them — the middleware and handlers of the routes, a handler declared
+ * under the name of its route, or another statement of the file. A declaration dropped while a
+ * route still names it would leave the name unbound.
+ */
+function generatorStatements(source: Source, names: readonly HandlerName[]) {
+  const routeHandlerNames = new Set(names.map((handler) => handler.name))
+  const { body } = source.program
+  const candidates = new Set(
+    body.filter((statement) => isGeneratorDeclaration(statement, routeHandlerNames)),
+  )
+  const kept: readonly Node[] = [
+    ...routeCalls(source).flatMap((route) => route.args),
+    ...declaredHandlers(source, names).map((handler) => handler.decl.init),
+    ...body.filter((statement) => !candidates.has(statement)),
+  ]
+  const referenced = new Set(kept.flatMap(identifiersIn))
+  return new Set(
+    [...candidates].filter((statement) =>
+      (declarationOf(source, statement)?.names ?? []).every((name) => !referenced.has(name)),
+    ),
+  )
+}
+
 /**
  * What each route of the file contributes, by `method:path`: the handler of its route call, or,
  * for a route the file has no call of, the handler it declares apart under the route's name
@@ -376,7 +426,7 @@ function replaceRouteParts(generated: Source, existingRoutes: ReadonlyMap<string
  *   keeps what it is called with, under the generated options (`mergeHandler`).
  * - A handler the existing file declares apart under the name of its route (`names`), as
  *   the handler files of `layout: 'single'` exported them, goes into its route the same way,
- *   with the JSDoc above it, and its declaration goes.
+ *   with the JSDoc above it, and its declaration goes (`generatorStatements`).
  * - A handler that is still the generator's stub is regenerated.
  * - Non-handler statements in existing (helpers, constants) are preserved with their comments,
  *   except one that declares a name the generated file declares (a schema in a one-file output).
@@ -397,18 +447,10 @@ export function mergeHandlerFile(
 
   const existingImportText = extractImportSection(existingFile)
   const existingBodyFile = parseSnippet(existingCode.slice(existingImportText.length))
-  // A handler declared under the name of a route is the generator's, numbered too.
-  const generatedNames = new Set([
-    ...declaredNames(generatedFile),
-    ...names.map((handler) => handler.name),
-  ])
-  const handlerRanges = variableStatements(existingBodyFile)
-    .filter((s) => s.names.some((name) => name.endsWith('Handler') || generatedNames.has(name)))
-    .map((s) => [s.fullStart, s.end] as const)
-  const isInsideHandlerRange = (pos: number) =>
-    handlerRanges.some(([start, end]) => pos >= start && pos <= end)
+  const generatedNames = declaredNames(generatedFile)
+  const generators = generatorStatements(existingBodyFile, names)
   const nonHandlerCode = existingBodyFile.program.body.flatMap((s, index) =>
-    isInsideHandlerRange(s.start) || isRedeclared(s, generatedNames)
+    generators.has(s) || isRedeclared(s, generatedNames)
       ? []
       : [withComments(existingBodyFile, index)],
   )
@@ -1029,25 +1071,20 @@ function topLevelNames(source: Source) {
 
 /** Every identifier name in `code`. */
 function identifierNames(code: string) {
-  return new Set(
-    descendantsWhere(
-      parseSource(code).program,
-      (node): node is Node & { readonly name: string } =>
-        (node.type === 'Identifier' || node.type === 'JSXIdentifier') && 'name' in node,
-    ).map((node) => node.name),
-  )
+  return new Set(identifiersIn(parseSource(code).program))
 }
 
 /**
- * The top-level declarations of a handler file that are not its handler (the user's helpers),
- * each with its comments, or `undefined` when it holds a statement that declares nothing
- * (`app.use(...)`), which cannot be carried anywhere.
+ * The top-level declarations of a handler file that are not the generator's
+ * (`generatorStatements`), which are the user's helpers, each with its comments, or `undefined`
+ * when it holds a statement that declares nothing (`app.use(...)`), which cannot be carried
+ * anywhere.
  */
-function helperDeclarations(source: Source) {
+function helperDeclarations(source: Source, names: readonly HandlerName[]) {
+  const generators = generatorStatements(source, names)
   const declarations = source.program.body.flatMap((statement, index) => {
-    if (statement.type === 'ImportDeclaration') return []
+    if (statement.type === 'ImportDeclaration' || generators.has(statement)) return []
     const declaration = declarationOf(source, statement)
-    if (declaration?.names.some((name) => name.endsWith('Handler')) === true) return []
     // With the comments the user wrote above it, and without its `export`.
     return [
       declaration === undefined
@@ -1104,7 +1141,7 @@ export function mergeRouteBodies(
     ...topLevelNames(generatedFile),
     ...(ownCode === undefined ? [] : topLevelNames(parseSnippet(ownCode))),
   ])
-  const helpers = (helperDeclarations(existingFile) ?? []).filter((helper) =>
+  const helpers = (helperDeclarations(existingFile, names) ?? []).filter((helper) =>
     helper.names.every((name) => !declared.has(name)),
   )
   const chosen = referencedHelpers(helpers, moved.map((body) => `void (${body})`).join(';\n'))
@@ -1131,12 +1168,17 @@ export function mergeRouteBodies(
 
 /**
  * Whether nothing of `existingCode` is lost once it is deleted: it parses, and each of its
- * helpers is declared in one of `codes` (carried there with the handlers that use it).
+ * helpers is declared in one of `codes` (carried there with the handlers that use it). `names`
+ * are those a handler is declared apart under, as `mergeRouteBodies` takes them.
  */
-export function isCarriedWhole(existingCode: string, codes: readonly string[]) {
+export function isCarriedWhole(
+  existingCode: string,
+  codes: readonly string[],
+  names: readonly HandlerName[] = [],
+) {
   const existingFile = parseSnippet(existingCode)
   if (existingFile.errors.length > 0) return false
-  const helpers = helperDeclarations(existingFile)
+  const helpers = helperDeclarations(existingFile, names)
   if (helpers === undefined) return false
   const declared = new Set(codes.flatMap((code) => topLevelNames(parseSnippet(code))))
   return helpers.every((helper) => helper.names.every((name) => declared.has(name)))

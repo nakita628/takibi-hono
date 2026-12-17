@@ -236,6 +236,11 @@ A handler file of 0.13's `layout: 'single'` declares the handler of each route a
 name of the route (`export const getPetsHandler = defineHandler(...)(...)`, the names of
 `handlerNames` in `core/handlers.ts`): the merge carries such a handler into its route by that
 name, and `checkNoHandlerFiles` holds the file as it holds one with routes.
+What of an existing handler file is the generator's is read from what a declaration holds, never
+from its name alone (`generatorStatements` in `merge/index.ts`): a Hono with routes or a
+`defineHandler` handler under a `…Handler` name, and a handler declared under the name of its
+route. One that a route or another statement of the file refers to stays, as the user's
+`const listHandler = ...` does.
 `mergeAppFile` owns the route exports of the app entry: `api`, or with `split` one export per
 handler file (`export const pets = app.route('/', petsHandler)`, its name from `nameGroups`).
 Two handler files that would export one name (`user-profiles.ts` and `user_profiles.ts`) are numbered by `nameHandlers` / `nameGroups`: `userProfilesHandler2`, group `userProfiles2`, in filename order (a new file that sorts first takes the unnumbered names). `GROUP_EXPORT` in `merge/index.ts` matches the numbered handlers too.
