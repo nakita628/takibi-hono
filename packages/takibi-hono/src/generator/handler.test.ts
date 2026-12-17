@@ -964,3 +964,71 @@ import*as z from'zod'
 export const petsHandler=new Hono().post('/pets',defineHandler({json:z.object({name:z.string()}),response:z.object({name:z.string()})})(async(c,{json})=>{}))`)
   })
 })
+
+/** A POST /uploads route whose required form body is `schema`. */
+function postUpload(schema: { readonly [key: string]: unknown }) {
+  return [
+    {
+      method: 'post',
+      path: '/uploads',
+      parameters: [],
+      operation: {
+        requestBody: {
+          required: true,
+          content: { 'application/x-www-form-urlencoded': { schema } },
+        },
+        responses: {},
+      },
+    },
+  ] as never
+}
+
+describe('makeHandlerCode: keywords beside the $ref of a form body that reads differently from text', () => {
+  const uploadComponents = {
+    schemas: {
+      Upload: {
+        type: 'object',
+        required: ['count'],
+        properties: { count: { type: 'integer', minimum: 1 }, title: { type: 'string' } },
+      },
+    },
+  }
+  const context = {
+    lib: 'zod',
+    openapi: false,
+    components: uploadComponents as never,
+    responseRefs: false,
+    imports: [],
+  } as const
+
+  it('keeps what the reference requires beside what is required next to it', () => {
+    expect(
+      makeHandlerCode(
+        'uploadsHandler',
+        postUpload({ $ref: '#/components/schemas/Upload', required: ['title'] }),
+        context,
+      ),
+    ).toBe(`import{Hono}from'hono'
+import{sValidator}from'@hono/standard-validator'
+import*as z from'zod'
+
+export const uploadsHandler=new Hono().post('/uploads',sValidator('form',z.object({count:z.preprocess((val)=>typeof val==='string'&&/^-?(?:0|[1-9]\\d*)$/.test(val)?globalThis.Number(val):val,z.number().int().min(1)),title:z.string()})),(c)=>{})`)
+  })
+
+  it('keeps the properties of the reference beside those written next to it, merged by name', () => {
+    expect(
+      makeHandlerCode(
+        'uploadsHandler',
+        postUpload({
+          $ref: '#/components/schemas/Upload',
+          properties: { count: { maximum: 10 }, note: { type: 'string' } },
+        }),
+        context,
+      ),
+    ).toBe(`import{Hono}from'hono'
+import{sValidator}from'@hono/standard-validator'
+import*as z from'zod'
+
+export const uploadsHandler=new Hono().post('/uploads',sValidator('form',z.object({count:z.preprocess((val)=>typeof val==='string'&&/^-?(?:0|[1-9]\\d*)$/.test(val)?globalThis.Number(val):val,z.number().int().min(1).max(10)),title:z.string().exactOptional(),note:z.string().exactOptional()})),(c)=>{})`)
+  })
+})

@@ -297,10 +297,38 @@ function inlineTextRefs(schema: Schema, context: TextRefContext): Schema {
     const { adapter, paramIn } = context
     if (adapter.toExpression(inlined, paramIn) !== adapter.toExpression(inlined)) {
       const { $ref: _, ...siblings } = schema
-      return { ...inlined, ...inlineChildren(siblings, context) }
+      return withSiblings(inlined, inlineChildren(siblings, context))
     }
   }
   return inlineChildren(schema, context)
+}
+
+/**
+ * A schema in place of a `$ref` (`base`) with the keywords written beside the reference
+ * (`siblings`), both of which apply to the value: `required` joined and `properties` merged by
+ * name, a property in both merged the same way, so that what the reference requires stays
+ * required; any other keyword beside the reference stands over the referenced one. Not an
+ * `allOf`: the two halves would each read the text, and two coerced readings do not merge.
+ */
+function withSiblings(base: Schema, siblings: Schema): Schema {
+  const required = [...new Set([...(base.required ?? []), ...(siblings.required ?? [])])]
+  const [ours, theirs] = [base.properties, siblings.properties]
+  const properties =
+    ours === undefined || theirs === undefined
+      ? (theirs ?? ours)
+      : Object.fromEntries(
+          [...new Set([...Object.keys(ours), ...Object.keys(theirs)])].flatMap((key) => {
+            const [one, other] = [ours[key], theirs[key]]
+            if (one === undefined) return other === undefined ? [] : [[key, other] as const]
+            return [[key, other === undefined ? one : withSiblings(one, other)] as const]
+          }),
+        )
+  return {
+    ...base,
+    ...siblings,
+    ...(required.length > 0 && { required }),
+    ...(properties !== undefined && { properties }),
+  }
 }
 
 /** `inlineTextRefs` over every keyword of `schema` that holds a schema. */
