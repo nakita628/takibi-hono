@@ -253,6 +253,14 @@ format: a body that offers JSON and a form as alternatives gets a validator for 
 validates a format the request does not carry as `{}`, so a request in either format is answered
 with 400.
 
+## Parameters
+
+The parameters of one location (path, query, header, cookie) are validated together, an
+operation's parameter in place of the Path Item's one of the same name and location. A
+parameter given by `content` with a JSON media type is parsed as the document it holds, then
+checked: `?filter={"q":"ok"}` reaches the handler as `{ q: 'ok' }`. A parameter given by another
+media type is not validated, and with `typebox` neither is one given by `content`.
+
 ## Regeneration
 
 Running takibi-hono again keeps what you wrote:

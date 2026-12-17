@@ -1,0 +1,26 @@
+# A query parameter given by `content: application/json` over the Path Item's string parameter
+# of the same name (#145). The operation's parameter is the one validated: `filter` is
+# required, its text is parsed as JSON, and the document is checked against its schema.
+openapi: 3.1.0
+info:
+  title: Content Parameter
+  version: 0.0.0
+paths:
+  /items:
+    parameters:
+      - { name: filter, in: query, schema: { type: string } }
+    get:
+      operationId: listItems
+      parameters:
+        - name: filter
+          in: query
+          required: true
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [q]
+                properties:
+                  q: { type: string, minLength: 1 }
+      responses:
+        '200': { description: OK }
