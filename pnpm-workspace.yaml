@@ -15,8 +15,8 @@ catalog:
   '@typespec/http': ^1.18.0
   '@typespec/openapi': ^1.18.0
   '@typespec/openapi3': ^1.18.0
-  '@typespec/rest': ^0.88.0
-  '@typespec/versioning': ^0.88.0
+  '@typespec/rest': ^0.89.0
+  '@typespec/versioning': ^0.89.0
 allowBuilds:
   esbuild: false
 minimumReleaseAgeExclude:
