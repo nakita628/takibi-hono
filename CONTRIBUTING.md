@@ -243,6 +243,10 @@ handler of each route apart, under the name of the route
 existing file and in the generated one (`replaceRouteParts`): a handler moves between the two
 forms of handler files with what it was given, and `checkNoHandlerFiles` holds such a file as it
 holds one with routes.
+Whatever the user made of a handler is theirs, in every layout: the `.respondWith(...)` behind it,
+a function of theirs around it, a handler of their own declared under the route's name. Only the
+options of the `defineHandler` it is built on are written again (`withOptions`); a handler built
+on none, or on more than one, stays as it is.
 The other way round, the entry of the inline app declares each handler under the name of its
 route, and the entry of handler files declares none: `checkNoInlineHandlers` stops a run that
 writes handler files while the entry holds such a handler that is not the stub

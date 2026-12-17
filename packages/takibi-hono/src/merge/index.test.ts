@@ -3473,3 +3473,156 @@ describe('the comments the user wrote above what the generator writes (#177)', (
     expect(mergeAppFile(existing, entry([api]))).toBe(existing)
   })
 })
+
+// What the user made of a handler: `.respondWith(...)` behind it (Hono's own way to make the
+// response of what it returns), a function of theirs around it, or a handler of their own in its
+// place. Each is kept, and the `defineHandler` it is built on takes the options of the document.
+const MADE_OF_A_HANDLER = [
+  [
+    '.respondWith(...) behind it',
+    'defineHandler({ query: z.object({ old: z.string() }) })(async () => []).respondWith((c, value) => c.json(value, 200))',
+    'defineHandler({ query: z.object({ limit: z.string() }) })(async () => []).respondWith((c, value) => c.json(value, 200))',
+  ],
+  [
+    '.respondWith(...) behind the stub',
+    'defineHandler({ query: z.object({ old: z.string() }) })(async (c, { query }) => {}).respondWith((c, value) => c.html(value))',
+    'defineHandler({ query: z.object({ limit: z.string() }) })(async (c, { query }) => {}).respondWith((c, value) => c.html(value))',
+  ],
+  [
+    '.respondWith(...) behind one written without options',
+    'defineHandler(auth, async () => []).respondWith((c, value) => c.json(value, 200))',
+    'defineHandler({ query: z.object({ limit: z.string() }) })(auth, async () => []).respondWith((c, value) => c.json(value, 200))',
+  ],
+  [
+    'a function of theirs around it',
+    'withLog(defineHandler({ query: z.object({ old: z.string() }) })(async () => []))',
+    'withLog(defineHandler({ query: z.object({ limit: z.string() }) })(async () => []))',
+  ],
+  ['a handler of their own in its place', 'listPets', 'listPets'],
+] as const
+
+/** The handler the document gives GET /pets now. */
+const PETS_STUB =
+  'defineHandler({ query: z.object({ limit: z.string() }) })(async (c, { query }) => {})'
+
+const HANDLER_IMPORTS = [
+  "import { defineHandler } from 'hono/handler'",
+  "import * as z from 'zod'",
+  '',
+] as const
+
+/** A handler file of `split: true` whose Hono registers `handler` for GET /pets. */
+function petsHandlerFile(handler: string) {
+  return [
+    "import { Hono } from 'hono'",
+    ...HANDLER_IMPORTS,
+    `export const petsHandler = new Hono().get('/pets', ${handler})`,
+    '',
+  ].join('\n')
+}
+
+/** A handler file of `split: 'handlers'` that declares `handler` for GET /pets. */
+function petsHandlerDeclared(handler: string) {
+  return [...HANDLER_IMPORTS, `export const getPetsHandler = ${handler}`, ''].join('\n')
+}
+
+/** An inline app with `declarations` in front of its routes, `routes` chained on `app`. */
+function inlineApp(declarations: readonly string[], routes: string) {
+  return [
+    "import { Hono } from 'hono'",
+    ...HANDLER_IMPORTS,
+    'export const app = new Hono()',
+    '',
+    ...declarations,
+    `export const api = app${routes}`,
+    '',
+    'export default app',
+    '',
+  ].join('\n')
+}
+
+describe('what the user made of a handler: .respondWith(...) behind it, a function of theirs around it', () => {
+  const names = [{ method: 'get', path: '/pets', name: 'getPetsHandler' }]
+
+  it.each(MADE_OF_A_HANDLER)(
+    "keeps a handler of split: 'handlers' with %s, under the options the document has now",
+    (_, handler, merged) => {
+      expect(
+        mergeHandlerFile(petsHandlerDeclared(handler), petsHandlerDeclared(PETS_STUB), names),
+      ).toBe(petsHandlerDeclared(merged))
+    },
+  )
+
+  it.each(MADE_OF_A_HANDLER)(
+    'takes a handler declared under the name of its route with %s into its route of split: true',
+    (_, handler, merged) => {
+      expect(
+        mergeHandlerFile(petsHandlerDeclared(handler), petsHandlerFile(PETS_STUB), names),
+      ).toBe(petsHandlerFile(merged))
+    },
+  )
+
+  it.each(MADE_OF_A_HANDLER)(
+    'keeps a handler written in its route of split: true with %s, under the options the document has now',
+    (_, handler, merged) => {
+      expect(mergeHandlerFile(petsHandlerFile(handler), petsHandlerFile(PETS_STUB))).toBe(
+        petsHandlerFile(merged),
+      )
+    },
+  )
+
+  it.each(MADE_OF_A_HANDLER)(
+    'keeps a handler of the inline app with %s, under the options the document has now',
+    (_, handler, merged) => {
+      const routes = ".get('/pets', getPetsHandler)"
+      expect(
+        mergeInlineAppFile(
+          inlineApp([`const getPetsHandler = ${handler}`, ''], routes),
+          inlineApp([`const getPetsHandler = ${PETS_STUB}`, ''], routes),
+        ),
+      ).toBe(inlineApp([`const getPetsHandler = ${merged}`, ''], routes))
+    },
+  )
+
+  it('drops the handler with .respondWith(...) of a route the document no longer has, as one without', () => {
+    const pets = 'const getPetsHandler = defineHandler(async () => [])'
+    const existing = inlineApp(
+      [
+        pets,
+        '',
+        'const getOldHandler = defineHandler(async () => []).respondWith((c, value) => c.json(value))',
+        '',
+      ],
+      ".get('/pets', getPetsHandler).get('/old', getOldHandler)",
+    )
+    const generated = inlineApp(
+      ['const getPetsHandler = defineHandler(async (c) => {})', ''],
+      ".get('/pets', getPetsHandler)",
+    )
+    expect(mergeInlineAppFile(existing, generated)).toBe(
+      inlineApp([pets, ''], ".get('/pets', getPetsHandler)"),
+    )
+  })
+
+  it('names a handler with .respondWith(...) or in a function of the user’s as theirs, not the stub', () => {
+    const code = inlineApp(
+      [
+        'const getPetsHandler = defineHandler(async (c) => {}).respondWith((c, value) => c.html(value))',
+        '',
+        'const postPetsHandler = withLog(defineHandler(async (c) => {}))',
+        '',
+      ],
+      ".get('/pets', getPetsHandler).post('/pets', postPetsHandler).get('/:slug', defineHandler(async (c) => {}).respondWith((c, value) => c.text(value)))",
+    )
+    const routeNames = [
+      { method: 'get', path: '/pets', name: 'getPetsHandler' },
+      { method: 'post', path: '/pets', name: 'postPetsHandler' },
+      { method: 'get', path: '/:slug', name: 'getSlugHandler' },
+    ]
+    expect(writtenHandlers(code, routeNames)).toStrictEqual([
+      'getPetsHandler',
+      'postPetsHandler',
+      'getSlugHandler',
+    ])
+  })
+})
