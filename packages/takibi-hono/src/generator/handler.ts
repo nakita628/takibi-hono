@@ -1,6 +1,7 @@
 import type {
   ComponentAdapter,
   Components,
+  OpenAPI,
   Operation,
   Parameter,
   ParamIn,
@@ -11,6 +12,9 @@ import {
   isRecord,
   makeSchemaIdentifiers,
   makeSchemaReplacements,
+  resolveParameter,
+  resolveRequestBody,
+  resolveResponse,
   schemaRefToName,
   toIdentifierPascalCase,
   valueToCode,
@@ -20,14 +24,18 @@ import type { ImportEntry } from '../helper/imports.js'
 import { withImports } from '../helper/imports.js'
 import { getLibrary, makeInlineAdapter, makeLibraryImports } from '../helper/library.js'
 import type { Route } from '../helper/operations.js'
-import { resolveRef } from '../helper/operations.js'
 import { freeName, toHandlerVarName, toOperationVarName } from '../utils/index.js'
 
 type HandlerContext = {
   readonly lib: SchemaLib
   /** hono-openapi (`describeRoute` + `validator`) instead of the plain Hono validator middleware. */
   readonly openapi: boolean
-  readonly components: Components | undefined
+  /**
+   * The document: its components, and the Objects the `$ref`s of a route name, which may be
+   * anywhere in it (`#/paths/...`, where swagger-parser's `bundle` points a reference it read
+   * twice).
+   */
+  readonly document: OpenAPI
   /** `#/components/responses/*` become `<X>Response` identifiers (the responses module is generated). */
   readonly responseRefs: boolean
   /** Component identifiers the handler may reference, with their module specifier. */
@@ -413,23 +421,23 @@ function parameterReading(parameter: Parameter, adapter: ComponentAdapter) {
  * location (schema-truth applies the wire coercion), then one per body target
  * (`application/json` wins over other JSON types; a form body is coerced as `formData`).
  */
-function makeValidators(
-  route: Route,
-  components: Components | undefined,
-  adapter: ComponentAdapter,
-) {
+function makeValidators(route: Route, document: OpenAPI, adapter: ComponentAdapter) {
+  const { components } = document
   // The component schemas the `$ref`s of a validator name, as oas-truth passes them to its own
   // conversions: schema-truth reads a value of the referenced schema through them, such as the
   // `x-required-message` of a required key (#196).
   const definitions = components?.schemas === undefined ? {} : { definitions: components.schemas }
   const parameters = new Map(
     [...route.parameters, ...(route.operation.parameters ?? [])].flatMap((raw) => {
-      const parameter = resolveRef(raw, components?.parameters)
+      // A parameter alias with a description of its own is a `$ref` with no `name` or `in`:
+      // it is read as the parameter it names. One that names none stopped the run before
+      // (`checkReferences`).
+      const resolved = resolveParameter(raw, document)
+      if (!resolved.ok) return []
+      const parameter = resolved.value
       // An operation-level parameter overrides the Path Item's one with the same name and
       // location, whether either is given by `schema` or by `content`.
-      return parameter === undefined
-        ? []
-        : [[`${parameter.in}:${wireName(parameter)}`, parameter] as const]
+      return [[`${parameter.in}:${wireName(parameter)}`, parameter] as const]
     }),
   )
   const parameterValidators = PARAMETER_LOCATIONS.flatMap((location) => {
@@ -475,8 +483,10 @@ function makeValidators(
       ] as const,
     ]
   })
-  const body = resolveRef(route.operation.requestBody, components?.requestBodies)
-  const media = Object.entries(body?.content ?? {}).flatMap(([type, value]) => {
+  const { requestBody } = route.operation
+  const body = requestBody === undefined ? undefined : resolveRequestBody(requestBody, document)
+  const content = body?.ok === true ? body.value.content : undefined
+  const media = Object.entries(content ?? {}).flatMap(([type, value]) => {
     const target = bodyTarget(type)
     // A media type written with a `schema:` key and nothing after it holds no schema.
     return target !== undefined && 'schema' in value && isRecord(value.schema)
@@ -510,16 +520,13 @@ function makeValidators(
  * carry no JSON, or carry more than one, validates no response, and its handler answers
  * whatever it returns (`null` as 204).
  */
-function makeResponseSchema(
-  operation: Operation,
-  components: Components | undefined,
-  adapter: ComponentAdapter,
-) {
+function makeResponseSchema(operation: Operation, document: OpenAPI, adapter: ComponentAdapter) {
   const schemas = Object.entries(operation.responses ?? {})
     .filter(([status]) => /^2(?:\d\d|XX)$/u.test(status))
     .flatMap(([, raw]) => {
-      const response = resolveRef(raw, components?.responses)
-      return Object.entries(response?.content ?? {}).flatMap(([type, media]) =>
+      const response = resolveResponse(raw, document)
+      if (!response.ok) return []
+      return Object.entries(response.value.content ?? {}).flatMap(([type, media]) =>
         bodyTarget(type) === 'json' && 'schema' in media && isRecord(media.schema)
           ? [media.schema]
           : [],
@@ -548,8 +555,8 @@ function makeInlineHandler(route: Route, context: InlineAppContext, adapter: Com
       `defineHandler takes Standard Schema validators, which ${context.lib} has none of`,
     )
   }
-  const byTarget = new Map(makeValidators(route, context.components, adapter))
-  const response = makeResponseSchema(route.operation, context.components, adapter)
+  const byTarget = new Map(makeValidators(route, context.document, adapter))
+  const response = makeResponseSchema(route.operation, context.document, adapter)
   const targets = DEFINE_HANDLER_TARGETS.filter((target) => byTarget.has(target))
   const options = [
     ...DEFINE_HANDLER_TARGETS.flatMap((target) => {
@@ -564,7 +571,7 @@ function makeInlineHandler(route: Route, context: InlineAppContext, adapter: Com
 }
 
 /** What a `defineHandler` is built from: the library and the schemas it may refer to. */
-export type InlineAppContext = Pick<HandlerContext, 'lib' | 'components'>
+export type InlineAppContext = Pick<HandlerContext, 'lib' | 'document'>
 
 /**
  * The app entry of `defineHandler: { split: 'handlers' }`, with its imports
@@ -730,8 +737,9 @@ export function makeHandlerCode(
     resolver: context.openapi,
     ...(context.openapi && { slots: ['response-content'] as const }),
   })
-  const identifiers = makeSchemaIdentifiers(context.components?.schemas ?? {})
-  const responses = makeSchemaIdentifiers(context.components?.responses ?? {})
+  const { components } = context.document
+  const identifiers = makeSchemaIdentifiers(components?.schemas ?? {})
+  const responses = makeSchemaIdentifiers(components?.responses ?? {})
   const validator = context.openapi
     ? { name: 'validator', wrap: library.toStandardSchema }
     : { name: library.validator.entry.name, wrap: library.validator.wrap }
@@ -747,7 +755,7 @@ export function makeHandlerCode(
             }),
           ]
         : []),
-      ...makeValidators(route, context.components, adapter).map(
+      ...makeValidators(route, context.document, adapter).map(
         ([target, expr]) => `${validator.name}('${target}',${validator.wrap(expr)})`,
       ),
       '(c)=>{}',

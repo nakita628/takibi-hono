@@ -20,6 +20,5 @@ catalog:
 allowBuilds:
   esbuild: false
 minimumReleaseAgeExclude:
-  - hono-takibi@0.35.27
-  - oas-truth@0.21.0
-  - schema-truth@0.19.0 || 0.19.3
+  - oas-truth@0.23.2
+  - schema-truth@0.19.10

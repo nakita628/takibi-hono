@@ -7,6 +7,7 @@ import * as NodeFileSystem from '@effect/platform-node/NodeFileSystem'
 import { Effect } from 'effect'
 import { afterEach, beforeEach, describe, expect, it } from 'vite-plus/test'
 
+import { OpenAPIError } from '../openapi/index.js'
 import { hono } from './index.js'
 import { LayoutError } from './layout.js'
 
@@ -115,6 +116,25 @@ function list(dir: string) {
     .readdirSync(dir, { recursive: true, encoding: 'utf8' })
     .filter((file) => file.endsWith('.ts'))
     .sort()
+}
+
+/** A TypeSpec program with a GET of `route` and one of `/users`. */
+function petsProgram(route: string) {
+  return `import "@typespec/http";
+
+using Http;
+
+@service(#{ title: "Pets" })
+namespace Pets;
+
+@route("${route}")
+@get
+op list(): string[];
+
+@route("/users")
+@get
+op users(): string[];
+`
 }
 
 /** Gives the handler of `/realTimeEvents` a body, whatever file it is in. */
@@ -2774,6 +2794,86 @@ import { PetSchema } from '@acme/components'`)
       }),
     )
     expect(list('.')).toStrictEqual([])
+  })
+
+  it.each([
+    [
+      'a parameter that names a schema',
+      `  /pets:
+    get:
+      parameters:
+        - $ref: '#/components/schemas/Limit'
+      responses: { '200': { description: ok } }
+components:
+  schemas:
+    Limit: { type: integer }`,
+      'GET /pets: Not a Parameter Object: #/components/schemas/Limit',
+    ],
+    [
+      'a request body that names itself',
+      `  /pets:
+    post:
+      requestBody: { $ref: '#/components/requestBodies/Self' }
+      responses: { '201': { description: created } }
+components:
+  requestBodies:
+    Self: { $ref: '#/components/requestBodies/Self' }`,
+      'POST /pets: Cyclic request body reference: #/components/requestBodies/Self -> #/components/requestBodies/Self',
+    ],
+    [
+      'a response that names itself',
+      `  /pets:
+    get:
+      responses: { '200': { $ref: '#/components/responses/Self' } }
+components:
+  responses:
+    Self: { $ref: '#/components/responses/Self' }`,
+      'GET /pets: Cyclic response reference: #/components/responses/Self -> #/components/responses/Self',
+    ],
+  ])(
+    'stops at %s, which the route could not check, and writes nothing',
+    async (_, paths, cause) => {
+      await fsp.writeFile(
+        'openapi.yaml',
+        `openapi: 3.1.0\ninfo: { title: Pets, version: 1.0.0 }\npaths:\n${paths}\n`,
+      )
+      const error = await Effect.runPromise(
+        Effect.flip(
+          Effect.provide(hono({ input: 'openapi.yaml', schema: 'zod' }), NodeFileSystem.layer),
+        ),
+      )
+      expect(error).toStrictEqual(
+        new OpenAPIError({
+          message: `${cause}. Point the $ref at the Object it stands for: written without it, the route would not check it.`,
+        }),
+      )
+      expect(list('.')).toStrictEqual([])
+    },
+  )
+
+  it('stops at an operation the TypeSpec emitter refuses, and keeps the handler of its route', async () => {
+    // The TypeSpec compiler finds `@typespec/http` from the directory of the program.
+    fs.symlinkSync(path.join(cwd, 'node_modules'), 'node_modules', 'dir')
+    const config = { input: 'main.tsp', schema: 'zod' } as const
+    await fsp.writeFile('main.tsp', petsProgram('/pets'))
+    await Effect.runPromise(Effect.provide(hono(config), NodeFileSystem.layer))
+    await fill('src/handlers/pets.ts', "'/pets'", "(c) => c.json(['Milo'])")
+    const implemented = read('src/handlers/pets.ts')
+
+    // OpenAPI has no place for a query string in a path, so the emitter leaves the operation out
+    // of the document it reports. Read as the document, the route would be gone, and its
+    // handler file with it (nakita628/truth#656).
+    await fsp.writeFile('main.tsp', petsProgram('/pets?active=yes'))
+    const error = await Effect.runPromise(
+      Effect.flip(Effect.provide(hono(config), NodeFileSystem.layer)),
+    )
+    expect(error).toStrictEqual(
+      new OpenAPIError({
+        message:
+          'TypeSpec emit failed:\n@typespec/openapi3/path-query: OpenAPI does not allow paths containing a query string.',
+      }),
+    )
+    expect(read('src/handlers/pets.ts')).toBe(implemented)
   })
 
   it('fails with OpenAPIError for a missing input and writes nothing', async () => {

@@ -44,12 +44,15 @@ export function pathItemsOf(openapi: OpenAPI): { readonly [path: string]: PathIt
   )
 }
 
-/** Follows a local `$ref` into its Components map (`undefined` when it does not resolve). */
-export function resolveRef<T extends object>(
-  value: T | Reference | undefined,
+/**
+ * Follows a Path Item's local `$ref` into `components.pathItems` (`undefined` when it does not
+ * resolve). oas-truth follows the references of the other Objects of a route
+ * (`resolveParameter`, `resolveRequestBody`, `resolveResponse`).
+ */
+function resolveRef<T extends object>(
+  value: T | Reference,
   map: { readonly [k: string]: T } | undefined,
 ): T | undefined {
-  if (value === undefined) return undefined
   if (isInline(value)) return value
   return value.$ref === undefined ? undefined : map?.[schemaRefToName(value.$ref)]
 }
