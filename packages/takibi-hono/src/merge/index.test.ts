@@ -1781,6 +1781,51 @@ describe('mergeHandlerFile: user-added helper functions', () => {
   })
 })
 
+describe('mergeHandlerFile: statements written before the last import (#200)', () => {
+  const generated = [
+    "import { Hono } from 'hono'",
+    '',
+    "export const petsHandler = new Hono().get('/pets', (c) => {})",
+    '',
+  ].join('\n')
+
+  it('keeps a helper above the imports and one between them, once, across two runs', () => {
+    const existing = [
+      '// The pets the shop has',
+      'function listPets() {',
+      "  return ['Milo']",
+      '}',
+      '',
+      "import { Hono } from 'hono'",
+      '',
+      '// The page size',
+      'const LIMIT = 10',
+      '',
+      "import { db } from '../db'",
+      '',
+      "export const petsHandler = new Hono().get('/pets', (c) => c.json([...listPets(), ...db.pets].slice(0, LIMIT)))",
+      '',
+    ].join('\n')
+    const merged = [
+      "import { Hono } from 'hono'",
+      "import { db } from '../db'",
+      '',
+      '// The pets the shop has',
+      'function listPets() {',
+      "  return ['Milo']",
+      '}',
+      '',
+      '// The page size',
+      'const LIMIT = 10',
+      '',
+      "export const petsHandler = new Hono().get('/pets', (c) => c.json([...listPets(), ...db.pets].slice(0, LIMIT)))",
+      '',
+    ].join('\n')
+    expect(mergeHandlerFile(existing, generated)).toBe(merged)
+    expect(mergeHandlerFile(merged, generated)).toBe(merged)
+  })
+})
+
 describe('mergeHandlerFile: async handler bodies', () => {
   it('preserves async handler body', () => {
     const existing = [
@@ -1888,6 +1933,81 @@ describe('mergeAppFile: user-added middleware preserved', () => {
         'app.use(logger())',
         '',
         "export const api=app.route('/',todosHandler).route('/',usersHandler)",
+        '',
+        'export default app',
+        '',
+      ].join('\n'),
+    )
+  })
+})
+
+describe('mergeAppFile: statements written before the last import (#200)', () => {
+  const generated = [
+    "import{Hono}from'hono'",
+    "import{petsHandler}from'./handlers'",
+    '',
+    'const app=new Hono()',
+    '',
+    "export const api=app.route('/',petsHandler)",
+    '',
+    'export default app',
+  ].join('\n')
+
+  it('keeps the app and the middleware between the imports, once, across two runs', () => {
+    const existing = [
+      "import { Hono } from 'hono'",
+      "import { logger } from 'hono/logger'",
+      '',
+      'const app = new Hono()',
+      '',
+      "import { petsHandler } from './handlers'",
+      '',
+      'app.use(logger())',
+      '',
+      "export const api = app.route('/', petsHandler)",
+      '',
+      'export default app',
+      '',
+    ].join('\n')
+    const merged = [
+      "import{Hono}from'hono'",
+      "import{petsHandler}from'./handlers'",
+      "import { logger } from 'hono/logger'",
+      '',
+      'const app = new Hono()',
+      '',
+      'app.use(logger())',
+      '',
+      "export const api=app.route('/',petsHandler)",
+      '',
+      'export default app',
+      '',
+    ].join('\n')
+    expect(mergeAppFile(existing, generated)).toBe(merged)
+    expect(mergeAppFile(merged, generated)).toBe(merged)
+  })
+
+  it('keeps an import written behind the routes once, above them', () => {
+    const existing = [
+      "import { Hono } from 'hono'",
+      '',
+      'const app = new Hono()',
+      '',
+      "export const api = app.route('/', petsHandler)",
+      '',
+      "import { petsHandler } from './handlers'",
+      '',
+      'export default app',
+      '',
+    ].join('\n')
+    expect(mergeAppFile(existing, generated)).toBe(
+      [
+        "import{Hono}from'hono'",
+        "import{petsHandler}from'./handlers'",
+        '',
+        'const app = new Hono()',
+        '',
+        "export const api=app.route('/',petsHandler)",
         '',
         'export default app',
         '',
