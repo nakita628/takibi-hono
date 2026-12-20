@@ -1,0 +1,27 @@
+openapi: 3.1.0
+info:
+  title: Success schemas
+  version: '1'
+paths:
+  /pets:
+    post:
+      responses:
+        '200':
+          description: The pet, updated.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [id]
+                properties:
+                  id: { type: string }
+        '201':
+          description: The pet, created.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [id, name]
+                properties:
+                  id: { type: string }
+                  name: { type: string }

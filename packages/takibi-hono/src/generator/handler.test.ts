@@ -965,45 +965,59 @@ export const api=app.on('TRACE','/pets',tracePetsHandler)
 export default app`)
   })
 
-  it('validates the response with the JSON of the success responses, anyOf when they differ', () => {
-    const route = {
-      method: 'post',
-      path: '/pets',
-      parameters: [],
-      operation: {
-        responses: {
-          '200': { $ref: '#/components/responses/Pet' },
-          '201': {
-            description: 'created',
-            content: { 'application/json': { schema: { $ref: '#/components/schemas/Pet' } } },
+  /** A POST of `/pets` with `responses`, the `Pet` response among the components. */
+  function answeringPost(responses: Readonly<{ [key: string]: unknown }>) {
+    return makeInlineAppCode(
+      [{ method: 'post', path: '/pets', parameters: [], operation: { responses } }] as never,
+      {
+        ...context,
+        document: {
+          components: {
+            ...components,
+            responses: {
+              Pet: {
+                description: 'a pet',
+                content: { 'application/json': { schema: { $ref: '#/components/schemas/Pet' } } },
+              },
+            },
           },
-          '202': {
-            description: 'queued',
-            content: { 'application/json': { schema: { type: 'object' } } },
-          },
-          '204': { description: 'no content' },
-          '400': {
-            description: 'bad request',
-            content: { 'application/json': { schema: { type: 'string' } } },
-          },
-        },
+        } as never,
       },
-    }
-    const responses = {
-      Pet: {
-        description: 'a pet',
-        content: { 'application/json': { schema: { $ref: '#/components/schemas/Pet' } } },
-      },
-    }
-    expect(
-      makeInlineAppCode(
-        [route] as never,
-        { ...context, document: { components: { ...components, responses } } as never },
-        { basePath: undefined },
-      ),
-    ).toBe(`export const app=new Hono()
+      { basePath: undefined },
+    )
+  }
 
-const postPetsHandler=defineHandler({response:z.union([PetSchema,z.object({})])})(async(c)=>{})
+  const pet = {
+    '200': { $ref: '#/components/responses/Pet' },
+    '201': {
+      description: 'created',
+      content: { 'application/json': { schema: { $ref: '#/components/schemas/Pet' } } },
+    },
+    '204': { description: 'no content' },
+    '400': {
+      description: 'bad request',
+      content: { 'application/json': { schema: { type: 'string' } } },
+    },
+  }
+
+  it('validates the response with the JSON the success responses agree on', () => {
+    expect(answeringPost(pet)).toBe(`export const app=new Hono()
+
+const postPetsHandler=defineHandler({response:PetSchema})(async(c)=>{})
+
+export const api=app.post('/pets',postPetsHandler)
+
+export default app`)
+  })
+
+  it('validates no response of success responses that carry two schemas, whose status the validation does not see (#203)', () => {
+    const queued = {
+      description: 'queued',
+      content: { 'application/json': { schema: { type: 'object', required: ['job'] } } },
+    }
+    expect(answeringPost({ ...pet, '202': queued })).toBe(`export const app=new Hono()
+
+const postPetsHandler=defineHandler(async(c)=>{})
 
 export const api=app.post('/pets',postPetsHandler)
 

@@ -1,0 +1,1 @@
+(c) => (c.req.query('status') === '200' ? c.json({ id: '7' }, 200) : c.json({ id: '7', name: 'Rex' }, 201))

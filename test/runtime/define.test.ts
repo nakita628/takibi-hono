@@ -76,6 +76,20 @@ describe.each([
   })
 })
 
+// cases/define-success-schemas: an operation whose 200 and 201 answer different schemas (#203).
+// `defineHandler` would validate both with one schema, unaware of the status, so the handler has no
+// `response` and answers each by `c.json()` with its status: what it returns reaches the client.
+describe('define-success-schemas', () => {
+  it.each([
+    ['the 201', '/pets', 201, { id: '7', name: 'Rex' }],
+    ['the 200', '/pets?status=200', 200, { id: '7' }],
+  ])('answers %s with the body the handler returned', async (_, path, code, body) => {
+    const res = await request('define-success-schemas', path, { method: 'POST' })
+    expect(res.status).toBe(code)
+    expect(await res.json()).toStrictEqual(body)
+  })
+})
+
 // Regeneration over hand-edited output of `defineHandler: { split: true }` (cases/define-merge): the
 // user's handlers run behind the regenerated options, with the middleware they put before one
 // and on the app.

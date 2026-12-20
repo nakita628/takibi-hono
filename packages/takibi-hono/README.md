@@ -249,6 +249,22 @@ The client (`hc`) types every response as the success, whatever its status: Hono
 neither the status of a returned value nor a thrown failure. Check `res.ok` before reading the
 body.
 
+An operation whose success responses answer different JSON schemas, a `200` of `{ id }` and a
+`201` of `{ id, name }`, has no `response`. Hono validates the returned value without the status
+`c.status()` set, so either schema would be checked in place of the other: a `201` short of
+`name` would pass as a `200`, and the `name` of a `201` would be stripped. Its handler returns
+`c.json()` with the status instead, unvalidated, and the client has the body of each status in
+its types.
+
+```ts
+// src/handlers/pets.ts — the 200 and the 201 answer different schemas
+export const putPetsHandler = defineHandler({ json: NewPetSchema })(async (c, { json }) => {
+  const pet = await findPet(json.name)
+  if (pet !== undefined) return c.json(await updatePet(pet, json), 200)
+  return c.json(await addPet(json), 201)
+})
+```
+
 Up to 0.13, `defineHandler: {}` wrote handler files: that is `{ split: true }` now, and
 `defineHandler.layout` is gone: `layout: 'single'`, handler files that export each handler for
 `src/index.ts` to register by name, is `{ split: 'handlers' }`. A project's handlers move between
