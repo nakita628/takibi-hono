@@ -121,6 +121,9 @@ function clientSpecifier(layout: Layout, key: string, output: string) {
 /** The handler file of each group, as `writeHandlers` answers it; a group missing from it is its own file. */
 type HandlerFiles = ReadonlyMap<string, string>
 
+/** The name of the handler of each route, as `readHandlerNames` answers them. */
+type HandlerNames = ReadonlyMap<string, string>
+
 /** Whether a group starts at a path parameter: the app entry registers, and so exports, it last. */
 function isLast(routes: readonly Route[]) {
   return routes.some((route) => route.path.split('/').find(Boolean)?.startsWith(':') === true)
@@ -144,10 +147,11 @@ function makeGrouping(
   config: TakibiHonoConfig,
   layout: Layout,
   handlerFiles: HandlerFiles,
+  names: HandlerNames,
 ) {
   const groupOf = nameGroups(
     groupFiles(openapi, config, handlerFiles),
-    reservedGroupNames(openapi, layout),
+    reservedGroupNames(layout, names),
   )
   const nameOf = nameHandlerFiles(openapi)
   return (route: string) => {
@@ -162,9 +166,10 @@ function makeGroups(
   config: TakibiHonoConfig,
   layout: Layout,
   handlerFiles: HandlerFiles,
+  names: HandlerNames,
 ) {
   const files = groupFiles(openapi, config, handlerFiles)
-  return files.map(nameGroups(files, reservedGroupNames(openapi, layout)))
+  return files.map(nameGroups(files, reservedGroupNames(layout, names)))
 }
 
 /** Writes the typed client (one per group of a split app), which rpc and the hooks import. */
@@ -174,6 +179,7 @@ function writeClient(
   layout: Layout,
   baseDir: string,
   handlerFiles: HandlerFiles,
+  names: HandlerNames,
 ) {
   return Effect.gen(function* () {
     const client = config.client
@@ -181,7 +187,8 @@ function writeClient(
     if (client === undefined || target === undefined) return
     const output = yield* resolveWithin(baseDir, target.output)
     // A document with no operation has no group: its client is the one of `api`, as unsplit.
-    const groups = config.split === true ? makeGroups(openapi, config, layout, handlerFiles) : []
+    const groups =
+      config.split === true ? makeGroups(openapi, config, layout, handlerFiles, names) : []
     const code = makeClientCode({
       appImport: yield* appSpecifier(layout, client, target),
       baseUrl: client.baseUrl,
@@ -206,8 +213,8 @@ function writeClient(
  * Writes the typed client, then generates the rest of the client code by delegating to
  * hono-takibi. Every output path passes through `resolveWithin` before reaching
  * hono-takibi's unvalidated emit layer. Runs after the server pipeline; reuses the
- * already-parsed spec. `handlerFiles` is what `writeHandlers` answered, so that the groups
- * are the ones the app entry exports.
+ * already-parsed spec. `handlerFiles` is what `writeHandlers` answered and `names` what
+ * `readHandlerNames` did, so that the groups are the ones the app entry exports.
  */
 export function makeClients(
   openapi: OpenAPI,
@@ -215,10 +222,11 @@ export function makeClients(
   layout: Layout,
   baseDir: string,
   handlerFiles: HandlerFiles = new Map(),
+  names: HandlerNames = new Map(),
 ) {
   return Effect.gen(function* () {
-    yield* writeClient(openapi, config, layout, baseDir, handlerFiles)
-    yield* delegateClients(openapi, config, layout, baseDir, handlerFiles)
+    yield* writeClient(openapi, config, layout, baseDir, handlerFiles, names)
+    yield* delegateClients(openapi, config, layout, baseDir, handlerFiles, names)
   })
 }
 
@@ -283,9 +291,10 @@ function delegateClients(
   layout: Layout,
   baseDir: string,
   handlerFiles: HandlerFiles,
+  names: HandlerNames,
 ) {
   const { basePath } = config
-  const grouping = makeGrouping(openapi, config, layout, handlerFiles)
+  const grouping = makeGrouping(openapi, config, layout, handlerFiles, names)
   return Effect.gen(function* () {
     // hono-takibi writes these files itself, and the client is the one generated file each
     // imports: under a `#` `pathAlias` its specifier is completed to the file here

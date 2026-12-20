@@ -603,12 +603,40 @@ export function makeRegisteredAppCode(
 }
 
 /**
+ * Whether the generator may give `route` the handler name `name`: the name of its method and
+ * path, or that name numbered from 2 on, as a route behind another of the same name is.
+ */
+function isOperationName(route: Route, name: string) {
+  const base = toOperationVarName(route.method, route.path)
+  return (
+    name === base ||
+    (name.startsWith(base) && /^(?:[2-9]|[1-9]\d+)$/u.test(name.slice(base.length)))
+  )
+}
+
+/**
  * The handler name of every route, in order: its method and path, numbered when an earlier
  * route already has the name (`/pets` and `/pets/` under one name without `Index`).
+ *
+ * A route keeps the name an earlier run gave it (`registered`, by {@link routeKey}, as the app
+ * entry registers the routes), when it is one the generator gives the route: the handlers the
+ * user wrote are found by it. A route the document puts in front of it under the same name takes
+ * the next number, not its name and its handler (#199). A name of the user's own is not kept.
  */
-export function nameOperations(routes: readonly Route[]) {
+export function nameOperations(
+  routes: readonly Route[],
+  registered: ReadonlyMap<string, string> = new Map(),
+) {
+  const kept = routes.reduce((names, route) => {
+    const name = registered.get(routeKey(route))
+    return name !== undefined && isOperationName(route, name) && ![...names.values()].includes(name)
+      ? names.set(routeKey(route), name)
+      : names
+  }, new Map<string, string>())
   return routes.reduce((names, route) => {
-    const name = freeName(toOperationVarName(route.method, route.path), [...names.values()])
+    const name =
+      kept.get(routeKey(route)) ??
+      freeName(toOperationVarName(route.method, route.path), [...kept.values(), ...names.values()])
     return names.set(routeKey(route), name)
   }, new Map<string, string>())
 }
@@ -624,10 +652,15 @@ export function nameOperations(routes: readonly Route[]) {
 export function makeInlineAppCode(
   routes: readonly Route[],
   context: InlineAppContext,
-  options: { readonly basePath: string | undefined; readonly groups?: RouteGroups | undefined },
+  options: {
+    readonly basePath: string | undefined
+    readonly groups?: RouteGroups | undefined
+    /** The name of the handler of each route (`nameOperations`), by {@link routeKey}. */
+    readonly names?: ReadonlyMap<string, string> | undefined
+  },
 ) {
   const adapter = makeInlineAdapter(context.lib, { resolver: false })
-  const names = nameOperations(routes)
+  const names = options.names ?? nameOperations(routes)
   const nameOf = (route: Route) =>
     names.get(routeKey(route)) ?? toOperationVarName(route.method, route.path)
   const calls = routes.map((route) =>
@@ -694,7 +727,7 @@ function makeAppDeclarations(
 }
 
 /** What a route is known by across the generators: its method and path. */
-export function routeKey(route: Route) {
+export function routeKey(route: { readonly method: string; readonly path: string }) {
   return `${route.method} ${route.path}`
 }
 
