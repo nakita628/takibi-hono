@@ -83,7 +83,7 @@ describe('makeHandlerCode', () => {
       makeHandlerCode('petsHandler', petRoutes as never, {
         lib: 'zod',
         openapi: true,
-        components: components as never,
+        document: { components } as never,
         responseRefs: true,
         imports: petImports,
       }),
@@ -100,7 +100,7 @@ export const petsHandler=new Hono().get('/pets/:id',describeRoute({tags:["pets"]
       makeHandlerCode('petsHandler', petRoutes.slice(0, 1) as never, {
         lib: 'zod',
         openapi: true,
-        components: components as never,
+        document: { components } as never,
         responseRefs: false,
         imports: petImports,
       }),
@@ -163,7 +163,7 @@ export const itemsHandler=new Hono().put('/items/:id',sValidator('param',Schema.
       makeHandlerCode('itemsHandler', [itemRoute] as never, {
         lib,
         openapi: false,
-        components: undefined,
+        document: {},
         responseRefs: false,
         imports: [{ name: 'ItemSchema', from: '../components' }],
       }),
@@ -200,7 +200,7 @@ export const itemsHandler=new Hono().put('/items/:id',sValidator('param',Schema.
       makeHandlerCode('uploadsHandler', [route] as never, {
         lib: 'zod',
         openapi: false,
-        components: undefined,
+        document: {},
         responseRefs: false,
         imports: [],
       }),
@@ -242,7 +242,7 @@ export const uploadsHandler=new Hono().post('/uploads',sValidator('header',z.obj
       makeHandlerCode('uploadsHandler', [route] as never, {
         lib: 'zod',
         openapi: false,
-        components: schemaComponents as never,
+        document: { components: schemaComponents } as never,
         responseRefs: false,
         imports: [
           { name: 'TagSchema', from: '../components' },
@@ -275,7 +275,7 @@ export const uploadsHandler=new Hono().post('/uploads',sValidator('query',z.obje
       makeHandlerCode('limitsHandler', [route] as never, {
         lib: 'zod',
         openapi: false,
-        components: undefined,
+        document: {},
         responseRefs: false,
         imports: [],
       }),
@@ -317,7 +317,7 @@ export const limitsHandler=new Hono().get('/limits',sValidator('header',z.object
       makeHandlerCode('itemsHandler', [route] as never, {
         lib: 'zod',
         openapi: false,
-        components: undefined,
+        document: {},
         responseRefs: false,
         imports: [],
       }),
@@ -350,7 +350,7 @@ export const itemsHandler=new Hono().get('/items',sValidator('query',z.object({f
       makeHandlerCode('itemsHandler', [route] as never, {
         lib: 'typebox',
         openapi: false,
-        components: undefined,
+        document: {},
         responseRefs: false,
         imports: [],
       }),
@@ -383,7 +383,7 @@ export const itemsHandler=new Hono().get('/items',(c)=>{})`)
       makeHandlerCode('itemsHandler', [route] as never, {
         lib: 'zod',
         openapi: false,
-        components: undefined,
+        document: {},
         responseRefs: false,
         imports: [],
       }),
@@ -419,7 +419,7 @@ export const itemsHandler=new Hono().get('/items',(c)=>{})`)
       makeHandlerCode('itemsHandler', [route] as never, {
         lib: 'zod',
         openapi: false,
-        components: { schemas: { Count: { type: 'integer', minimum: 0 } } },
+        document: { components: { schemas: { Count: { type: 'integer', minimum: 0 } } } } as never,
         responseRefs: false,
         imports: [{ name: 'CountSchema', from: '../components' }],
       }),
@@ -462,7 +462,7 @@ export const itemsHandler=new Hono().get('/items',sValidator('query',z.object({p
       const code = makeHandlerCode('itemsHandler', [route] as never, {
         lib,
         openapi: true,
-        components: undefined,
+        document: {},
         responseRefs: false,
         imports: [],
       })
@@ -489,7 +489,7 @@ describe('makeHandlerCode: a path the document spells with a quote', () => {
       makeHandlerCode('packagesHandler', routes as never, {
         lib: 'zod',
         openapi: false,
-        components: undefined,
+        document: {},
         responseRefs: false,
         imports: [],
       }),
@@ -565,7 +565,7 @@ export const projectsHandler=new Hono().put('/projects',describeRoute({externalD
         makeHandlerCode('projectsHandler', [route] as never, {
           lib,
           openapi: true,
-          components: { schemas: { Tag: { type: 'string' } } } as never,
+          document: { components: { schemas: { Tag: { type: 'string' } } } } as never,
           responseRefs: false,
           imports: [{ name: 'TagSchema', from: '../components' }],
         }),
@@ -580,7 +580,7 @@ describe('makeHandlerCode: the TypeBox Standard Schema bridge', () => {
       makeHandlerCode('itemsHandler', [itemRoute] as never, {
         lib: 'typebox',
         openapi: true,
-        components: undefined,
+        document: {},
         responseRefs: false,
         imports: [{ name: 'ItemSchema', from: '../components' }],
       }).split('\n\n', 2),
@@ -599,7 +599,7 @@ import{ItemSchema}from'../components'`,
       makeHandlerCode('itemsHandler', [itemRoute] as never, {
         lib: 'typebox',
         openapi: false,
-        components: undefined,
+        document: {},
         responseRefs: false,
         imports: [{ name: 'ItemSchema', from: '../components' }],
       }),
@@ -629,7 +629,7 @@ describe('makeHandlerCode: describeRoute fields', () => {
       makeHandlerCode('todosHandler', [route] as never, {
         lib: 'zod',
         openapi: true,
-        components: undefined,
+        document: {},
         responseRefs: false,
         imports: [],
       }),
@@ -937,7 +937,7 @@ export default app`,
 })
 
 describe('makeInlineAppCode', () => {
-  const context = { lib: 'zod', components: components as never } as const
+  const context = { lib: 'zod', document: { components } as never } as const
 
   it('declares the handler of every route, and chains the routes on the one app by their names', () => {
     expect(makeInlineAppCode(petRoutes as never, context, { basePath: undefined }))
@@ -998,7 +998,7 @@ export default app`)
     expect(
       makeInlineAppCode(
         [route] as never,
-        { ...context, components: { ...components, responses } as never },
+        { ...context, document: { components: { ...components, responses } } as never },
         { basePath: undefined },
       ),
     ).toBe(`export const app=new Hono()
@@ -1033,11 +1033,7 @@ export default app`,
     ],
   ] as const)('%s: each option is handed over as a Standard Schema', (lib, expected) => {
     expect(
-      makeInlineAppCode(
-        [itemRoute] as never,
-        { lib, components: undefined },
-        { basePath: undefined },
-      ),
+      makeInlineAppCode([itemRoute] as never, { lib, document: {} }, { basePath: undefined }),
     ).toBe(expected)
   })
 
@@ -1058,7 +1054,7 @@ describe('makeHandlerCode with defineHandler inline', () => {
       makeHandlerCode('petsHandler', petRoutes.slice(1) as never, {
         lib: 'zod',
         openapi: false,
-        components: components as never,
+        document: { components } as never,
         responseRefs: false,
         imports: petImports,
         inline: true,
@@ -1077,7 +1073,7 @@ describe("makeHandlerCode with defineHandler: { split: 'handlers' }", () => {
       makeHandlerCode('petsHandler', petRoutes.slice(1) as never, {
         lib: 'zod',
         openapi: false,
-        components: components as never,
+        document: { components } as never,
         responseRefs: false,
         imports: petImports,
         handlers: new Map([
@@ -1184,7 +1180,7 @@ describe('makeHandlerCode: a media type written with parameters or in another ca
   const context = {
     lib: 'zod',
     openapi: false,
-    components: undefined,
+    document: {} as never,
     responseRefs: false,
     imports: [],
   } as const
@@ -1275,7 +1271,7 @@ describe('makeHandlerCode: keywords beside the $ref of a form body that reads di
   const context = {
     lib: 'zod',
     openapi: false,
-    components: uploadComponents as never,
+    document: { components: uploadComponents } as never,
     responseRefs: false,
     imports: [],
   } as const
@@ -1309,5 +1305,76 @@ import{sValidator}from'@hono/standard-validator'
 import*as z from'zod'
 
 export const uploadsHandler=new Hono().post('/uploads',sValidator('form',z.object({count:z.preprocess((val)=>typeof val==='string'&&/^-?(?:0|[1-9]\\d*)$/.test(val)?globalThis.Number(val):val,z.number().int().min(1).max(10)),title:z.string().exactOptional(),note:z.string().exactOptional()})),(c)=>{})`)
+  })
+})
+
+describe('makeHandlerCode: a component that names another, with a description of its own', () => {
+  // The bundle keeps such an alias as it is written: a `$ref` with no `name`, `in` or `content`
+  // beside it (nakita628/truth#620, #642, #657).
+  const document = {
+    components: {
+      parameters: {
+        Limit: { name: 'limit', in: 'query', required: true, schema: { type: 'integer' } },
+        PageSize: { $ref: '#/components/parameters/Limit', description: 'Page size' },
+      },
+      requestBodies: {
+        NewPet: {
+          content: { 'application/json': { schema: { $ref: '#/components/schemas/Pet' } } },
+        },
+        Creation: { $ref: '#/components/requestBodies/NewPet', description: 'For creation' },
+      },
+      responses: {
+        PetResponse: {
+          description: 'a pet',
+          content: { 'application/json': { schema: { $ref: '#/components/schemas/Pet' } } },
+        },
+        AliasResponse: { $ref: '#/components/responses/PetResponse', description: 'The pet' },
+      },
+    },
+  }
+  const routes = [
+    {
+      method: 'post',
+      path: '/pets',
+      parameters: [],
+      operation: {
+        parameters: [{ $ref: '#/components/parameters/PageSize' }],
+        requestBody: { $ref: '#/components/requestBodies/Creation' },
+        responses: { '200': { $ref: '#/components/responses/AliasResponse' } },
+      },
+    },
+  ] as never
+
+  it('validates the parameter and the body the aliases name', () => {
+    expect(
+      makeHandlerCode('petsHandler', routes, {
+        lib: 'zod',
+        openapi: false,
+        document: document as never,
+        responseRefs: false,
+        imports: [{ name: 'PetSchema', from: '../components' }],
+      }),
+    ).toBe(`import{Hono}from'hono'
+import{sValidator}from'@hono/standard-validator'
+import*as z from'zod'
+import{PetSchema}from'../components'
+
+export const petsHandler=new Hono().post('/pets',sValidator('query',z.object({limit:z.preprocess((val)=>typeof val==='string'&&/^-?(?:0|[1-9]\\d*)$/.test(val)?globalThis.Number(val):val,z.number().int())})),sValidator('json',PetSchema),(c)=>{})`)
+  })
+
+  it('validates what a defineHandler returns with the content of the response the alias names', () => {
+    expect(
+      makeInlineAppCode(
+        routes,
+        { lib: 'zod', document: document as never },
+        { basePath: undefined },
+      ),
+    ).toBe(`export const app=new Hono()
+
+const postPetsHandler=defineHandler({query:z.object({limit:z.preprocess((val)=>typeof val==='string'&&/^-?(?:0|[1-9]\\d*)$/.test(val)?globalThis.Number(val):val,z.number().int())}),json:PetSchema,response:PetSchema})(async(c,{query,json})=>{})
+
+export const api=app.post('/pets',postPetsHandler)
+
+export default app`)
   })
 })

@@ -220,7 +220,8 @@ first and to the code second.
 
 The CLI and the Vite plugin both call only `hono()` (`src/core/index.ts`), which runs, stopping at
 the first failure: `parseOpenAPI` → `resolveLayout` + `makePackageRoot` → `checkPackages` →
-`writeComponents` → `writeHandlers` → `writeApp` → (opt-in) `makeClients`, and under a `#`
+`checkReferences` → `writeComponents` → `writeHandlers` → `writeApp` → (opt-in) `makeClients`,
+and under a `#`
 `pathAlias` `completeWritten`, which completes the specifiers of the files written before the
 module they import. Each `write*` takes the `Layout` and returns an Effect. Anything
 that changes what gets generated belongs in `hono()` or below, so the two entry points cannot
@@ -294,6 +295,11 @@ written only when that changes it (`emitMerged`).
     `openapi: true`, `ref: true` for hono-openapi ref registration.
   - `readonly` is `x-readonly: true` on object / array nodes (oas-truth applies it).
   - Cycle handling (lazy / `Type.Cyclic` / `scope`, the TS7022 annotation) lives in oas-truth.
+- The parameters, the request body and the responses of a route are read through oas-truth's
+  `resolveParameter` / `resolveRequestBody` / `resolveResponse`, given the whole document: they
+  follow an alias with a description of its own, and a `$ref` into `#/paths` that `bundle` writes.
+  `checkReferences` (`core/handlers.ts`) stops a run at one they cannot follow, before anything
+  is written.
 - Inline schemas go through `makeInlineAdapter`: oas-truth's `makeAdapter` plus hono-openapi's
   `resolver(...)` via `wrapSchema`. Handler routes pass `slots: ['response-content']` so only
   response `content` is wrapped; component builders omit `slots` and wrap every `schema:` slot.

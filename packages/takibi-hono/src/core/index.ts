@@ -11,6 +11,7 @@ import { makeClients } from './client.js'
 import { writeComponents } from './components.js'
 import { checkNoHandlerFiles, checkNoInlineHandlers, resolveHandlerFiles } from './handler-files.js'
 import {
+  checkReferences,
   handlerNames,
   readHandlerNames,
   writeApp,
@@ -85,6 +86,7 @@ function write(
   return Effect.gen(function* () {
     const layout = { ...shape, packageRoot: yield* makePackageRoot(shape) }
     yield* checkPackages(openapi, layout)
+    yield* checkReferences(openapi, config)
     const names = yield* readHandlerNames(openapi, layout)
     // The one-shot mode names its file; a config with the handlers inline has a handlers
     // directory it does not write, which may hold the handler files of an earlier run. One

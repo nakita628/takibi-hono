@@ -2,7 +2,12 @@ import path from 'node:path'
 
 import { Effect } from 'effect'
 import type { OpenAPI } from 'oas-truth'
-import { makeSchemaIdentifiers } from 'oas-truth'
+import {
+  makeSchemaIdentifiers,
+  resolveParameter,
+  resolveRequestBody,
+  resolveResponse,
+} from 'oas-truth'
 
 import { emit } from '../emit/index.js'
 import { readFile, unlink } from '../file/index.js'
@@ -26,6 +31,7 @@ import {
   mergeInlineAppFile,
   registeredHandlers,
 } from '../merge/index.js'
+import { OpenAPIError } from '../openapi/index.js'
 import { makeBarrel } from '../utils/index.js'
 import { makeAggregateCode } from './components.js'
 import type { HandlerFiles } from './handler-files.js'
@@ -136,6 +142,43 @@ function routeGroups(
   )
 }
 
+/**
+ * Stops the run at a parameter, a request body or a response of a route whose `$ref` cannot be
+ * followed to the Object it stands for: one that names an Object of another kind, or that
+ * leads back to itself (`parseOpenAPI` refuses one that names nothing). The route would be
+ * written without it, and check nothing of what it names.
+ */
+export function checkReferences(openapi: OpenAPI, config: TakibiHonoConfig) {
+  return Effect.gen(function* () {
+    const routes = [
+      ...orderRoutes(openapi),
+      ...(config.openapi === true ? collectWebhookRoutes(openapi) : []),
+    ]
+    const [broken] = routes.flatMap((route) => {
+      const { operation } = route
+      const results = [
+        ...[...route.parameters, ...(operation.parameters ?? [])].map((parameter) =>
+          resolveParameter(parameter, openapi),
+        ),
+        ...(operation.requestBody === undefined
+          ? []
+          : [resolveRequestBody(operation.requestBody, openapi)]),
+        ...Object.values(operation.responses ?? {}).map((response) =>
+          resolveResponse(response, openapi),
+        ),
+      ]
+      return results.flatMap((result) =>
+        result.ok ? [] : [`${route.method.toUpperCase()} ${route.path}: ${result.error}`],
+      )
+    })
+    if (broken !== undefined) {
+      yield* new OpenAPIError({
+        message: `${broken}. Point the $ref at the Object it stands for: written without it, the route would not check it.`,
+      })
+    }
+  })
+}
+
 /** Whether the first segment of a route's path is a path parameter (`/:slug`). */
 function isParameterRoute(route: Route) {
   return route.path.split('/').find(Boolean)?.startsWith(':') === true
@@ -161,7 +204,7 @@ export function writeInlineApp(
     : { prologue: '', parts: [] }
   const app = makeInlineAppCode(
     orderRoutes(openapi),
-    { lib: config.schema, components: openapi.components },
+    { lib: config.schema, document: openapi },
     {
       basePath: config.basePath,
       names,
@@ -192,13 +235,12 @@ export function writeHandlers(
   return Effect.gen(function* () {
     const { handlersDir } = layout
     const useOpenAPI = config.openapi === true
-    const components = openapi.components
     const { groups, fileOf, existing } = handlerFiles
     const webhooks = useOpenAPI ? collectWebhookRoutes(openapi) : []
     const context = {
       lib: config.schema,
       openapi: useOpenAPI,
-      components,
+      document: openapi,
       responseRefs: layout.targets.responses !== undefined,
       imports: componentImports(openapi, layout, handlersDir),
       inline: layout.inline,
