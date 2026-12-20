@@ -13,6 +13,7 @@ import { checkNoHandlerFiles, checkNoInlineHandlers, resolveHandlerFiles } from 
 import {
   checkReferences,
   handlerNames,
+  readHandlerNames,
   writeApp,
   writeHandlers,
   writeInlineApp,
@@ -86,25 +87,26 @@ function write(
     const layout = { ...shape, packageRoot: yield* makePackageRoot(shape) }
     yield* checkPackages(openapi, layout)
     yield* checkReferences(openapi, config)
+    const names = yield* readHandlerNames(openapi, layout)
     // The one-shot mode names its file; a config with the handlers inline has a handlers
     // directory it does not write, which may hold the handler files of an earlier run. One
     // with handler files has an entry that may hold the inline handlers of an earlier run.
     if (layout.single && layout.aggregate !== layout.app) {
-      yield* checkNoHandlerFiles(layout, handlerNames(openapi))
+      yield* checkNoHandlerFiles(layout, handlerNames(openapi, names))
     }
-    if (!layout.single) yield* checkNoInlineHandlers(layout, handlerNames(openapi))
+    if (!layout.single) yield* checkNoInlineHandlers(layout, handlerNames(openapi, names))
     yield* writeComponents(openapi, config, layout)
     if (layout.single) {
-      yield* writeInlineApp(openapi, config, layout)
+      yield* writeInlineApp(openapi, config, layout, names)
     } else {
       const handlerFiles = yield* resolveHandlerFiles(openapi, config, layout)
-      const fileOf = yield* writeHandlers(openapi, config, layout, handlerFiles)
+      const fileOf = yield* writeHandlers(openapi, config, layout, handlerFiles, names)
       yield* layout.registered
-        ? writeRegisteredApp(openapi, config, layout, fileOf)
+        ? writeRegisteredApp(openapi, config, layout, fileOf, names)
         : writeApp(handlerFiles, config, layout)
-      return yield* makeClients(openapi, config, layout, process.cwd(), fileOf)
+      return yield* makeClients(openapi, config, layout, process.cwd(), fileOf, names)
     }
-    return yield* makeClients(openapi, config, layout, process.cwd())
+    return yield* makeClients(openapi, config, layout, process.cwd(), new Map(), names)
   })
 }
 

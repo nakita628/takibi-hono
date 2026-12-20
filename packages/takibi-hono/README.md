@@ -215,6 +215,11 @@ export default app
 With `{ split: 'handlers' }`, every route of the app stands in `src/index.ts`, and each handler
 is declared in its file, where it is typed once rather than inside the type of the whole chain.
 
+A handler registered by name is named after its method and path, `postPetsHandler`. Two routes
+whose names would be one, `/reports/daily-stats` and `/reports/daily_stats`, are numbered:
+`getReportsDailyStatsHandler2`. A route keeps the name it is registered by, so one that comes in
+front of it in the spec takes the next number, not its handler.
+
 `response` is the JSON schema of the operation's success responses. A handler returns the value
 of its success, which Hono validates against `response` and answers as JSON; `c.json()` would skip
 that check, so a handler with `response` cannot return it. A success status other than 200 is set
