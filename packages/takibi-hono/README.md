@@ -299,6 +299,16 @@ parameter given by `content` with a JSON media type is parsed as the document it
 checked: `?filter={"q":"ok"}` reaches the handler as `{ q: 'ok' }`. A parameter given by another
 media type is not validated, and with `typebox` neither is one given by `content`.
 
+## References
+
+A parameter, a request body or a response written as a `$ref` is validated as the Object it
+names, through an alias with a description of its own
+(`PageSize: { $ref: '#/components/parameters/Limit', description: 'Page size' }`). A `$ref` that
+names an Object of another kind, or leads back to itself, stops takibi-hono before it writes
+anything, since the route would not check what it names. So does a TypeSpec program the OpenAPI
+emitter reports an error for, such as a `@route` with a query string, which the emitter leaves
+out of the document.
+
 ## Regeneration
 
 Running takibi-hono again keeps what you wrote:

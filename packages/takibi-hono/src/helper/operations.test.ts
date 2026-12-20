@@ -6,7 +6,6 @@ import {
   makeHandlerFileName,
   nameHandlerFiles,
   pathItemsOf,
-  resolveRef,
 } from './operations.js'
 
 const ok = { responses: { '200': { description: 'ok' } } }
@@ -150,18 +149,5 @@ describe('makeHandlerFileName', () => {
     ['/{}/x', '{}'],
   ])('%s → %s', (path, expected) => {
     expect(makeHandlerFileName(path)).toBe(expected)
-  })
-})
-
-describe('resolveRef', () => {
-  const map = { A: { name: 'a' } }
-
-  it.each([
-    [{ $ref: '#/components/parameters/A' }, { name: 'a' }],
-    [{ $ref: '#/components/parameters/Missing' }, undefined],
-    [{ name: 'inline' }, { name: 'inline' }],
-    [undefined, undefined],
-  ])('%j', (value, expected) => {
-    expect(resolveRef(value as never, map)).toStrictEqual(expected)
   })
 })
