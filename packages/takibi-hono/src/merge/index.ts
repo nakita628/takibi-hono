@@ -131,6 +131,24 @@ function extractImportSection(source: Source) {
 }
 
 /**
+ * The code of `source` from `from` to `to` without the import declarations in it, each with the
+ * comments above it and on its line: what the user wrote among the imports — a helper above the
+ * first, `const app = new Hono()` between two — is theirs as much as what is below the last, and
+ * goes below the imports a merge writes again (#200).
+ */
+function withoutImports(source: Source, from: number, to: number) {
+  const ops = source.program.body.flatMap((statement, index) => {
+    if (statement.type !== 'ImportDeclaration' || statement.start < from || statement.end > to) {
+      return []
+    }
+    const start = Math.max(from, index === 0 ? 0 : statementEnd(source, index - 1))
+    const end = Math.min(to, statementEnd(source, index))
+    return [[start - from, end - from, ''] as const]
+  })
+  return applyRangeOps(source.code.slice(from, to), ops)
+}
+
+/**
  * Whether `code` refers to a name a declaration binds. Every identifier counts, a member name
  * (`x.store`) included: keeping an import that is not needed is a lint warning, dropping one
  * that is is a broken file.
@@ -553,8 +571,7 @@ export function mergeHandlerFile(
   const existingRoutes = extractRouteInfo(existingFile, names)
   const generatedFile = parseSnippet(generatedCode)
 
-  const existingImportText = extractImportSection(existingFile)
-  const existingBodyFile = parseSnippet(existingCode.slice(existingImportText.length))
+  const existingBodyFile = parseSnippet(withoutImports(existingFile, 0, existingCode.length))
   const generatedNames = declaredNames(generatedFile)
   const generators = generatorStatements(existingBodyFile, names)
   const nonHandlerCode = existingBodyFile.program.body.flatMap((s, index) =>
@@ -1431,21 +1448,21 @@ export function mergeAppFile(existingCode: string, generatedCode: string) {
     return generatedCode
   }
   const generatedImportText = extractImportSection(generatedFile)
-  const existingImportText = extractImportSection(existingFile)
-  const betweenImportsAndRoutes = existingCode
-    .slice(existingImportText.length, existingFirst.start)
-    .replace(APP_TYPE, '')
+  const beforeRoutes = withoutImports(existingFile, 0, existingFirst.start).replace(APP_TYPE, '')
   const routes = generatedCode.slice(generatedFirst.start, generatedLast.end)
-  const afterRoutes = existingCode.slice(existingLast.end).replace(APP_TYPE, '')
+  const afterRoutes = withoutImports(existingFile, existingLast.end, existingCode.length).replace(
+    APP_TYPE,
+    '',
+  )
   const mergedImports = mergeAppImports(
     existingFile,
     generatedImportText,
-    betweenImportsAndRoutes + routes + afterRoutes,
+    beforeRoutes + routes + afterRoutes,
   )
   return `${[
     withCommentAbove(fileHeader(existingFile), mergedImports.trimEnd()),
     '\n',
-    betweenImportsAndRoutes,
+    beforeRoutes,
     routes,
     afterRoutes,
   ]
