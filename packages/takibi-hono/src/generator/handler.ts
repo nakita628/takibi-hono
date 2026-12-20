@@ -506,9 +506,9 @@ function makeValidators(
 
 /**
  * The schema `defineHandler` validates the returned value with: the JSON content of the
- * success responses (`2XX`), as one schema when they agree and `anyOf` them when they do
- * not. An operation whose success responses carry no JSON validates no response, and its
- * handler answers whatever it returns (`null` as 204).
+ * success responses (`2XX`), when they agree on one. An operation whose success responses
+ * carry no JSON, or carry more than one, validates no response, and its handler answers
+ * whatever it returns (`null` as 204).
  */
 function makeResponseSchema(
   operation: Operation,
@@ -526,10 +526,12 @@ function makeResponseSchema(
       )
     })
   // Two responses that spell the same schema (`200` and `201` both `Pet`) are one schema.
-  const distinct = [...new Map(schemas.map((s) => [adapter.toExpression(s), s])).values()]
-  const [first] = distinct
-  if (first === undefined) return undefined
-  return adapter.toExpression(distinct.length === 1 ? first : { anyOf: distinct })
+  const distinct = [...new Set(schemas.map((schema) => adapter.toExpression(schema)))]
+  // Hono validates what a handler returns without the status `c.status()` set, so the schemas
+  // of two successes would each be checked in place of the other: one would let a body short of
+  // what its status requires through, and strip what the other does not declare (#203). Such
+  // an operation has no `response`, and its handler returns `c.json(value, status)`.
+  return distinct.length === 1 ? distinct[0] : undefined
 }
 
 /**
