@@ -241,6 +241,12 @@ A handler file of `defineHandler: { split: 'handlers' }` (0.13's `layout: 'singl
 handler of each route apart, under the name of the route
 (`export const getPetsHandler = defineHandler(...)(...)`, the names of `handlerNames` in
 `core/handlers.ts`), and the entry registers each route by that name (`writeRegisteredApp`).
+Two routes under one name (`/reports/daily-stats` and `/reports/daily_stats`) are numbered by
+`nameOperations` in route order, and a route keeps the name the existing entry registers it by
+(`readHandlerNames`, from `registeredHandlers` in `merge/index.ts`), when it is one the generator
+gives the route: the merge finds the handler the user wrote by it, so a route the document puts in
+front of it takes the next number rather than that handler (#199). The run reads the names once,
+and the checks, both writers, the client groups and the `grouping` of rpc / hooks share them.
 `mergeHandlerFile` reads a handler by that name as it reads one in a route call, both in the
 existing file and in the generated one (`replaceRouteParts`): a handler moves between the two
 forms of handler files with what it was given, and `checkNoHandlerFiles` holds such a file as it

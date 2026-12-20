@@ -1883,6 +1883,86 @@ export const slugClient = hcSlugWithType('/').api
     })
   })
 
+  describe('a route the document puts in front of one whose handler name it shares (#199)', () => {
+    const before = `openapi: 3.1.0
+info: { title: Reports, version: '1' }
+paths:
+  /reports/daily_stats:
+    get: { responses: { '200': { description: OK } } }
+`
+    const after = `openapi: 3.1.0
+info: { title: Reports, version: '1' }
+paths:
+  /reports/daily-stats:
+    get: { responses: { '200': { description: OK } } }
+  /reports/daily_stats:
+    get: { responses: { '200': { description: OK } } }
+`
+
+    /** Generates `before`, gives the handler a body in `file`, then generates `after`. */
+    async function prepend(config: Parameters<typeof hono>[0], file: string) {
+      await fsp.writeFile('reports.yaml', before)
+      await Effect.runPromise(Effect.provide(hono(config), NodeFileSystem.layer))
+      await fsp.writeFile(file, read(file).replace('async (c) => {}', "async (c) => c.text('B')"))
+      await fsp.writeFile('reports.yaml', after)
+      await Effect.runPromise(Effect.provide(hono(config), NodeFileSystem.layer))
+    }
+
+    it("keeps the name and the handler of the route there before, with split: 'handlers'", async () => {
+      const config = {
+        input: 'reports.yaml',
+        schema: 'zod',
+        defineHandler: { split: 'handlers' },
+      } as const
+      await prepend(config, 'src/handlers/reports.ts')
+      const handlers = `import { defineHandler } from 'hono/handler'
+
+export const getReportsDailyStatsHandler2 = defineHandler(async (c) => {})
+
+export const getReportsDailyStatsHandler = defineHandler(async (c) => c.text('B'))
+`
+      const entry = `import { Hono } from 'hono'
+import { getReportsDailyStatsHandler2, getReportsDailyStatsHandler } from './handlers'
+
+export const app = new Hono()
+
+export const api = app
+  .get('/reports/daily-stats', getReportsDailyStatsHandler2)
+  .get('/reports/daily_stats', getReportsDailyStatsHandler)
+
+export default app
+`
+      expect(read('src/handlers/reports.ts')).toBe(handlers)
+      expect(read('src/index.ts')).toBe(entry)
+      await Effect.runPromise(Effect.provide(hono(config), NodeFileSystem.layer))
+      expect(read('src/handlers/reports.ts')).toBe(handlers)
+      expect(read('src/index.ts')).toBe(entry)
+    })
+
+    it('keeps the name and the handler of the route there before, with the handlers inline', async () => {
+      const config = { input: 'reports.yaml', schema: 'zod', defineHandler: {} } as const
+      await prepend(config, 'src/index.ts')
+      const entry = `import { Hono } from 'hono'
+import { defineHandler } from 'hono/handler'
+
+export const app = new Hono()
+
+const getReportsDailyStatsHandler2 = defineHandler(async (c) => {})
+
+const getReportsDailyStatsHandler = defineHandler(async (c) => c.text('B'))
+
+export const api = app
+  .get('/reports/daily-stats', getReportsDailyStatsHandler2)
+  .get('/reports/daily_stats', getReportsDailyStatsHandler)
+
+export default app
+`
+      expect(read('src/index.ts')).toBe(entry)
+      await Effect.runPromise(Effect.provide(hono(config), NodeFileSystem.layer))
+      expect(read('src/index.ts')).toBe(entry)
+    })
+  })
+
   describe('defineHandler: { split: true }', () => {
     const config = {
       input: 'slugs.yaml',

@@ -8,6 +8,7 @@ import {
   mergeHandlerFile,
   mergeInlineAppFile,
   mergeRouteBodies,
+  registeredHandlers,
   writtenHandlers,
 } from './index.js'
 
@@ -3140,6 +3141,35 @@ describe('writtenHandlers', () => {
     expect(
       writtenHandlers("const getPetsHandler = defineHandler((c) => c.json('x')", names),
     ).toStrictEqual([])
+  })
+})
+
+describe('registeredHandlers', () => {
+  it('reads the name each route of an entry is registered by, behind its middleware, in each group', () => {
+    const code = [
+      "import { Hono } from 'hono'",
+      "import { getPetsHandler, getReportsHandler2 } from './handlers'",
+      '',
+      "export const app = new Hono().basePath('/api')",
+      '',
+      "export const pets = app.get('/pets', auth, getPetsHandler).post('/pets', (c) => c.json(null))",
+      '',
+      "export const reports = app.get('/reports/:id', getReportsHandler2)",
+      '',
+      "app.on('PURGE', '/cache', purgeHandler)",
+      '',
+      'export default app',
+      '',
+    ].join('\n')
+    expect(registeredHandlers(code)).toStrictEqual([
+      { method: 'get', path: '/pets', name: 'getPetsHandler' },
+      { method: 'get', path: '/reports/:id', name: 'getReportsHandler2' },
+      { method: 'purge', path: '/cache', name: 'purgeHandler' },
+    ])
+  })
+
+  it('reads nothing of a file that does not parse', () => {
+    expect(registeredHandlers("app.get('/pets', getPetsHandler")).toStrictEqual([])
   })
 })
 

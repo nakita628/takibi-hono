@@ -7,6 +7,7 @@ import {
   makeRegisteredAppCode,
   nameGroups,
   nameHandlers,
+  nameOperations,
 } from './handler.js'
 
 const components = {
@@ -724,6 +725,57 @@ describe('nameGroups', () => {
     ],
   ])('%j, sorted, are the groups %j', (fileNames, expected) => {
     expect([...fileNames].sort().map(nameGroups(fileNames))).toStrictEqual(expected)
+  })
+})
+
+/** A GET route of `path`, as `collectRoutes` hands it. */
+function getRoute(path: string) {
+  return { method: 'get', path, parameters: [], operation: { responses: {} } } as const
+}
+
+describe('nameOperations', () => {
+  it.each([
+    [
+      'numbers the name a route behind another takes',
+      ['/a-b', '/a_b'],
+      {},
+      ['getABHandler', 'getABHandler2'],
+    ],
+    [
+      'keeps the name of the route there before, which the route in front of it does not take (#199)',
+      ['/a-b', '/a_b'],
+      { 'get /a_b': 'getABHandler' },
+      ['getABHandler2', 'getABHandler'],
+    ],
+    [
+      'keeps a number once the route it numbered against is gone',
+      ['/a_b'],
+      { 'get /a_b': 'getABHandler2' },
+      ['getABHandler2'],
+    ],
+    ["keeps no name of the user's own", ['/pets'], { 'get /pets': 'listPets' }, ['getPetsHandler']],
+    [
+      'keeps no name of another route',
+      ['/pets', '/users'],
+      { 'get /pets': 'getUsersHandler' },
+      ['getPetsHandler', 'getUsersHandler'],
+    ],
+    [
+      'keeps no number the generator never gives',
+      ['/pets'],
+      { 'get /pets': 'getPetsHandler1' },
+      ['getPetsHandler'],
+    ],
+    [
+      'gives a name registered for two routes to the first of them',
+      ['/a-b', '/a_b'],
+      { 'get /a-b': 'getABHandler', 'get /a_b': 'getABHandler' },
+      ['getABHandler', 'getABHandler2'],
+    ],
+  ])('%s', (_, paths, registered, expected) => {
+    const routes = paths.map(getRoute)
+    const names = nameOperations(routes, new Map(Object.entries(registered)))
+    expect(routes.map((route) => names.get(`get ${route.path}`))).toStrictEqual(expected)
   })
 })
 

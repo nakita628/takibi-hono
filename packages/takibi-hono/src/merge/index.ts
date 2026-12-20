@@ -1218,6 +1218,21 @@ function routeKeyOf(call: { readonly method: string; readonly routePath: string 
 }
 
 /**
+ * The name an app entry registers the handler of each route by, `.get('/pets', getPetsHandler)`,
+ * in `api`, a group or a chain on `app`: the names an earlier run gave the handlers, which the
+ * handler files and the entry declare them under. Nothing for a route registered by what is no
+ * name, nor for a file that does not parse.
+ */
+export function registeredHandlers(code: string): readonly HandlerName[] {
+  const source = parseSnippet(code)
+  if (source.errors.length > 0) return []
+  return routeCalls(source).flatMap((route) => {
+    const name = handlerNameOf(route)
+    return name === undefined ? [] : [{ method: route.method, path: route.routePath, name }]
+  })
+}
+
+/**
  * The routes a handler file holds a handler of, as `method:path`: the routes it calls, and those
  * whose handler it declares apart under the name of the route (`names`). `undefined` for a file
  * that does not parse.
