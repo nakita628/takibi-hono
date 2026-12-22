@@ -3366,6 +3366,72 @@ describe('mergeHandlerFile: a local of the user’s whose name ends in Handler',
   })
 })
 
+describe('mergeHandlerFile: a local of the user’s named as the handler of a route added later (#216)', () => {
+  it.each([
+    ['after', ['/pets/summary', '/pets/count']],
+    ['before', ['/pets/count', '/pets/summary']],
+  ] as const)('leaves the new route its stub, added %s the route of the local', (_, paths) => {
+    const existing = [
+      "import { Hono } from 'hono'",
+      '',
+      "const getPetsCountHandler = () => new Response('summary')",
+      '',
+      "export const petsHandler = new Hono().get('/pets/summary', getPetsCountHandler)",
+      '',
+    ].join('\n')
+    const generated = [
+      "import { Hono } from 'hono'",
+      '',
+      'export const petsHandler = new Hono()',
+      ...paths.map((route) => `  .get('${route}', (c) => {})`),
+      '',
+    ].join('\n')
+    const names = [
+      { method: 'get', path: '/pets/summary', name: 'getPetsSummaryHandler' },
+      { method: 'get', path: '/pets/count', name: 'getPetsCountHandler' },
+    ]
+    const merged = mergeHandlerFile(existing, generated, names)
+    expect(merged).toBe(
+      [
+        "import { Hono } from 'hono'",
+        '',
+        "const getPetsCountHandler = () => new Response('summary')",
+        '',
+        'export const petsHandler = new Hono()',
+        ...paths.map((route) =>
+          route === '/pets/summary'
+            ? "  .get('/pets/summary', getPetsCountHandler)"
+            : "  .get('/pets/count', (c) => {})",
+        ),
+        '',
+      ].join('\n'),
+    )
+    expect(merged.split("new Response('summary')")).toHaveLength(2)
+    expect(mergeHandlerFile(merged, generated, names)).toBe(merged)
+  })
+
+  it('is not carried to another file as the handler of the new route', () => {
+    const existing = [
+      "import { Hono } from 'hono'",
+      '',
+      "const getCountHandler = () => new Response('summary')",
+      '',
+      "export const petsHandler = new Hono().get('/pets/summary', getCountHandler)",
+      '',
+    ].join('\n')
+    const generated = [
+      "import { Hono } from 'hono'",
+      '',
+      "export const countHandler = new Hono().get('/count', (c) => {})",
+      '',
+    ].join('\n')
+    const names = [{ method: 'get', path: '/count', name: 'getCountHandler' }]
+    expect(mergeRouteBodies(existing, generated, undefined, names)).toBe(generated)
+    expect(handlerRouteKeys(existing, names)).toStrictEqual(new Set(['get:/pets/summary']))
+    expect(writtenHandlers(existing, names)).toStrictEqual([])
+  })
+})
+
 describe('mergeRouteBodies: a local handler of the user’s, used by a route that moved', () => {
   it('is carried with the route', () => {
     const existing = [
