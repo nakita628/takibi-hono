@@ -4,8 +4,8 @@
 
 # Authentication
 
-* API Key (apiKey)
-    - Parameter Name: **X-API-Key**, in: header.
+- API Key (apiKey)
+  - Parameter Name: **X-API-Key**, in: header.
 
 <h1 id="petstore-pets">pets</h1>
 
@@ -28,20 +28,20 @@ Lists the pets, newest first.
 
 <h3 id="list-pets-parameters">Parameters</h3>
 
-|Name|In|Type|Required|Description|
-|---|---|---|---|---|
-|limit|query|integer|false|How many pets to return|
-|tag|query|[Tag](#schematag)|false|none|
-|session|cookie|string|false|none|
-|X-Request-Id|header|string|false|none|
+| Name         | In     | Type              | Required | Description             |
+| ------------ | ------ | ----------------- | -------- | ----------------------- |
+| limit        | query  | integer           | false    | How many pets to return |
+| tag          | query  | [Tag](#schematag) | false    | none                    |
+| session      | cookie | string            | false    | none                    |
+| X-Request-Id | header | string            | false    | none                    |
 
 #### Enumerated Values
 
-|Parameter|Value|
-|---|---|
-|tag|dog|
-|tag|cat|
-|tag|bird|
+| Parameter | Value |
+| --------- | ----- |
+| tag       | dog   |
+| tag       | cat   |
+| tag       | bird  |
 
 > Example responses
 
@@ -59,23 +59,23 @@ Lists the pets, newest first.
 
 <h3 id="list-pets-responses">Responses</h3>
 
-|Status|Meaning|Description|Schema|
-|---|---|---|---|
-|200|OK|The pets|Inline|
+| Status | Meaning | Description | Schema |
+| ------ | ------- | ----------- | ------ |
+| 200    | OK      | The pets    | Inline |
 
 <h3 id="list-pets-responseschema">Response Schema</h3>
 
 Status Code **200**
 
-|Name|Type|Required|Restrictions|Description|
-|---|---|---|---|---|
-|*anonymous*|[[Pet](#schemapet)]|false|none|none|
+| Name        | Type                | Required | Restrictions | Description |
+| ----------- | ------------------- | -------- | ------------ | ----------- |
+| _anonymous_ | [[Pet](#schemapet)] | false    | none         | none        |
 
 ### Response Headers
 
-|Status|Header|Type|Format|Description|
-|---|---|---|---|---|
-|200|X-Total-Count|integer||Total number of pets|
+| Status | Header        | Type    | Format | Description          |
+| ------ | ------------- | ------- | ------ | -------------------- |
+| 200    | X-Total-Count | integer |        | Total number of pets |
 
 <aside class="success">
 This operation does not require authentication
@@ -112,20 +112,20 @@ curl http://localhost:3000/api/pets \
 
 <h3 id="create-a-pet-parameters">Parameters</h3>
 
-|Name|In|Type|Required|Description|
-|---|---|---|---|---|
-|X-Request-Id|header|string|false|none|
-|body|body|[NewPet](#schemanewpet)|true|none|
-|» name|body|string|true|none|
-|» tag|body|[Tag](#schematag)|false|none|
+| Name         | In     | Type                    | Required | Description |
+| ------------ | ------ | ----------------------- | -------- | ----------- |
+| X-Request-Id | header | string                  | false    | none        |
+| body         | body   | [NewPet](#schemanewpet) | true     | none        |
+| » name       | body   | string                  | true     | none        |
+| » tag        | body   | [Tag](#schematag)       | false    | none        |
 
 #### Enumerated Values
 
-|Parameter|Value|
-|---|---|
-|» tag|dog|
-|» tag|cat|
-|» tag|bird|
+| Parameter | Value |
+| --------- | ----- |
+| » tag     | dog   |
+| » tag     | cat   |
+| » tag     | bird  |
 
 > Example responses
 
@@ -141,10 +141,10 @@ curl http://localhost:3000/api/pets \
 
 <h3 id="create-a-pet-responses">Responses</h3>
 
-|Status|Meaning|Description|Schema|
-|---|---|---|---|
-|201|Created|Created|[Pet](#schemapet)|
-|400|Bad Request|Bad request|None|
+| Status | Meaning     | Description | Schema            |
+| ------ | ----------- | ----------- | ----------------- |
+| 201    | Created     | Created     | [Pet](#schemapet) |
+| 400    | Bad Request | Bad request | None              |
 
 <aside class="warning">
 To perform this operation, you must be authenticated by means of one of the following methods:
@@ -178,17 +178,17 @@ curl http://localhost:3000/api/ \
 
 <h3 id="health-responses">Responses</h3>
 
-|Status|Meaning|Description|Schema|
-|---|---|---|---|
-|200|OK|OK|Inline|
+| Status | Meaning | Description | Schema |
+| ------ | ------- | ----------- | ------ |
+| 200    | OK      | OK          | Inline |
 
 <h3 id="health-responseschema">Response Schema</h3>
 
 Status Code **200**
 
-|Name|Type|Required|Restrictions|Description|
-|---|---|---|---|---|
-|status|string|true|none|none|
+| Name   | Type   | Required | Restrictions | Description |
+| ------ | ------ | -------- | ------------ | ----------- |
+| status | string | true     | none         | none        |
 
 <aside class="success">
 This operation does not require authentication
@@ -209,15 +209,15 @@ curl http://localhost:3000/api/pets \
 
 <h3 id="pingpets-parameters">Parameters</h3>
 
-|Name|In|Type|Required|Description|
-|---|---|---|---|---|
-|X-Request-Id|header|string|false|none|
+| Name         | In     | Type   | Required | Description |
+| ------------ | ------ | ------ | -------- | ----------- |
+| X-Request-Id | header | string | false    | none        |
 
 <h3 id="pingpets-responses">Responses</h3>
 
-|Status|Meaning|Description|Schema|
-|---|---|---|---|
-|200|OK|OK|None|
+| Status | Meaning | Description | Schema |
+| ------ | ------- | ----------- | ------ |
+| 200    | OK      | OK          | None   |
 
 <aside class="success">
 This operation does not require authentication
@@ -242,9 +242,9 @@ This operation is deprecated
 
 <h3 id="getpet-parameters">Parameters</h3>
 
-|Name|In|Type|Required|Description|
-|---|---|---|---|---|
-|petId|path|integer|true|none|
+| Name  | In   | Type    | Required | Description |
+| ----- | ---- | ------- | -------- | ----------- |
+| petId | path | integer | true     | none        |
 
 > Example responses
 
@@ -268,10 +268,10 @@ This operation is deprecated
 
 <h3 id="getpet-responses">Responses</h3>
 
-|Status|Meaning|Description|Schema|
-|---|---|---|---|
-|200|OK|The pet|[Pet](#schemapet)|
-|404|Not Found|Not found|[Error](#schemaerror)|
+| Status | Meaning   | Description | Schema                |
+| ------ | --------- | ----------- | --------------------- |
+| 200    | OK        | The pet     | [Pet](#schemapet)     |
+| 404    | Not Found | Not found   | [Error](#schemaerror) |
 
 <aside class="success">
 This operation does not require authentication
@@ -292,15 +292,15 @@ curl http://localhost:3000/api/pets/0 \
 
 <h3 id="deletepet-parameters">Parameters</h3>
 
-|Name|In|Type|Required|Description|
-|---|---|---|---|---|
-|petId|path|integer|true|none|
+| Name  | In   | Type    | Required | Description |
+| ----- | ---- | ------- | -------- | ----------- |
+| petId | path | integer | true     | none        |
 
 <h3 id="deletepet-responses">Responses</h3>
 
-|Status|Meaning|Description|Schema|
-|---|---|---|---|
-|204|No Content|Deleted|None|
+| Status | Meaning    | Description | Schema |
+| ------ | ---------- | ----------- | ------ |
+| 204    | No Content | Deleted     | None   |
 
 <aside class="success">
 This operation does not require authentication
@@ -330,18 +330,18 @@ featured: true
 
 <h3 id="uploadphoto-parameters">Parameters</h3>
 
-|Name|In|Type|Required|Description|
-|---|---|---|---|---|
-|petId|path|integer|true|none|
-|body|body|object|false|none|
-|» caption|body|string|true|none|
-|» featured|body|boolean|false|none|
+| Name       | In   | Type    | Required | Description |
+| ---------- | ---- | ------- | -------- | ----------- |
+| petId      | path | integer | true     | none        |
+| body       | body | object  | false    | none        |
+| » caption  | body | string  | true     | none        |
+| » featured | body | boolean | false    | none        |
 
 <h3 id="uploadphoto-responses">Responses</h3>
 
-|Status|Meaning|Description|Schema|
-|---|---|---|---|
-|201|Created|Uploaded|None|
+| Status | Meaning | Description | Schema |
+| ------ | ------- | ----------- | ------ |
+| 201    | Created | Uploaded    | None   |
 
 <aside class="success">
 This operation does not require authentication
@@ -365,24 +365,22 @@ curl http://localhost:3000/api/2024-01/reports \
 > 200 Response
 
 ```json
-[
-  "string"
-]
+["string"]
 ```
 
 <h3 id="listreports-responses">Responses</h3>
 
-|Status|Meaning|Description|Schema|
-|---|---|---|---|
-|200|OK|OK|Inline|
+| Status | Meaning | Description | Schema |
+| ------ | ------- | ----------- | ------ |
+| 200    | OK      | OK          | Inline |
 
 <h3 id="listreports-responseschema">Response Schema</h3>
 
 Status Code **200**
 
-|Name|Type|Required|Restrictions|Description|
-|---|---|---|---|---|
-|*anonymous*|[string]|false|none|none|
+| Name        | Type     | Required | Restrictions | Description |
+| ----------- | -------- | -------- | ------------ | ----------- |
+| _anonymous_ | [string] | false    | none         | none        |
 
 <aside class="success">
 This operation does not require authentication
@@ -408,26 +406,26 @@ This operation does not require authentication
 
 <h3 id="a-pet-was-added-parameters">Parameters</h3>
 
-|Name|In|Type|Required|Description|
-|---|---|---|---|---|
-|body|body|[Pet](#schemapet)|true|none|
-|» id|body|integer|true|none|
-|» name|body|string|true|none|
-|» tag|body|[Tag](#schematag)|false|none|
+| Name   | In   | Type              | Required | Description |
+| ------ | ---- | ----------------- | -------- | ----------- |
+| body   | body | [Pet](#schemapet) | true     | none        |
+| » id   | body | integer           | true     | none        |
+| » name | body | string            | true     | none        |
+| » tag  | body | [Tag](#schematag) | false    | none        |
 
 #### Enumerated Values
 
-|Parameter|Value|
-|---|---|
-|» tag|dog|
-|» tag|cat|
-|» tag|bird|
+| Parameter | Value |
+| --------- | ----- |
+| » tag     | dog   |
+| » tag     | cat   |
+| » tag     | bird  |
 
 <h3 id="a-pet-was-added-responses">Responses</h3>
 
-|Status|Meaning|Description|Schema|
-|---|---|---|---|
-|200|OK|Acknowledged|None|
+| Status | Meaning | Description  | Schema |
+| ------ | ------- | ------------ | ------ |
+| 200    | OK      | Acknowledged | None   |
 
 <aside class="success">
 This operation does not require authentication
@@ -465,19 +463,19 @@ A pet in the store
 
 ### Properties
 
-|Name|Type|Required|Restrictions|Description|
-|---|---|---|---|---|
-|id|integer|true|none|none|
-|name|string|true|none|none|
-|tag|[Tag](#schematag)|false|none|none|
+| Name | Type              | Required | Restrictions | Description |
+| ---- | ----------------- | -------- | ------------ | ----------- |
+| id   | integer           | true     | none         | none        |
+| name | string            | true     | none         | none        |
+| tag  | [Tag](#schematag) | false    | none         | none        |
 
 #### Enumerated Values
 
-|Property|Value|
-|---|---|
-|tag|dog|
-|tag|cat|
-|tag|bird|
+| Property | Value |
+| -------- | ----- |
+| tag      | dog   |
+| tag      | cat   |
+| tag      | bird  |
 
 <h2 id="tocS_NewPet">NewPet</h2>
 <!-- backwards compatibility -->
@@ -495,18 +493,18 @@ A pet in the store
 
 ### Properties
 
-|Name|Type|Required|Restrictions|Description|
-|---|---|---|---|---|
-|name|string|true|none|none|
-|tag|[Tag](#schematag)|false|none|none|
+| Name | Type              | Required | Restrictions | Description |
+| ---- | ----------------- | -------- | ------------ | ----------- |
+| name | string            | true     | none         | none        |
+| tag  | [Tag](#schematag) | false    | none         | none        |
 
 #### Enumerated Values
 
-|Property|Value|
-|---|---|
-|tag|dog|
-|tag|cat|
-|tag|bird|
+| Property | Value |
+| -------- | ----- |
+| tag      | dog   |
+| tag      | cat   |
+| tag      | bird  |
 
 <h2 id="tocS_Error">Error</h2>
 <!-- backwards compatibility -->
@@ -523,6 +521,6 @@ A pet in the store
 
 ### Properties
 
-|Name|Type|Required|Restrictions|Description|
-|---|---|---|---|---|
-|message|string|true|none|none|
+| Name    | Type   | Required | Restrictions | Description |
+| ------- | ------ | -------- | ------------ | ----------- |
+| message | string | true     | none         | none        |
