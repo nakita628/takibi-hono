@@ -97,7 +97,8 @@ export default defineConfig({
   // components: { output: 'src/components/index.ts' },
   // ... or a block per kind: schemas, parameters, headers, responses, requestBodies, examples,
   // securitySchemes, links, callbacks, pathItems, mediaTypes. `split: true` writes a file per
-  // component into the directory.
+  // component into the directory. No output is the app entry (src/index.ts): takibi-hono stops
+  // before it writes anything rather than write the components over your handlers.
   components: {
     schemas: { output: 'src/components/schemas', split: true, exportTypes: true },
     responses: { output: 'src/components/responses.ts' },

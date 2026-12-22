@@ -11,7 +11,7 @@ import { withImports } from '../helper/imports.js'
 import { makeInlineAdapter, makeLibraryImports } from '../helper/library.js'
 import { makeBarrel } from '../utils/index.js'
 import type { Layout, TakibiHonoConfig, Target } from './layout.js'
-import { makeSpecifier } from './layout.js'
+import { LayoutError, makeSpecifier } from './layout.js'
 
 /**
  * A split target gets one file per entry plus an `index.ts` barrel; otherwise the
@@ -129,8 +129,18 @@ export function writeComponents(openapi: OpenAPI, config: TakibiHonoConfig, layo
       (code, file) => withImports(code, [...libraryImports, ...schemaImports(file)]),
     )
   })
+  const files = [...schemaFiles, ...componentFiles]
+  // A file of a split kind takes the name of its entry, which may be the one of the app entry
+  // beside it (`app.ts` for a schema `App`): nothing is written over the entry (#217).
+  const entry = path.resolve(layout.app)
+  const over = files.find((file) => path.resolve(file.path) === entry)
+  if (over !== undefined) {
+    return Effect.fail(
+      new LayoutError({
+        message: `A component would be written over the app entry, ${layout.app}. Set the output of its kind to another directory.`,
+      }),
+    )
+  }
   // One file at a time, stopping at the first failure.
-  return Effect.forEach([...schemaFiles, ...componentFiles], (file) => emit(file.code, file.path), {
-    discard: true,
-  })
+  return Effect.forEach(files, (file) => emit(file.code, file.path), { discard: true })
 }
