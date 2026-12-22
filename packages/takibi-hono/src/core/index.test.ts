@@ -2314,6 +2314,99 @@ export default app
       expect(read('src/index.ts')).toBe(edited)
     })
 
+    describe.each([
+      ['a file', { output: 'src' }],
+      ['a split directory, by its barrel', { output: 'src', split: true }],
+    ] as const)('components.schemas of %s that is the app entry (#217)', (_kind, schemas) => {
+      const NO_SCHEMA = `openapi: 3.1.0
+info: { title: Pets, version: '1' }
+paths:
+  /pets:
+    get:
+      responses:
+        '204': { description: Done }
+`
+      const overlapping = { ...config, input: 'pets.yaml', components: { schemas } } as const
+
+      it('refuses the layout while the document has no schema, and writes nothing', async () => {
+        await fsp.writeFile('pets.yaml', NO_SCHEMA)
+        const error = await Effect.runPromise(
+          Effect.flip(Effect.provide(hono(overlapping), NodeFileSystem.layer)),
+        )
+        expect(error).toBeInstanceOf(LayoutError)
+        expect(error.message).toBe(
+          'components.schemas.output is the app entry, src/index.ts: the components would be written over the handlers and the middleware of the entry. Set components.schemas.output to another file or directory.',
+        )
+        expect(fs.existsSync('src')).toBe(false)
+      })
+
+      it('keeps the handler of an entry when the document gets its first schema', async () => {
+        await fsp.writeFile('pets.yaml', NO_SCHEMA)
+        await Effect.runPromise(
+          Effect.provide(hono({ ...config, input: 'pets.yaml' }), NodeFileSystem.layer),
+        )
+        const written = `import { Hono } from 'hono'
+import { defineHandler } from 'hono/handler'
+
+export const app = new Hono().basePath('/api')
+
+const getPetsHandler = defineHandler(async (c) => {})
+
+export const api = app.get('/pets', getPetsHandler)
+
+export default app
+`
+        expect(read('src/index.ts')).toBe(written)
+        const edited = written.replace('(async (c) => {})', '(async (c) => c.body(null, 204))')
+        await fsp.writeFile('src/index.ts', edited)
+        await fsp.writeFile(
+          'pets.yaml',
+          `${NO_SCHEMA}components:\n  schemas:\n    Pet: { type: string }\n`,
+        )
+        const error = await Effect.runPromise(
+          Effect.flip(Effect.provide(hono(overlapping), NodeFileSystem.layer)),
+        )
+        expect(error).toBeInstanceOf(LayoutError)
+        expect(list('src')).toStrictEqual(['index.ts'])
+        expect(read('src/index.ts')).toBe(edited)
+      })
+    })
+
+    it('refuses a file of a split kind that would be written over a named app entry (#217)', async () => {
+      await fsp.writeFile(
+        'pets.yaml',
+        `openapi: 3.1.0
+info: { title: Pets, version: '1' }
+paths:
+  /pets:
+    get:
+      responses:
+        '204': { description: Done }
+components:
+  schemas:
+    App: { type: string }
+`,
+      )
+      const error = await Effect.runPromise(
+        Effect.flip(
+          Effect.provide(
+            hono({
+              ...config,
+              input: 'pets.yaml',
+              defineHandler: { output: 'src/app.ts' },
+              components: { schemas: { output: 'src', split: true } },
+            }),
+            NodeFileSystem.layer,
+          ),
+        ),
+      )
+      expect(error).toBeInstanceOf(LayoutError)
+      expect(error.message).toBe(
+        'A component would be written over the app entry, src/app.ts. Set the output of its kind to another directory.',
+      )
+      expect(fs.existsSync('src')).toBe(false)
+    })
+
     it('chains the routes of each group on the one instance under the top-level split, and writes a client per group', async () => {
       await Effect.runPromise(
         Effect.provide(

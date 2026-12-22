@@ -20,7 +20,7 @@ import {
   writeRegisteredApp,
 } from './handlers.js'
 import type { TakibiHonoConfig } from './layout.js'
-import { checkPackages, resolveLayout } from './layout.js'
+import { checkOutputs, checkPackages, resolveLayout } from './layout.js'
 import { makePackageRoot } from './packages.js'
 
 /**
@@ -85,6 +85,7 @@ function write(
 ) {
   return Effect.gen(function* () {
     const layout = { ...shape, packageRoot: yield* makePackageRoot(shape) }
+    yield* checkOutputs(layout)
     yield* checkPackages(openapi, layout)
     yield* checkReferences(openapi, config)
     const names = yield* readHandlerNames(openapi, layout)

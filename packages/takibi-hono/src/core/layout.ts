@@ -340,6 +340,30 @@ export function makeHandlersSpecifier(layout: Layout) {
 }
 
 /**
+ * Fails when a components module is the app entry: the file `components.output` or a
+ * `components.<kind>.output` names, or the `index.ts` barrel of a split kind. The components
+ * would be written over the entry, and the merge of the entry would then read them in place of
+ * the handlers and the middleware the user wrote there (#217). Whatever the document declares:
+ * a kind it has no entry of yet writes nothing, until it has one. The one file of
+ * `defineHandler` that holds the components too is written by one writer, and is no overlap.
+ */
+export function checkOutputs(layout: Layout) {
+  if (layout.single && layout.aggregate === layout.app) return Effect.void
+  const app = path.resolve(layout.app)
+  const kind = KINDS.find((key) => {
+    const target = layout.targets[key]
+    return target !== undefined && path.resolve(targetModule(target)) === app
+  })
+  if (kind === undefined) return Effect.void
+  const key = layout.aggregate === undefined ? `components.${kind}.output` : 'components.output'
+  return Effect.fail(
+    new LayoutError({
+      message: `${key} is the app entry, ${layout.app}: the components would be written over the handlers and the middleware of the entry. Set ${key} to another file or directory.`,
+    }),
+  )
+}
+
+/**
  * Fails when a generated file would import an output of another package that names no
  * `package`: the import could not be written. The handlers (or, with `defineHandler`, the
  * app) import the schemas, and the handlers the responses; every other component kind
