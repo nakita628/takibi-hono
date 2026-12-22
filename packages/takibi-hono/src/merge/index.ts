@@ -399,13 +399,20 @@ function isRedeclared(statement: Statement, generatedNames: ReadonlySet<string>)
  * The handlers a file declares apart, each under the name of its route (`names`):
  * `export const getPetsHandler = defineHandler({...})(handler)`, or whatever the user made of
  * it under that name — `.respondWith(...)` behind it, a function of theirs around it, a handler
- * of their own.
+ * of their own. A declaration the file registers for another route is the handler of that
+ * route, whatever its name: a local of the user's (`const getPetsCountHandler`, registered for
+ * `/pets/summary`) is not the handler of a route the document names that way later (#216).
  */
 function declaredHandlers(source: Source, names: readonly HandlerName[]) {
   const inits = new Map(variableInits(source).map((decl) => [decl.name, decl]))
+  if (!names.some((handler) => inits.has(handler.name))) return []
+  const registered = Map.groupBy(routeCalls(source), handlerNameOf)
   return names.flatMap(({ method, path, name }) => {
     const decl = inits.get(name)
-    return decl === undefined ? [] : [{ method, routePath: path, decl }]
+    if (decl === undefined) return []
+    const key = routeKeyOf({ method, routePath: path })
+    const elsewhere = (registered.get(name) ?? []).some((route) => routeKeyOf(route) !== key)
+    return elsewhere ? [] : [{ method, routePath: path, decl }]
   })
 }
 
