@@ -20,5 +20,5 @@ catalog:
 allowBuilds:
   esbuild: false
 minimumReleaseAgeExclude:
-  - oas-truth@0.23.2
-  - schema-truth@0.19.10
+  - oas-truth@0.24.5
+  - schema-truth@0.25.0
