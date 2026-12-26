@@ -40,7 +40,7 @@
     "hono-takibi": "0.37.0",
     "oas-truth": "^0.24.5",
     "oxc-parser": "^0.162.0",
-    "oxfmt": "^0.79.0"
+    "oxfmt": "^0.83.0"
   },
   "devDependencies": {
     "@types/node": "26.6.12",
