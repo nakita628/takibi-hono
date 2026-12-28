@@ -137,6 +137,22 @@ op users(): string[];
 `
 }
 
+/** A document of `/health`, and of `/pets` as `Alias`, an entry of the components, has it. */
+function aliasSpec(alias: string) {
+  return `openapi: 3.1.1
+info: { title: Store, version: 1.0.0 }
+paths:
+  /pets: { $ref: '#/components/pathItems/Alias' }
+  /health:
+    get: { responses: { '200': { description: ok } } }
+components:
+  pathItems:
+    Pets:
+      get: { responses: { '200': { description: ok } } }
+    Alias: { ${alias} }
+`
+}
+
 /** Gives the handler of `/realTimeEvents` a body, whatever file it is in. */
 async function implement(file: string) {
   await fsp.writeFile(file, read(file).replace('(c) => {})', "(c) => c.text('live'))"))
@@ -404,6 +420,120 @@ export const api = app.route('/', petsHandler).route('/', usersHandler)
 
 export default app
 `)
+  })
+
+  describe('a Path Item behind a $ref (#235)', () => {
+    const plain = "$ref: '#/components/pathItems/Pets'"
+    const described = `${plain}, description: Shared`
+
+    it.each([
+      ['a description is written beside the $ref of the alias', plain, described],
+      ['the description is taken away again', described, plain],
+    ])('keeps its handlers, and serves them, when %s', async (_, before, after) => {
+      const config = { input: 'openapi.yaml', schema: 'zod' } as const
+      await fsp.writeFile('openapi.yaml', aliasSpec(before))
+      await Effect.runPromise(Effect.provide(hono(config), NodeFileSystem.layer))
+      await fill('src/handlers/pets.ts', "'/pets'", "(c) => c.text('KEEP')")
+
+      await fsp.writeFile('openapi.yaml', aliasSpec(after))
+      await Effect.runPromise(Effect.provide(hono(config), NodeFileSystem.layer))
+      expect(read('src/handlers/pets.ts')).toBe(`import { Hono } from 'hono'
+
+export const petsHandler = new Hono().get('/pets', (c) => c.text('KEEP'))
+`)
+      expect(read('src/index.ts')).toBe(`import { Hono } from 'hono'
+import { petsHandler, healthHandler } from './handlers'
+
+const app = new Hono()
+
+export const api = app.route('/', petsHandler).route('/', healthHandler)
+
+export default app
+`)
+    })
+
+    it('calls every operation of it from rpc, those beside the $ref included', async () => {
+      await fsp.writeFile(
+        'openapi.yaml',
+        aliasSpec(`${described}, put: { responses: { '204': { description: updated } } }`),
+      )
+      await Effect.runPromise(
+        Effect.provide(
+          hono({
+            input: 'openapi.yaml',
+            schema: 'zod',
+            client: { output: 'src/client.ts', baseUrl: '/' },
+            rpc: { output: 'src/rpc.ts' },
+          }),
+          NodeFileSystem.layer,
+        ),
+      )
+      expect(read('src/handlers/pets.ts')).toBe(`import { Hono } from 'hono'
+
+export const petsHandler = new Hono().get('/pets', (c) => {}).put('/pets', (c) => {})
+`)
+      expect([...read('src/rpc.ts').matchAll(/client\.\w+\.\$\w+/gu)].map(String)).toStrictEqual([
+        'client.pets.$get',
+        'client.pets.$put',
+        'client.health.$get',
+      ])
+    })
+
+    it.each([
+      [
+        'leads back to itself',
+        "$ref: '#/paths/~1pets', description: Shared",
+        'Cyclic path item reference: #/components/pathItems/Alias -> #/paths/~1pets -> #/components/pathItems/Alias',
+      ],
+      [
+        'names an Object of another kind',
+        "$ref: '#/paths/~1health/get', description: Shared",
+        'Not a Path Item Object: #/paths/~1health/get',
+      ],
+    ])('stops at one whose $ref %s, and keeps its handlers', async (_, alias, cause) => {
+      const config = { input: 'openapi.yaml', schema: 'zod' } as const
+      await fsp.writeFile('openapi.yaml', aliasSpec(plain))
+      await Effect.runPromise(Effect.provide(hono(config), NodeFileSystem.layer))
+      await fill('src/handlers/pets.ts', "'/pets'", "(c) => c.text('KEEP')")
+      const files = list('.')
+      const written = files.map(read)
+
+      await fsp.writeFile('openapi.yaml', aliasSpec(alias))
+      const error = await Effect.runPromise(
+        Effect.flip(Effect.provide(hono(config), NodeFileSystem.layer)),
+      )
+      expect(error).toStrictEqual(
+        new OpenAPIError({
+          message: `/pets: ${cause}. Point the $ref at the Path Item it stands for: read without it, the path would have no route, and its handlers would be removed.`,
+        }),
+      )
+      expect(list('.')).toStrictEqual(files)
+      expect(files.map(read)).toStrictEqual(written)
+    })
+
+    it('stops at such a webhook only where the webhooks are written', async () => {
+      await fsp.writeFile(
+        'openapi.yaml',
+        `openapi: 3.1.1
+info: { title: Store, version: 1.0.0 }
+webhooks:
+  newPet: { $ref: '#/info' }
+`,
+      )
+      const config = { input: 'openapi.yaml', schema: 'zod' } as const
+      const error = await Effect.runPromise(
+        Effect.flip(Effect.provide(hono({ ...config, openapi: true }), NodeFileSystem.layer)),
+      )
+      expect(error).toStrictEqual(
+        new OpenAPIError({
+          message:
+            '/newPet: Not a Path Item Object: #/info. Point the $ref at the Path Item it stands for: read without it, the path would have no route, and its handlers would be removed.',
+        }),
+      )
+      expect(list('.')).toStrictEqual([])
+      await Effect.runPromise(Effect.provide(hono(config), NodeFileSystem.layer))
+      expect(list('.')).toStrictEqual(['src/index.ts'])
+    })
   })
 
   it('keeps a handler file no path maps to while it holds a value of the user’s named …Handler', async () => {

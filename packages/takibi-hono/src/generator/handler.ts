@@ -25,6 +25,7 @@ import type { ImportEntry } from '../helper/imports.js'
 import { withImports } from '../helper/imports.js'
 import { getLibrary, makeInlineAdapter, makeLibraryImports } from '../helper/library.js'
 import type { Route } from '../helper/operations.js'
+import { wireName } from '../helper/operations.js'
 import { freeName, toHandlerVarName, toOperationVarName } from '../utils/index.js'
 
 type HandlerContext = {
@@ -293,14 +294,6 @@ function makeDescribeRoute(
       : [],
   )
   return `describeRoute(${valueToCode(doc, new Map([...contents, ...headers, ...references]), identifiers)})`
-}
-
-/**
- * The key Hono's validator reads a parameter under: header names are case-insensitive and Hono
- * hands them over lowercased, so `X-Rate-Limit` is read as `x-rate-limit`.
- */
-function wireName(parameter: { readonly name: string; readonly in: string }) {
-  return parameter.in === 'header' ? parameter.name.toLowerCase() : parameter.name
 }
 
 type TextRefContext = {

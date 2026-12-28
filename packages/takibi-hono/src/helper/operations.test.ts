@@ -6,6 +6,7 @@ import {
   makeHandlerFileName,
   nameHandlerFiles,
   pathItemsOf,
+  resolvePathItem,
 } from './operations.js'
 
 const ok = { responses: { '200': { description: 'ok' } } }
@@ -50,6 +51,114 @@ describe('collectRoutes', () => {
       ],
       ['shared', [{ method: 'delete', path: '/shared', operation: ok, parameters: [] }]],
     ])
+  })
+})
+
+/** A document with `pathItems` among its components, and `paths`. */
+function documentOf(
+  paths: Readonly<{ [path: string]: unknown }>,
+  pathItems: Readonly<{ [name: string]: unknown }> = {},
+) {
+  return {
+    openapi: '3.1.1',
+    info: { title: 't', version: '1' },
+    paths,
+    components: { pathItems, schemas: { Pet: { type: 'object', description: 'a pet' } } },
+  } as never
+}
+
+describe('a Path Item behind a $ref (#235)', () => {
+  const created = { responses: { '201': { description: 'created' } } }
+  const page = { name: 'page', in: 'query', schema: { type: 'integer' } }
+  const tenant = { name: 'X-Tenant', in: 'header', required: true, schema: { type: 'string' } }
+
+  it.each([
+    ['one of the components', '#/components/pathItems/Pets'],
+    ['an alias with a description of its own', '#/components/pathItems/Alias'],
+    ['an alias of the alias', '#/components/pathItems/Again'],
+    [
+      'one under a name with a space, a slash and a percent sign',
+      '#/components/pathItems/100%25%20of~1it',
+    ],
+    ['one under a name whose percent sign is not encoded', '#/components/pathItems/100%'],
+    ['the one of another path, as a file two paths share is', '#/paths/~1animals'],
+  ])('is the one it names: %s', (_, $ref) => {
+    const Pets = { get: ok }
+    const pathItems = {
+      Pets,
+      Alias: { $ref: '#/components/pathItems/Pets', description: 'Shared' },
+      Again: { $ref: '#/components/pathItems/Alias', summary: 'Shared again' },
+      '100% of/it': Pets,
+      '100%': Pets,
+    }
+    const doc = documentOf({ '/pets': { $ref }, '/animals': Pets }, pathItems)
+    expect(collectRoutes(doc).get('pets')).toStrictEqual([
+      { method: 'get', path: '/pets', operation: ok, parameters: [] },
+    ])
+  })
+
+  it('keeps what stands beside the $ref, in place of what it names of the same method, or of the same name and location', () => {
+    const own = { ...tenant, name: 'x-tenant', required: false }
+    const doc = documentOf(
+      {
+        '/pets': {
+          $ref: '#/components/pathItems/Alias',
+          summary: 'Pets',
+          put: created,
+          parameters: [own],
+        },
+      },
+      {
+        Pets: { get: ok, put: ok, summary: 'Shared', parameters: [page, tenant] },
+        Alias: { $ref: '#/components/pathItems/Pets', post: created },
+      },
+    )
+    expect(pathItemsOf(doc)).toStrictEqual({
+      '/pets': { get: ok, put: created, summary: 'Pets', parameters: [own, page], post: created },
+    })
+  })
+
+  it('serves the operations of a webhook', () => {
+    expect(
+      collectWebhookRoutes({
+        openapi: '3.1.1',
+        info: { title: 't', version: '1' },
+        webhooks: { newPet: { $ref: '#/components/pathItems/Alias' } },
+        components: {
+          pathItems: {
+            Pets: { post: ok },
+            Alias: { $ref: '#/components/pathItems/Pets', description: 'Shared' },
+          },
+        },
+      } as never),
+    ).toStrictEqual([{ method: 'post', path: '/newPet', operation: ok, parameters: [] }])
+  })
+
+  it.each([
+    [
+      '#/components/pathItems/Self',
+      'Cyclic path item reference: #/components/pathItems/Self -> #/components/pathItems/Self',
+    ],
+    [
+      '#/components/pathItems/One',
+      'Cyclic path item reference: #/components/pathItems/One -> #/components/pathItems/Two -> #/components/pathItems/One',
+    ],
+    ['#/components/schemas/Pet', 'Not a Path Item Object: #/components/schemas/Pet'],
+    ['#/paths/~1animals/get', 'Not a Path Item Object: #/paths/~1animals/get'],
+    ['#/info/title', 'Not a Path Item Object: #/info/title'],
+    ['#/components/pathItems/None', 'Not a Path Item Object: #/components/pathItems/None'],
+    ['pets.yaml', 'Not a Path Item Object: pets.yaml'],
+  ])('does not follow %s, and says why', ($ref, error) => {
+    const doc = documentOf(
+      { '/animals': { get: ok }, '/pets': { $ref } },
+      {
+        Self: { $ref: '#/components/pathItems/Self' },
+        One: { $ref: '#/components/pathItems/Two' },
+        Two: { $ref: '#/components/pathItems/One', description: 'two' },
+      },
+    )
+    expect(resolvePathItem({ $ref } as never, doc)).toStrictEqual({ ok: false, error })
+    expect(pathItemsOf(doc)).toStrictEqual({ '/animals': { get: ok }, '/pets': { $ref } })
   })
 })
 

@@ -39,7 +39,8 @@ export function hono(config: TakibiHonoConfig) {
   return Effect.gen(function* () {
     const parsed = yield* parseOpenAPI(config.input)
     // Every generator below, the client generators included, reads `paths` as the Path Items
-    // of the document: without the extensions it may carry, and empty when it is left out.
+    // of the document: each in place of its `$ref`, which the client generators do not follow,
+    // without the extensions it may carry, and empty when it is left out.
     const openapi = { ...parsed, paths: pathItemsOf(parsed) }
     const shape = resolveLayout(config)
     const format = config.format ?? {}

@@ -325,11 +325,15 @@ media type is not validated, and with `typebox` neither is one given by `content
 
 A parameter, a request body or a response written as a `$ref` is validated as the Object it
 names, through an alias with a description of its own
-(`PageSize: { $ref: '#/components/parameters/Limit', description: 'Page size' }`). A `$ref` that
-names an Object of another kind, or leads back to itself, stops takibi-hono before it writes
-anything, since the route would not check what it names. So does a TypeSpec program the OpenAPI
-emitter reports an error for, such as a `@route` with a query string, which the emitter leaves
-out of the document.
+(`PageSize: { $ref: '#/components/parameters/Limit', description: 'Page size' }`). A path
+written as a `$ref` has the operations of the Path Item it names in the same way, with what
+stands beside the `$ref`: an operation of its own, or a parameter, in place of the named one of
+the same method, or of the same name and location.
+
+A `$ref` that names an Object of another kind, or leads back to itself, stops takibi-hono before
+it writes anything, since the route would not check what it names, or would be gone with its
+handler. So does a TypeSpec program the OpenAPI emitter reports an error for, such as a `@route`
+with a query string, which the emitter leaves out of the document.
 
 ## Regeneration
 

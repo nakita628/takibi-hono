@@ -1,0 +1,8 @@
+get:
+  parameters:
+    - name: age
+      in: query
+      schema: { type: integer }
+  responses:
+    '200':
+      description: The animals.
