@@ -308,8 +308,13 @@ type TextRefContext = {
  * a parameter or form field pointing at an integer component would be validated as a number
  * it never arrives as. A component whose expression is the same either way (a string enum)
  * stays a reference, and so keeps its `$ref` in the document; a recursive one stays too.
+ *
+ * A boolean schema, which OpenAPI 3.1 takes wherever a schema goes and the type of a schema
+ * leaves out, holds no reference and stays as it is: spread into an object, `false` would be
+ * `{}`, which takes any value (#225).
  */
 function inlineTextRefs(schema: Schema, context: TextRefContext): Schema {
+  if (!isRecord(schema)) return schema
   const name =
     schema.$ref?.startsWith('#/components/schemas/') === true
       ? schemaRefToName(schema.$ref)
@@ -332,8 +337,13 @@ function inlineTextRefs(schema: Schema, context: TextRefContext): Schema {
  * name, a property in both merged the same way, so that what the reference requires stays
  * required; any other keyword beside the reference stands over the referenced one. Not an
  * `allOf`: the two halves would each read the text, and two coerced readings do not merge.
+ * Where one of the two is a boolean schema, `false` takes no value whatever the other says,
+ * and `true` leaves it to the other.
  */
 function withSiblings(base: Schema, siblings: Schema): Schema {
+  if (!isRecord(base) || !isRecord(siblings)) {
+    return Object.is(base, false) || Object.is(siblings, true) ? base : siblings
+  }
   const required = [...new Set([...(base.required ?? []), ...(siblings.required ?? [])])]
   const [ours, theirs] = [base.properties, siblings.properties]
   const properties =

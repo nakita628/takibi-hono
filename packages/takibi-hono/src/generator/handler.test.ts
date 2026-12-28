@@ -1322,6 +1322,149 @@ export const uploadsHandler=new Hono().post('/uploads',sValidator('form',z.objec
   })
 })
 
+describe('makeHandlerCode: a boolean schema where the text of a request is read (#225)', () => {
+  // OpenAPI 3.1 takes `true` and `false` wherever a schema goes: `false` takes no value.
+  const context = {
+    lib: 'zod',
+    openapi: false,
+    document: {
+      components: {
+        schemas: {
+          Upload: {
+            type: 'object',
+            properties: {
+              count: { type: 'integer' },
+              title: { type: 'string' },
+              note: true,
+              legacyId: false,
+            },
+          },
+        },
+      },
+    } as never,
+    responseRefs: false,
+    imports: [],
+  } as const
+
+  it.each([
+    [
+      'zod',
+      `import{sValidator}from'@hono/standard-validator'
+import*as z from'zod'
+
+export const uploadsHandler=new Hono().post('/uploads',sValidator('form',z.union([z.never(),z.object({name:z.string()})])),(c)=>{})`,
+    ],
+    [
+      'valibot',
+      `import{sValidator}from'@hono/standard-validator'
+import*as v from'valibot'
+
+export const uploadsHandler=new Hono().post('/uploads',sValidator('form',v.union([v.never(),v.object({name:v.string()})])),(c)=>{})`,
+    ],
+    [
+      'typebox',
+      `import{tbValidator}from'@hono/typebox-validator'
+import{Type}from'typebox'
+
+export const uploadsHandler=new Hono().post('/uploads',tbValidator('form',Type.Union([Type.Never(),Type.Object({name:Type.String()})])),(c)=>{})`,
+    ],
+    [
+      'arktype',
+      `import{sValidator}from'@hono/standard-validator'
+import{type}from'arktype'
+
+export const uploadsHandler=new Hono().post('/uploads',sValidator('form',type("never").or(type({name:"string"}))),(c)=>{})`,
+    ],
+    [
+      'effect',
+      `import{sValidator}from'@hono/standard-validator'
+import{Schema}from'effect'
+
+export const uploadsHandler=new Hono().post('/uploads',sValidator('form',Schema.toStandardSchemaV1(Schema.Union([Schema.Never,Schema.Struct({name:Schema.String})]))),(c)=>{})`,
+    ],
+  ] as const)('%s: a false member of anyOf takes no form', (lib, expected) => {
+    expect(
+      makeHandlerCode(
+        'uploadsHandler',
+        postUpload({
+          type: 'object',
+          anyOf: [
+            false,
+            { type: 'object', required: ['name'], properties: { name: { type: 'string' } } },
+          ],
+        }),
+        { ...context, lib },
+      ),
+    ).toBe(`import{Hono}from'hono'
+${expected}`)
+  })
+
+  it('refuses a property of a form whose schema is false', () => {
+    expect(
+      makeHandlerCode(
+        'uploadsHandler',
+        postUpload({
+          type: 'object',
+          additionalProperties: false,
+          properties: { name: { type: 'string' }, legacyId: false },
+        }),
+        context,
+      ),
+    ).toBe(`import{Hono}from'hono'
+import{sValidator}from'@hono/standard-validator'
+import*as z from'zod'
+
+export const uploadsHandler=new Hono().post('/uploads',sValidator('form',z.strictObject({name:z.string().exactOptional(),legacyId:z.never().exactOptional()})),(c)=>{})`)
+  })
+
+  it('keeps false over what the other side of a $ref says of the property, and true under it', () => {
+    expect(
+      makeHandlerCode(
+        'uploadsHandler',
+        postUpload({
+          $ref: '#/components/schemas/Upload',
+          properties: {
+            count: true,
+            title: false,
+            note: { type: 'string' },
+            legacyId: { type: 'string' },
+          },
+        }),
+        context,
+      ),
+    ).toBe(`import{Hono}from'hono'
+import{sValidator}from'@hono/standard-validator'
+import*as z from'zod'
+
+export const uploadsHandler=new Hono().post('/uploads',sValidator('form',z.object({count:z.preprocess((val)=>typeof val==='string'&&/^-?(?:0|[1-9]\\d*)$/.test(val)?globalThis.Number(val):val,z.number().int()).exactOptional(),title:z.never().exactOptional(),note:z.string().exactOptional(),legacyId:z.never().exactOptional()})),(c)=>{})`)
+  })
+
+  it('a false member of the anyOf of a query parameter takes no value either', () => {
+    expect(
+      makeHandlerCode(
+        'petsHandler',
+        [
+          {
+            method: 'get',
+            path: '/pets',
+            parameters: [],
+            operation: {
+              parameters: [
+                { name: 'page', in: 'query', schema: { anyOf: [false, { type: 'integer' }] } },
+              ],
+            },
+          },
+        ] as never,
+        context,
+      ),
+    ).toBe(`import{Hono}from'hono'
+import{sValidator}from'@hono/standard-validator'
+import*as z from'zod'
+
+export const petsHandler=new Hono().get('/pets',sValidator('query',z.object({page:z.union([z.never(),z.preprocess((val)=>typeof val==='string'&&/^-?(?:0|[1-9]\\d*)$/.test(val)?globalThis.Number(val):val,z.number().int())]).exactOptional()})),(c)=>{})`)
+  })
+})
+
 describe('makeHandlerCode: a component that names another, with a description of its own', () => {
   // The bundle keeps such an alias as it is written: a `$ref` with no `name`, `in` or `content`
   // beside it (nakita628/truth#620, #642, #657).
