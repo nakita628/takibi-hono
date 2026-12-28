@@ -7,6 +7,7 @@ import type {
   ParamIn,
   Schema,
   SchemaLib,
+  ToExpressionOptions,
 } from 'oas-truth'
 import {
   isRecord,
@@ -234,6 +235,8 @@ function makeDescribeRoute(
   options: {
     readonly responseRefs: boolean
     readonly identifiers: ReadonlyMap<string, string>
+    /** What an inline schema is read against, as the validators read theirs. */
+    readonly schemas: Components['schemas']
     /** The identifier of each `components.responses` key, as the responses module names it. */
     readonly responses: ReadonlyMap<string, string>
   },
@@ -264,18 +267,23 @@ function makeDescribeRoute(
   }
   const responses = isRecord(doc.responses) ? Object.values(doc.responses).filter(isRecord) : []
   const inline = responses.filter((response) => typeof response.$ref !== 'string')
-  const identifiers = options.identifiers
+  const { identifiers, schemas } = options
+  const slot = {
+    slot: 'response-content',
+    identifiers,
+    ...(schemas !== undefined && { schemas }),
+  } as const
   const contents = makeSchemaReplacements(
     inline.map((response) => response.content ?? {}),
     adapter,
-    { slot: 'response-content', identifiers },
+    slot,
   )
   const headers = makeSchemaReplacements(
     inline
       .flatMap((response) => (isRecord(response.headers) ? Object.values(response.headers) : []))
       .filter((header) => isRecord(header) && holdsReference(header.schema)),
     adapter,
-    { slot: 'response-content', identifiers },
+    slot,
   )
   const references = responses.flatMap((response) =>
     options.responseRefs &&
@@ -427,16 +435,48 @@ function parameterReading(parameter: Parameter, adapter: ComponentAdapter) {
 }
 
 /**
+ * A schema of the document as an expression, read as the declaration of a component is: a
+ * `$ref` names what its component is declared as. Two keys that read as one identifier (`pet`
+ * and `Pet`) are declared apart (`PetSchema` and `Pet2Schema`), and the adapter alone, which
+ * sees nothing but the key of the reference, would name the first for both (#234).
+ *
+ * oas-truth prepares the schema so, and gives the adapter the component schemas under those
+ * names, through which schema-truth reads a value of a referenced schema, such as the
+ * `x-required-message` of a required key (#196). It takes no word of how a validator reads the
+ * schema (`reading`), so that is added where it calls the adapter. The schema goes to it in an
+ * `allOf`: a `$ref` on its own would be replaced by a name, without the keywords beside it.
+ */
+function makeSchemaExpression(
+  schema: Schema,
+  document: OpenAPI,
+  adapter: ComponentAdapter,
+  reading: Pick<ToExpressionOptions, 'properties'> & {
+    readonly paramIn?: ParamIn | undefined
+  } = {},
+) {
+  const { wrapSchema: _, ...unwrapped } = adapter
+  const { paramIn, ...how } = reading
+  const whole: Schema = { allOf: [schema] }
+  const reader = {
+    ...unwrapped,
+    toExpression: (named: Schema, _paramIn?: ParamIn, options?: ToExpressionOptions) =>
+      adapter.toExpression(named.allOf?.[0] ?? named, paramIn, { ...options, ...how }),
+  }
+  const schemas = document.components?.schemas
+  return (
+    makeSchemaReplacements({ schema: whole }, reader, {
+      ...(schemas !== undefined && { schemas }),
+    }).get(whole) ?? adapter.toExpression(schema, paramIn, how)
+  )
+}
+
+/**
  * `[target, expression]` per Hono validator: one object schema per parameter
  * location (schema-truth applies the wire coercion), then one per body target
  * (`application/json` wins over other JSON types; a form body is coerced as `formData`).
  */
 function makeValidators(route: Route, document: OpenAPI, adapter: ComponentAdapter) {
   const { components } = document
-  // The component schemas the `$ref`s of a validator name, as oas-truth passes them to its own
-  // conversions: schema-truth reads a value of the referenced schema through them, such as the
-  // `x-required-message` of a required key (#196).
-  const definitions = components?.schemas === undefined ? {} : { definitions: components.schemas }
   const parameters = new Map(
     [...route.parameters, ...(route.operation.parameters ?? [])].flatMap((raw) => {
       // A parameter alias with a description of its own is a `$ref` with no `name` or `in`:
@@ -486,9 +526,9 @@ function makeValidators(route: Route, document: OpenAPI, adapter: ComponentAdapt
     return [
       [
         location === 'path' ? 'param' : location,
-        adapter.toExpression(schema, location, {
+        makeSchemaExpression(schema, document, adapter, {
+          paramIn: location,
           ...(Object.keys(properties).length > 0 && { properties }),
-          ...definitions,
         }),
       ] as const,
     ]
@@ -519,7 +559,7 @@ function makeValidators(route: Route, document: OpenAPI, adapter: ComponentAdapt
           seen: new Set(),
         })
       : chosen.schema
-    return [[target, adapter.toExpression(schema, paramIn, definitions)] as const]
+    return [[target, makeSchemaExpression(schema, document, adapter, { paramIn })] as const]
   })
   return [...parameterValidators, ...bodyValidators]
 }
@@ -543,7 +583,9 @@ function makeResponseSchema(operation: Operation, document: OpenAPI, adapter: Co
       )
     })
   // Two responses that spell the same schema (`200` and `201` both `Pet`) are one schema.
-  const distinct = [...new Set(schemas.map((schema) => adapter.toExpression(schema)))]
+  const distinct = [
+    ...new Set(schemas.map((schema) => makeSchemaExpression(schema, document, adapter))),
+  ]
   // Hono validates what a handler returns without the status `c.status()` set, so the schemas
   // of two successes would each be checked in place of the other: one would let a body short of
   // what its status requires through, and strip what the other does not declare (#203). Such
@@ -794,6 +836,7 @@ export function makeHandlerCode(
             makeDescribeRoute(route.operation, adapter, {
               responseRefs: context.responseRefs,
               identifiers,
+              schemas: components?.schemas,
               responses,
             }),
           ]
