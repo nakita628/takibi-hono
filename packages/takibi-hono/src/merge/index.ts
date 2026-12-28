@@ -1396,7 +1396,8 @@ function referencedHelpers(
 
 /**
  * Carries into `generatedCode` the handlers `existingCode` holds of the routes it generates,
- * with the imports and the top-level helpers they refer to — a helper without its `export`, so
+ * with the imports and the top-level helpers they refer to, and the imports that bind no name
+ * (`withUserImports`) — a helper without its `export`, so
  * that two files never export one name, and only when neither `generatedCode` nor `ownCode`
  * (the file it is merged into next, when there is one) declares its name already. For routes that moved from
  * another handler file, as the files written before kebab case do. A handler declared apart
@@ -1434,25 +1435,23 @@ export function mergeRouteBodies(
     importDeclarations(parseSnippet(importText)).map((decl) => decl.source.value),
   )
   const uses = [...carried, ...moved.map((body) => `void (${body})`)].join(';\n')
-  const imports = importDeclarations(existingFile)
-    .filter(
-      (decl) =>
-        !HANDLER_IMPORT_SOURCES.has(decl.source.value) &&
-        !taken.has(decl.source.value) &&
-        isReferenced(decl, uses),
-    )
-    .map((decl) => textOf(existingFile.code, decl))
+  const imports = withUserImports(existingFile, importText, (decl) =>
+    !HANDLER_IMPORT_SOURCES.has(decl.source.value) &&
+    !taken.has(decl.source.value) &&
+    isReferenced(decl, uses)
+      ? textOf(existingFile.code, decl)
+      : undefined,
+  )
   const body = merged.slice(importText.length).trimStart()
-  const assembled = [[importText, ...imports].join('\n'), ...carried, body]
-    .join('\n\n')
-    .replaceAll(/\n{3,}/gu, '\n\n')
+  const assembled = [imports, ...carried, body].join('\n\n').replaceAll(/\n{3,}/gu, '\n\n')
   return restoreRouteComments(assembled, existingRoutes)
 }
 
 /**
  * Whether nothing of `existingCode` is lost once it is deleted: it parses, and each of its
- * helpers is declared in one of `codes` (carried there with the handlers that use it). `names`
- * are those a handler is declared apart under, as `mergeRouteBodies` takes them.
+ * helpers is declared in one of `codes`, and each module it imports for its side effects
+ * imported in one (carried there with the handlers that use them). `names` are those a handler
+ * is declared apart under, as `mergeRouteBodies` takes them.
  */
 export function isCarriedWhole(
   existingCode: string,
@@ -1463,8 +1462,15 @@ export function isCarriedWhole(
   if (existingFile.errors.length > 0) return false
   const helpers = helperDeclarations(existingFile, names)
   if (helpers === undefined) return false
-  const declared = new Set(codes.flatMap((code) => topLevelNames(parseSnippet(code))))
-  return helpers.every((helper) => helper.names.every((name) => declared.has(name)))
+  const files = codes.map(parseSnippet)
+  const declared = new Set(files.flatMap(topLevelNames))
+  const imported = new Set(files.flatMap(importDeclarations).map((decl) => decl.source.value))
+  return (
+    helpers.every((helper) => helper.names.every((name) => declared.has(name))) &&
+    importDeclarations(existingFile).every(
+      (decl) => decl.specifiers.length > 0 || imported.has(decl.source.value),
+    )
+  )
 }
 
 // `export type AppType = typeof api`: the type of the whole app, which the generator once wrote
@@ -1571,19 +1577,53 @@ function mergeAppImports(existingFile: Source, generatedImports: string, body: s
       decl.specifiers.map(importedName).filter((name) => name !== undefined),
     ),
   )
-  const userImports = importDeclarations(existingFile)
-    .filter((decl) => {
-      const spec = decl.source.value
-      if (spec === 'hono' || generatedSpecifiers.has(spec)) return false
-      // The handlers imported from where they were before `output` moved.
-      const named = decl.specifiers.map(importedName).filter((name) => name !== undefined)
-      if (named.length > 0 && named.every((name) => generatedNamedImports.has(name))) return false
-      return !spec.startsWith('.') || isReferenced(decl, body)
-    })
-    .map((decl) => textOf(existingFile.code, decl))
-  return userImports.length > 0
-    ? `${generatedImports}${userImports.join('\n')}\n`
-    : generatedImports
+  return withUserImports(existingFile, generatedImports, (decl) => {
+    const spec = decl.source.value
+    if (spec === 'hono' || generatedSpecifiers.has(spec)) return undefined
+    // The handlers imported from where they were before `output` moved.
+    const named = decl.specifiers.map(importedName).filter((name) => name !== undefined)
+    if (named.length > 0 && named.every((name) => generatedNamedImports.has(name))) return undefined
+    return !spec.startsWith('.') || isReferenced(decl, body)
+      ? textOf(existingFile.code, decl)
+      : undefined
+  })
+}
+
+/**
+ * The generated imports with the user's. `keep` answers what stays of one that binds a name,
+ * which goes behind the generated ones, or nothing. One that binds none
+ * (`import './register-hooks'`) is there for what its module does as it loads, so that no use
+ * of a name tells whether it is still needed: it stays (#233), unless a generated import loads
+ * the module anyway, and in front of the generated imports it was in front of, whose modules
+ * may count on it (`import './instrument'` above the handlers).
+ */
+function withUserImports(
+  existingFile: Source,
+  generatedImports: string,
+  keep: (decl: ImportDeclaration) => string | undefined,
+) {
+  const generated = importDeclarations(parseSnippet(generatedImports))
+  // An `import type` loads nothing.
+  const loaded = new Set(
+    generated.filter((decl) => decl.importKind !== 'type').map((decl) => decl.source.value),
+  )
+  const existing = importDeclarations(existingFile)
+  const kept = existing.flatMap((decl, index) => {
+    if (decl.specifiers.length > 0) {
+      const text = keep(decl)
+      return text === undefined ? [] : [{ at: generatedImports.length, text }]
+    }
+    if (loaded.has(decl.source.value)) return []
+    const behind = new Set(existing.slice(index + 1).map((other) => other.source.value))
+    const next = generated.find((other) => behind.has(other.source.value))
+    return [{ at: next?.start ?? generatedImports.length, text: textOf(existingFile.code, decl) }]
+  })
+  return applyRangeOps(
+    generatedImports,
+    [...Map.groupBy(kept, ({ at }) => at)].map(
+      ([at, entries]) => [at, at, entries.map(({ text }) => `${text}\n`).join('')] as const,
+    ),
+  )
 }
 
 /**
@@ -1628,7 +1668,7 @@ function mergeImports(existingFile: Source, generatedImports: string, body: stri
   const generatedLocals = new Set(
     generatedDecls.flatMap((decl) => decl.specifiers.map((specifier) => specifier.local.name)),
   )
-  const userImports = importDeclarations(existingFile).flatMap((decl) => {
+  return withUserImports(existingFile, generatedImports, (decl) => {
     // The generator hardly writes `import type`, so a type-only import is the user's even
     // when it names a module the generator imports from (`import type { Pet } from
     // '../components'` beside the generated `import { PetSchema } from '../components'`).
@@ -1638,37 +1678,32 @@ function mergeImports(existingFile: Source, generatedImports: string, body: stri
     if (decl.importKind === 'type') {
       return generatedTypeSources.has(spec) &&
         named.every((name) => generatedNamedImports.has(name))
-        ? []
-        : [textOf(existingFile.code, decl)]
+        ? undefined
+        : textOf(existingFile.code, decl)
     }
     // A namespace or default import the generated file no longer has, which the user's code
     // still reads (`import * as z from 'zod'` beside a handler kept in its route).
     if (
       named.length === 0 &&
-      decl.specifiers.length > 0 &&
       decl.specifiers.every((specifier) => !generatedLocals.has(specifier.local.name)) &&
       isReferenced(decl, body)
     ) {
-      return [textOf(existingFile.code, decl)]
+      return textOf(existingFile.code, decl)
     }
     if (
       HANDLER_IMPORT_SOURCES.has(spec) ||
       generatedSpecifiers.has(spec) ||
       (named.length > 0 && named.every((name) => generatedNamedImports.has(name)))
     ) {
-      const own = userSpecifiers(existingFile, decl, generatedNamedImports, body)
-      return own === undefined ? [] : [own]
+      return userSpecifiers(existingFile, decl, generatedNamedImports, body)
     }
     // A relative value import is the generator's when nothing refers to it any more: one
     // of a component module that moved, or of a component the document dropped. One the
     // user's code still uses (`import { db } from '../db'`) is the user's.
     return !spec.startsWith('.') || isReferenced(decl, body)
-      ? [textOf(existingFile.code, decl)]
-      : []
+      ? textOf(existingFile.code, decl)
+      : undefined
   })
-  return userImports.length > 0
-    ? `${generatedImports}${userImports.join('\n')}\n`
-    : generatedImports
 }
 
 /**

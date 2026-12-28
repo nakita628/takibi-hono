@@ -4074,6 +4074,109 @@ describe('a type check around a chain (#232)', () => {
   })
 })
 
+/** A handler file with `imports` above its Hono, which registers `handler` for GET /pets. */
+function handlerFileOf(imports: readonly string[], handler = '(c) => {}') {
+  return [
+    ...imports,
+    '',
+    `export const petsHandler = new Hono().get('/pets', ${handler})`,
+    '',
+  ].join('\n')
+}
+
+/** An app entry with `imports` above its app, which it declares by `routes`. */
+function entryOf(imports: readonly string[], routes: readonly string[]) {
+  return [...imports, '', ...routes, '', 'export default app', ''].join('\n')
+}
+
+// An import that binds no name is there for what its module does as it loads.
+describe('an import for its side effects (#233)', () => {
+  const hono = "import { Hono } from 'hono'"
+  const handlers = "import { petsHandler } from './handlers'"
+  const mounts = ['const app = new Hono()', '', "export const api = app.route('/', petsHandler)"]
+  const chained = [
+    'export const app = new Hono()',
+    '',
+    "export const api = app.get('/pets', (c) => c.json(PetSchema))",
+  ]
+
+  it.each([
+    ['below the others', [hono, handlers, "import './register-hooks'"]],
+    ['above the others', ["import './instrument'", "import 'dotenv/config'", hono, handlers]],
+    ['between them', [hono, "import './instrument'", handlers]],
+    [
+      'above them, under a comment',
+      ['// Patches the modules below.', "import './instrument'", hono, handlers],
+    ],
+  ])('mergeAppFile keeps one %s where it is, run after run', (_, imports) => {
+    const existing = entryOf(imports, mounts)
+    expect(mergeAppFile(existing, entryOf([hono, handlers], mounts))).toBe(existing)
+  })
+
+  it('mergeHandlerFile keeps one, and takes away a component import nothing refers to', () => {
+    const existing = handlerFileOf(
+      [
+        "import '../instrument'",
+        hono,
+        "import { OldSchema } from '../components'",
+        "import { auth } from '../auth'",
+        "import '../register-hooks'",
+        "import { log } from '../log'",
+      ],
+      '(c) => c.json([auth, log])',
+    )
+    const merged = handlerFileOf(
+      [
+        "import '../instrument'",
+        hono,
+        "import { auth } from '../auth'",
+        "import '../register-hooks'",
+        "import { log } from '../log'",
+      ],
+      '(c) => c.json([auth, log])',
+    )
+    const generated = handlerFileOf([hono])
+    expect(mergeHandlerFile(existing, generated)).toBe(merged)
+    expect(mergeHandlerFile(merged, generated)).toBe(merged)
+  })
+
+  it.each([
+    [
+      'not beside a generated import that loads the module',
+      "import { PetSchema } from '../components'",
+      [],
+    ],
+    [
+      'beside a generated `import type`, which loads nothing',
+      "import type { Pet } from '../components'",
+      ["import '../components'"],
+    ],
+  ])('mergeHandlerFile keeps one %s', (_, generatedImport, kept) => {
+    expect(
+      mergeHandlerFile(
+        handlerFileOf([hono, "import '../components'"]),
+        handlerFileOf([hono, generatedImport]),
+      ),
+    ).toBe(handlerFileOf([hono, generatedImport, ...kept]))
+  })
+
+  it('mergeInlineAppFile keeps one above the components the app imports', () => {
+    const components = "import { PetSchema } from './components'"
+    const existing = entryOf([hono, "import './instrument'", components], chained)
+    expect(mergeInlineAppFile(existing, entryOf([hono, components], chained))).toBe(existing)
+  })
+
+  it('is carried with the handlers of a file whose routes moved, which can be deleted then', () => {
+    const generated = handlerFileOf([hono])
+    const existing = handlerFileOf([hono, "import '../register-hooks'"], '(c) => c.json(null)')
+    const merged = mergeRouteBodies(existing, generated, undefined)
+    expect(merged).toBe(existing)
+    expect(isCarriedWhole(existing, [merged])).toBe(true)
+    // The file of a stub has no handler to carry it with.
+    expect(isCarriedWhole(existing, [generated])).toBe(false)
+  })
+})
+
 describe('mergeBarrelFile', () => {
   const client = "export * from './client'\n"
 

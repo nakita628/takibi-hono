@@ -589,7 +589,6 @@ paths:
       ])
       const kebabFile = read('src/handlers/user-profiles.ts')
       expect(kebabFile).toBe(`import { Hono } from 'hono'
-
 import { greet } from '../greet'
 
 const C = 'c'
@@ -617,6 +616,9 @@ export const orgIdHandler = new Hono().get(
   (c) => c.text('org'),
 )
 `)
+
+      await Effect.runPromise(Effect.provide(hono(movedKebab), NodeFileSystem.layer))
+      expect(read('src/handlers/user-profiles.ts')).toBe(kebabFile)
     })
 
     it('keeps the file of a group whose name differs from it in what is no letter or digit', async () => {
