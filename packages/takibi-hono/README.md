@@ -338,8 +338,9 @@ Running takibi-hono again keeps what you wrote:
 - handler bodies, the middleware in front of them, and what you made of a handler: the
   `.respondWith(...)` behind it, a function of yours around it, or a handler of your own in its
   place
-- your imports, helpers and constants, with the comments you wrote on them; one you wrote among
-  the imports goes below them
+- your imports, helpers and constants, with the comments you wrote on them; a helper or a constant
+  you wrote among the imports goes below them, and an import for its side effects
+  (`import './instrument'`) stays above the imports it was above
 - in `src/index.ts`: what you made of `app`, your statements between `app` and the routes
   (`app.use(logger())`), and what you chained beside the generated routes
 - a type check around a chain of routes or `app`: `... satisfies Pick<Hono, 'fetch'>`,
