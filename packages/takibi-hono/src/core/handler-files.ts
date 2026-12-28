@@ -8,6 +8,7 @@ import type { Route } from '../helper/operations.js'
 import { collectRoutes, collectWebhookRoutes } from '../helper/operations.js'
 import type { HandlerName } from '../merge/index.js'
 import {
+  chainedCalls,
   handlerRouteKeys,
   isCarriedWhole,
   mergeRouteBodies,
@@ -199,6 +200,34 @@ export function checkNoInlineHandlers(layout: Layout, routeNames: readonly Handl
     if (held.length > 0) {
       yield* new LayoutError({
         message: `The handlers are written in handler files in ${layout.handlersDir}, and ${layout.app} holds handlers written inline (${held.join(', ')}), which it would no longer declare. Set defineHandler: {} to keep them inline, or empty them (async (c) => {}) and run again to have the handler files, then move what they held into them.`,
+      })
+    }
+  })
+}
+
+/**
+ * Fails when the handler files are to export the handler of each route (`split: 'handlers'`)
+ * and one of them has something of the user's on its Hono beside the routes of the document
+ * (`routeNames`): a middleware (`.use(auth)`), an error handler, a sub-app. Such a file has no
+ * Hono, and a route would answer without the middleware in front of it. What stands in front of
+ * one handler goes with that handler.
+ */
+export function checkNoChainedCalls(layout: Layout, routeNames: readonly HandlerName[]) {
+  return Effect.gen(function* () {
+    const { handlersDir } = layout
+    const entries = yield* readdir(handlersDir)
+    const names = entries
+      .filter((entry) => entry.endsWith('.ts') && entry !== 'index.ts')
+      .toSorted()
+    const codes = yield* Effect.forEach(names, (name) => readFile(path.join(handlersDir, name)))
+    const held = names.flatMap((name, index) => {
+      const code = codes[index]
+      const calls = code === null || code === undefined ? [] : chainedCalls(code, routeNames)
+      return calls.length === 0 ? [] : [`${name}: ${[...new Set(calls)].join(', ')}`]
+    })
+    if (held.length > 0) {
+      yield* new LayoutError({
+        message: `defineHandler: { split: 'handlers' } writes handler files that export their handlers and have no Hono, and ${handlersDir} holds files with more than routes on theirs (${held.join('; ')}), which would be lost. Move that to ${layout.app}, in front of the routes it is for, or set defineHandler: { split: true } to keep a Hono per handler file.`,
       })
     }
   })

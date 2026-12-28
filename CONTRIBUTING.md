@@ -235,9 +235,9 @@ uses the library's plain Hono validator middleware (`sValidator`, or `tbValidato
 
 The handler files (one per first path segment, plus `webhooks.ts` in hono-openapi mode) and the app
 entry are **merged**, not rewritten: `writeHandlers` / `writeApp` read the existing file and
-`mergeHandlerFile` / `mergeAppFile` carry across handler bodies, user imports, non-handler code and
-the comments above what the generator writes (above the imports, a handler, a route, `app`, `api`
-and the default export). `writeHandlers` itself deletes the handler files no route maps to any more, once the handlers of their routes are carried to the file each route moved to (`core/handler-files.ts`), and keeps one that still holds something not carried.
+`mergeHandlerFile` / `mergeAppFile` carry across handler bodies, the middleware in front of them,
+user imports, non-handler code and the comments above what the generator writes (above the
+imports, a handler, a route, `app`, `api` and the default export). `writeHandlers` itself deletes the handler files no route maps to any more, once the handlers of their routes are carried to the file each route moved to (`core/handler-files.ts`), and keeps one that still holds something not carried.
 A handler file of `defineHandler: { split: 'handlers' }` (0.13's `layout: 'single'`) declares the
 handler of each route apart, under the name of the route
 (`export const getPetsHandler = defineHandler(...)(...)`, the names of `handlerNames` in
@@ -249,9 +249,16 @@ gives the route: the merge finds the handler the user wrote by it, so a route th
 front of it takes the next number rather than that handler (#199). The run reads the names once,
 and the checks, both writers, the client groups and the `grouping` of rpc / hooks share them.
 `mergeHandlerFile` reads a handler by that name as it reads one in a route call, both in the
-existing file and in the generated one (`replaceRouteParts`): a handler moves between the two
-forms of handler files with what it was given, and `checkNoHandlerFiles` holds such a file as it
-holds one with routes.
+existing file and in the generated one (`withGiven`): a handler moves between the two forms of
+handler files with what it was given, and `checkNoHandlerFiles` holds such a file as it holds one
+with routes.
+A route that loses its middleware answers everyone, so whatever the merge does not know as the
+generator's is the user's and stays: in front of a handler, all but the functions of
+`WRITTEN_MIDDLEWARE` (`middlewareKey`), and in a chain, all but the call of each route
+(`chainCalls`). `placeOwnParts` says where it goes among what is written again: in front of all it
+was in front of, and of what is new there. A function the generator starts to write in front of a
+handler goes into `WRITTEN_MIDDLEWARE`, or every run adds one more. A handler file that exports its
+handlers has no Hono to keep such a call on: `checkNoChainedCalls` stops the run instead.
 Whatever the user made of a handler is theirs, in every layout: the `.respondWith(...)` behind it,
 a function of theirs around it, a handler of their own declared under the route's name. Only the
 options of the `defineHandler` it is built on are written again (`withOptions`); a handler built

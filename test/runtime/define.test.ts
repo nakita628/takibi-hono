@@ -114,8 +114,8 @@ describe('define-colliding-names', () => {
 })
 
 // Regeneration over hand-edited output of `defineHandler: { split: true }` (cases/define-merge): the
-// user's handlers run behind the regenerated options, with the middleware they put before one
-// and on the app.
+// user's handlers run behind the regenerated options, with the middleware they put before one,
+// in its `defineHandler` or in front of it, on the Hono of the handler file and on the app.
 describe('define-merge', () => {
   it('runs the hand-written handlers behind the regenerated validators', async () => {
     const empty = await request('define-merge', '/api/pets')
@@ -135,10 +135,26 @@ describe('define-merge', () => {
   })
 
   it('gives a handler written without options the options the spec has for it', async () => {
-    const missing = await request('define-merge', '/api/pets/7')
+    const headers = { 'X-User': 'ann' }
+    const missing = await request('define-merge', '/api/pets/7', { headers })
     expect(missing.status).toBe(404)
     expect(await missing.text()).toBe('no pet 7')
-    expect(await status('define-merge', '/api/pets/0')).toBe(400)
+    expect(await status('define-merge', '/api/pets/0', { headers })).toBe(400)
+  })
+
+  it('answers nobody the middleware in front of a handler, or on the Hono of its file, turns away', async () => {
+    const anonymous = await request('define-merge', '/api/pets/7')
+    expect(anonymous.status).toBe(401)
+    expect(await anonymous.text()).toBe('who are you?')
+    // An operation the spec added, behind the `.use(...)` that was there.
+    const photo = { method: 'POST', body: new URLSearchParams({ caption: 'Rex' }) }
+    expect(await status('define-merge', '/api/pets/7/photos', photo)).toBe(401)
+    const uploaded = await request('define-merge', '/api/pets/7/photos', {
+      ...photo,
+      headers: { 'X-User': 'ann' },
+    })
+    expect(uploaded.status).toBe(200)
+    expect(await uploaded.json()).toStrictEqual({ param: { petId: 7 }, form: { caption: 'Rex' } })
   })
 
   it('serves an operation the spec added with its generated stub', async () => {
