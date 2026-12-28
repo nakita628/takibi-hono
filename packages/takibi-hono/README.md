@@ -342,6 +342,8 @@ Running takibi-hono again keeps what you wrote:
   the imports goes below them
 - in `src/index.ts`: what you made of `app`, your statements between `app` and the routes
   (`app.use(logger())`), and what you chained beside the generated routes
+- a type check around a chain of routes or `app`: `... satisfies Pick<Hono, 'fetch'>`,
+  `... as Hono`
 - the comments you wrote above what takibi-hono writes: above the imports, a handler (its JSDoc
   and any other comment), a route, `app`, `api` and the default export
 
