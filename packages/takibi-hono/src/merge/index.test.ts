@@ -2613,14 +2613,14 @@ describe('mergeInlineAppFile: the entry that registers the handlers', () => {
   it('takes over an entry that mounted a Hono instance per handler file, keeping its middleware in front of the routes', () => {
     const existing = [
       "import { Hono } from 'hono'",
-      "import { petsHandler, usersHandler } from './handlers'",
+      "import { petsHandler, usersHandler, usersHandler2 } from './handlers'",
       "import { admin } from './admin'",
       '',
       "const app = new Hono().basePath('/api')",
       '',
       'app.use(logger())',
       '',
-      "export const api = app.route('/', petsHandler).route('/', usersHandler).route('/admin', admin)",
+      "export const api = app.route('/', petsHandler).route('/', usersHandler).route('/', usersHandler2).route('/admin', admin)",
       '',
       'export default app',
       '',
@@ -3841,6 +3841,236 @@ describe('what the user made of a handler: .respondWith(...) behind it, a functi
       'postPetsHandler',
       'getSlugHandler',
     ])
+  })
+})
+
+// What TypeScript lets the user write around a chain, which changes no value: the chain is read
+// through it, and it stays around the regenerated chain (#232).
+const TYPE_CHECKS = [
+  ['satisfies', (chain: string) => `${chain} satisfies Pick<Hono, 'fetch'>`],
+  ['as', (chain: string) => `${chain} as Hono`],
+  ['<T>', (chain: string) => `<Hono>${chain}`],
+  ['a non-null assertion', (chain: string) => `${chain}!`],
+  ['parentheses', (chain: string) => `(${chain})`],
+  ['several of them', (chain: string) => `(${chain} as unknown as Hono) satisfies Hono`],
+] as const
+
+/** A handler file whose Hono is `chain`. */
+function chainFile(chain: string) {
+  return `import { Hono } from 'hono'\n\nexport const petsHandler = ${chain}\n`
+}
+
+/** A handler file with a schema of its own, `schema`. */
+function schemaFile(schema: string) {
+  return `import { Hono } from 'hono'\nimport * as z from 'zod'\n\nexport const PetSchema = ${schema}\n\nexport const petsHandler = new Hono().get('/pets', (c) => {})\n`
+}
+
+/** An app entry of a split app whose first group is `pets`. */
+function groupsEntry(pets: string) {
+  return entry([
+    `export const pets = ${pets}`,
+    '',
+    "export const users = app.route('/', usersHandler)",
+  ])
+}
+
+/** An inline app: `app`, the handler of GET /pets, and `api`, the routes chained on `app`. */
+function inlineChains(app: string, handler: string, api: string) {
+  return [
+    "import { Hono } from 'hono'",
+    ...HANDLER_IMPORTS,
+    `export const app = ${app}`,
+    '',
+    `const getPetsHandler = ${handler}`,
+    '',
+    `export const api = ${api}`,
+    '',
+    'export default app',
+    '',
+  ].join('\n')
+}
+
+describe('a type check around a chain (#232)', () => {
+  it.each(TYPE_CHECKS)(
+    'mergeHandlerFile keeps every handler of a chain under %s, and what is around it, run after run',
+    (_, around) => {
+      const existing = chainFile(
+        around("new Hono().get('/pets', (c) => c.json(['kept'])).post('/pets', add)"),
+      )
+      const generated = chainFile(
+        "new Hono().get('/pets', (c) => {}).post('/pets', (c) => {}).put('/pets', (c) => {})",
+      )
+      const merged = chainFile(
+        around(
+          "new Hono().get('/pets', (c) => c.json(['kept'])).post('/pets', add).put('/pets', (c) => {})",
+        ),
+      )
+      expect(handlerRouteKeys(existing)).toStrictEqual(new Set(['post:/pets', 'get:/pets']))
+      expect(mergeHandlerFile(existing, generated)).toBe(merged)
+      expect(mergeHandlerFile(merged, generated)).toBe(merged)
+    },
+  )
+
+  it('mergeHandlerFile keeps the handlers in front of a type check inside the chain', () => {
+    const existing = chainFile(
+      "(new Hono().get('/pets', (c) => c.json(['kept'])) as Hono).post('/pets', add)",
+    )
+    const generated = chainFile("new Hono().get('/pets', (c) => {}).post('/pets', (c) => {})")
+    expect(mergeHandlerFile(existing, generated)).toBe(
+      chainFile("new Hono().get('/pets', (c) => c.json(['kept'])).post('/pets', add)"),
+    )
+  })
+
+  it('mergeHandlerFile keeps the relative import only the type check refers to', () => {
+    const existing = chainFile("new Hono().get('/pets', (c) => {}) satisfies PetsApp").replace(
+      '\n\n',
+      "\nimport { type PetsApp } from '../types'\n\n",
+    )
+    expect(mergeHandlerFile(existing, chainFile("new Hono().get('/pets', (c) => {})"))).toBe(
+      existing,
+    )
+  })
+
+  it('mergeHandlerFile leaves no type check of the user’s on a schema the generated file declares', () => {
+    const generated = schemaFile('z.object({ name: z.string() })')
+    expect(
+      mergeHandlerFile(schemaFile('z.object({ id: z.string() }) satisfies z.ZodType'), generated),
+    ).toBe(generated)
+  })
+
+  it.each(TYPE_CHECKS)('mergeRouteBodies carries a handler from a chain under %s', (_, around) => {
+    const kept = "new Hono().get('/pets', (c) => c.json(['kept']))"
+    expect(
+      mergeRouteBodies(
+        chainFile(around(kept)),
+        chainFile("new Hono().get('/pets', (c) => {})"),
+        undefined,
+      ),
+    ).toBe(chainFile(kept))
+  })
+
+  it.each(TYPE_CHECKS)(
+    'mergeAppFile writes api and the groups of a split app again under %s',
+    (_, around) => {
+      const mounts = "app.route('/', petsHandler)"
+      const more = `${mounts}.route('/', usersHandler)`
+      expect(
+        mergeAppFile(
+          entry([`export const api = ${around(mounts)}`]),
+          entry([`export const api = ${more}`]),
+        ),
+      ).toBe(entry([`export const api = ${around(more)}`]))
+      expect(mergeAppFile(groupsEntry(around(mounts)), groupsEntry(mounts))).toBe(
+        groupsEntry(around(mounts)),
+      )
+    },
+  )
+
+  it.each(TYPE_CHECKS)(
+    'mergeInlineAppFile keeps app, the middleware and the handlers of chains under %s, run after run',
+    (_, around) => {
+      const app = around('new Hono<Env>().use(logger())')
+      const written = 'defineHandler({ query: z.object({ limit: z.string() }) })(async () => [])'
+      const generated = inlineChains('new Hono()', PETS_STUB, "app.get('/pets', getPetsHandler)")
+      const merged = inlineChains(
+        app,
+        written,
+        around("app.use(auth).get('/pets', limit, getPetsHandler).notFound(missing)"),
+      )
+      expect(mergeInlineAppFile(merged, generated)).toBe(merged)
+      // Written in its route, as before the handlers were declared apart.
+      const inRoute = around(`app.use(auth).get('/pets', limit, ${written}).notFound(missing)`)
+      expect(mergeInlineAppFile(inlineChains(app, PETS_STUB, inRoute), generated)).toBe(merged)
+    },
+  )
+
+  it.each([
+    [
+      'around the chain',
+      'new Hono<Env>().use(logger()) satisfies Hono<Env>',
+      "new Hono<Env>().basePath('/api').use(logger()) satisfies Hono<Env>",
+    ],
+    [
+      'around its start',
+      '(new Hono() as Hono<Env>).use(logger())',
+      "(new Hono() as Hono<Env>).basePath('/api').use(logger())",
+    ],
+  ])(
+    'mergeInlineAppFile keeps a type check on app %s, with the basePath the config has now',
+    (_, app, merged) => {
+      const api = "app.get('/pets', getPetsHandler)"
+      expect(
+        mergeInlineAppFile(
+          inlineChains(app, PETS_STUB, api),
+          inlineChains("new Hono().basePath('/api')", PETS_STUB, api),
+        ),
+      ).toBe(inlineChains(merged, PETS_STUB, api))
+    },
+  )
+
+  it('mergeInlineAppFile keeps a type check around the app the routes are chained on', () => {
+    const api = "(app as unknown as Hono<Env>).use(auth).get('/pets', getPetsHandler)"
+    expect(
+      mergeInlineAppFile(
+        inlineChains('new Hono()', PETS_STUB, api),
+        inlineChains(
+          'new Hono()',
+          PETS_STUB,
+          "app.get('/pets', getPetsHandler).post('/pets', addPet)",
+        ),
+      ),
+    ).toBe(inlineChains('new Hono()', PETS_STUB, `${api}.post('/pets', addPet)`))
+  })
+
+  it.each([
+    [
+      'a function',
+      '((c) => c.json([])) satisfies Handler',
+      'defineHandler({ query: z.object({ limit: z.string() }) })(((c) => c.json([])) satisfies Handler)',
+    ],
+    [
+      'a defineHandler',
+      'defineHandler({ query: Old })((c) => c.json([])) as Handler',
+      'defineHandler({ query: z.object({ limit: z.string() }) })((c) => c.json([])) as Handler',
+    ],
+  ])(
+    'mergeInlineAppFile moves %s under a type check from its route to its declaration',
+    (_, handler, merged) => {
+      const api = "app.get('/pets', getPetsHandler)"
+      expect(
+        mergeInlineAppFile(
+          inlineChains('new Hono()', PETS_STUB, `app.get('/pets', ${handler})`),
+          inlineChains('new Hono()', PETS_STUB, api),
+        ),
+      ).toBe(inlineChains('new Hono()', merged, api))
+    },
+  )
+
+  it('writtenHandlers and registeredHandlers read the routes of a chain under a type check', () => {
+    const code = [
+      "import { getUsersHandler, postUsersHandler } from './handlers'",
+      '',
+      'export const app = new Hono()',
+      '',
+      'export const api = app',
+      "  .get('/users', getUsersHandler)",
+      "  .post('/users', postUsersHandler as Handler)",
+      "  .get('/pets', (c) => c.json([]))",
+      "  .post('/pets', ((c) => c.json(null)) satisfies Handler) satisfies Pick<Hono, 'fetch'>",
+      '',
+    ].join('\n')
+    expect(registeredHandlers(code)).toStrictEqual([
+      { method: 'post', path: '/users', name: 'postUsersHandler' },
+      { method: 'get', path: '/users', name: 'getUsersHandler' },
+    ])
+    expect(
+      writtenHandlers(code, [
+        { method: 'get', path: '/users', name: 'getUsersHandler' },
+        { method: 'post', path: '/users', name: 'postUsersHandler' },
+        { method: 'get', path: '/pets', name: 'getPetsHandler' },
+        { method: 'post', path: '/pets', name: 'postPetsHandler' },
+      ]),
+    ).toStrictEqual(['getPetsHandler', 'postPetsHandler'])
   })
 })
 
