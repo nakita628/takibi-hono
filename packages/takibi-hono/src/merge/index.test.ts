@@ -4835,3 +4835,142 @@ describe('mergeBarrelFile', () => {
     expect(mergeBarrelFile(existing, client)).toBe(merged)
   })
 })
+
+describe('the line breaks in what the user wrote (#248)', () => {
+  const kept = [
+    'const note = `first',
+    '',
+    '',
+    'second`',
+    '',
+    '/* one',
+    '',
+    '',
+    'two */',
+    "const quote = 'b'",
+  ]
+
+  it('mergeHandlerFile keeps the line breaks in a template literal and a comment', () => {
+    const existing = [
+      "import { Hono } from 'hono'",
+      '',
+      ...kept,
+      '',
+      '',
+      '',
+      "export const petsHandler = new Hono().get('/pets', (c) => c.text(note + quote))",
+      '',
+    ].join('\n')
+    const generated = [
+      "import { Hono } from 'hono'",
+      '',
+      "export const petsHandler = new Hono().get('/pets', (c) => {})",
+      '',
+    ].join('\n')
+    expect(mergeHandlerFile(existing, generated)).toBe(
+      [
+        "import { Hono } from 'hono'",
+        '',
+        ...kept,
+        '',
+        "export const petsHandler = new Hono().get('/pets', (c) => c.text(note + quote))",
+        '',
+      ].join('\n'),
+    )
+  })
+
+  it('mergeHandlerFile keeps them in a handler body', () => {
+    const existing = [
+      "import { Hono } from 'hono'",
+      '',
+      "export const petsHandler = new Hono().get('/pets', (c) => c.text(`first",
+      '',
+      '',
+      '',
+      'second`))',
+      '',
+    ].join('\n')
+    const generated = [
+      "import { Hono } from 'hono'",
+      '',
+      "export const petsHandler = new Hono().get('/pets', (c) => {})",
+      '',
+    ].join('\n')
+    expect(mergeHandlerFile(existing, generated)).toBe(existing)
+  })
+
+  it('mergeInlineAppFile keeps them', () => {
+    const generated = [
+      "import { Hono } from 'hono'",
+      '',
+      'export const app = new Hono()',
+      '',
+      "export const api = app.get('/pets', (c) => {})",
+      '',
+      'export default app',
+      '',
+    ].join('\n')
+    const existing = [
+      "import { Hono } from 'hono'",
+      '',
+      ...kept,
+      '',
+      'export const app = new Hono()',
+      '',
+      "export const api = app.get('/pets', (c) => c.text(note + quote))",
+      '',
+      'export default app',
+      '',
+    ].join('\n')
+    expect(mergeInlineAppFile(existing, generated)).toBe(existing)
+  })
+
+  it('mergeAppFile keeps them', () => {
+    const existing = [
+      "import { Hono } from 'hono'",
+      "import { petsHandler } from './handlers'",
+      '',
+      ...kept,
+      '',
+      'const app = new Hono()',
+      '',
+      "export const api = app.route('/', petsHandler)",
+      '',
+      'export default app',
+      '',
+    ].join('\n')
+    const generated = [
+      "import { Hono } from 'hono'",
+      "import { petsHandler } from './handlers'",
+      '',
+      'const app = new Hono()',
+      '',
+      "export const api = app.route('/', petsHandler)",
+      '',
+      'export default app',
+      '',
+    ].join('\n')
+    expect(mergeAppFile(existing, generated)).toBe(existing)
+  })
+
+  it('mergeRouteBodies keeps them in a helper carried with a handler whose route moved', () => {
+    const existing = [
+      "import { Hono } from 'hono'",
+      '',
+      'const note = `first',
+      '',
+      '',
+      'second`',
+      '',
+      "export const userProfilesHandler = new Hono().get('/user_profiles', (c) => c.text(note))",
+      '',
+    ].join('\n')
+    const generated = [
+      "import { Hono } from 'hono'",
+      '',
+      "export const userProfilesHandler = new Hono().get('/user_profiles', (c) => {})",
+      '',
+    ].join('\n')
+    expect(mergeRouteBodies(existing, generated, undefined)).toBe(existing)
+  })
+})

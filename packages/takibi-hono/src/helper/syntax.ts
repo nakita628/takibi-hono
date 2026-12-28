@@ -1,5 +1,5 @@
 import { parseSync, visitorKeys } from 'oxc-parser'
-import type { Node, Program, Span } from 'oxc-parser'
+import type { Node, Program, Span, TemplateElement } from 'oxc-parser'
 
 /**
  * Parses a TypeScript module for reading. What a caller takes from the tree is a position,
@@ -17,6 +17,33 @@ export function parseSource(code: string): {
   // oxlint-disable-next-line node/no-sync -- parses a string in memory; nothing is read or awaited
   const { program, errors } = parseSync('module.ts', code, { lang: 'ts', sourceType: 'module' })
   return { program, errors: errors.map((error) => error.message) }
+}
+
+/**
+ * `code` with each run of three or more line breaks made one blank line, except a run inside a
+ * comment or the text of a template literal: what the user wrote there is the value of their
+ * code, and is kept as it is. A module that does not parse has every run made one: what is in
+ * it cannot be told apart.
+ */
+export function collapseBlankLines(code: string) {
+  // oxlint-disable-next-line node/no-sync -- parses a string in memory; nothing is read or awaited
+  const { program, comments, errors } = parseSync('module.ts', code, {
+    lang: 'ts',
+    sourceType: 'module',
+  })
+  const texts: readonly Span[] =
+    errors.length > 0
+      ? []
+      : [
+          ...comments,
+          ...descendantsWhere(
+            program,
+            (node): node is TemplateElement => node.type === 'TemplateElement',
+          ),
+        ]
+  return code.replaceAll(/\n{3,}/gu, (run, offset: number) =>
+    texts.some((span) => span.start <= offset && offset < span.end) ? run : '\n\n',
+  )
 }
 
 /** The tree of a module known to parse, such as one the generator just wrote. */

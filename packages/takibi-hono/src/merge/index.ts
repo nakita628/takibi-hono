@@ -8,7 +8,7 @@ import type {
   StringLiteral,
 } from 'oxc-parser'
 
-import { descendantsWhere, parseSource, textOf } from '../helper/syntax.js'
+import { collapseBlankLines, descendantsWhere, parseSource, textOf } from '../helper/syntax.js'
 import { applyRangeOps } from '../utils/index.js'
 
 /**
@@ -745,10 +745,8 @@ export function mergeHandlerFile(
   const nonHandlerSection = nonHandlerCode.length > 0 ? `${nonHandlerCode.join('\n\n')}\n\n` : ''
   const code = nonHandlerSection + mergedGeneratedBody
   const mergedImports = mergeImports(existingFile, importsFor(mergedGeneratedFile, code), code)
-  return `${[withCommentAbove(fileHeader(existingFile), mergedImports), '', code]
-    .join('\n')
-    .replaceAll(/\n{3,}/gu, '\n\n')
-    .trim()}\n`
+  const file = [withCommentAbove(fileHeader(existingFile), mergedImports), '', code].join('\n')
+  return `${collapseBlankLines(file).trim()}\n`
 }
 
 /**
@@ -1413,10 +1411,8 @@ export function mergeInlineAppFile(existingCode: string, generatedCode: string) 
     importsFor(merged, code),
     code,
   )
-  return `${[withCommentAbove(fileHeader(existingFile), imports), '', code]
-    .join('\n')
-    .replaceAll(/\n{3,}/gu, '\n\n')
-    .trim()}\n`
+  const file = [withCommentAbove(fileHeader(existingFile), imports), '', code].join('\n')
+  return `${collapseBlankLines(file).trim()}\n`
 }
 
 /**
@@ -1656,7 +1652,7 @@ export function mergeRouteBodies(
     .filter((name) => !used.has(name))
   const imports = mergeImports(withoutImportsOf(existingFile, new Set(unused)), importText, uses)
   const body = merged.slice(importText.length).trimStart()
-  return [imports, ...carried, body].join('\n\n').replaceAll(/\n{3,}/gu, '\n\n')
+  return collapseBlankLines([imports, ...carried, body].join('\n\n'))
 }
 
 /** What the user gave a Hono, as statements of a module: for the names it refers to. */
@@ -1726,16 +1722,15 @@ export function mergeAppFile(existingCode: string, generatedCode: string) {
     generatedImportText,
     beforeRoutes + routes + afterRoutes,
   )
-  return `${[
-    withCommentAbove(fileHeader(existingFile), mergedImports.trimEnd()),
-    '\n',
-    beforeRoutes,
-    routes,
-    afterRoutes,
-  ]
-    .join('')
-    .replaceAll(/\n{3,}/gu, '\n\n')
-    .trim()}\n`
+  return `${collapseBlankLines(
+    [
+      withCommentAbove(fileHeader(existingFile), mergedImports.trimEnd()),
+      '\n',
+      beforeRoutes,
+      routes,
+      afterRoutes,
+    ].join(''),
+  ).trim()}\n`
 }
 
 /**
