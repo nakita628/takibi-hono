@@ -9,7 +9,12 @@ import { completeWritten } from '../helper/specifier.js'
 import { parseOpenAPI } from '../openapi/index.js'
 import { makeClients } from './client.js'
 import { writeComponents } from './components.js'
-import { checkNoHandlerFiles, checkNoInlineHandlers, resolveHandlerFiles } from './handler-files.js'
+import {
+  checkNoChainedCalls,
+  checkNoHandlerFiles,
+  checkNoInlineHandlers,
+  resolveHandlerFiles,
+} from './handler-files.js'
 import {
   checkReferences,
   handlerNames,
@@ -97,6 +102,7 @@ function write(
       yield* checkNoHandlerFiles(layout, handlerNames(openapi, names))
     }
     if (!layout.single) yield* checkNoInlineHandlers(layout, handlerNames(openapi, names))
+    if (layout.registered) yield* checkNoChainedCalls(layout, handlerNames(openapi, names))
     yield* writeComponents(openapi, config, layout)
     if (layout.single) {
       yield* writeInlineApp(openapi, config, layout, names)

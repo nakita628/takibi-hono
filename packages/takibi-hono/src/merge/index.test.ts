@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vite-plus/test'
 
 import {
+  chainedCalls,
   handlerRouteKeys,
   isCarriedWhole,
   mergeAppFile,
@@ -838,7 +839,7 @@ describe('mergeHandlerFile', () => {
     expect(result).toBe(code)
   })
 
-  it('handles route with non-string-literal path argument', () => {
+  it('keeps a route of the user’s whose path is no string literal', () => {
     const existing = [
       "import{Hono}from'hono'",
       '',
@@ -854,22 +855,21 @@ describe('mergeHandlerFile', () => {
       '',
     ].join('\n')
 
-    // Non-string-literal path in existing is ignored (can't extract route key)
-    // Generated code should be used with stub handler. The unused `const PATH`
-    // line is preserved (not handler code).
+    // The generator writes every path as a literal, so that the call is the user's. It names no
+    // route of the document: that one is a stub, behind the call, which answers first.
     expect(mergeHandlerFile(existing, generated)).toBe(
       [
         "import{Hono}from'hono'",
         '',
         "const PATH = '/users'",
         '',
-        "export const usersHandler=new Hono().get('/users',(c)=>{})",
+        "export const usersHandler=new Hono().get(PATH,(c)=>c.json([])).get('/users',(c)=>{})",
         '',
       ].join('\n'),
     )
   })
 
-  it('handles route call with only one argument', () => {
+  it('keeps a call of the user’s that is given no path', () => {
     const existing = [
       "import{Hono}from'hono'",
       '',
@@ -888,7 +888,7 @@ describe('mergeHandlerFile', () => {
       [
         "import{Hono}from'hono'",
         '',
-        "export const appHandler=new Hono().get('/items',(c)=>{})",
+        "export const appHandler=new Hono().get((c)=>c.json([])).get('/items',(c)=>{})",
         '',
       ].join('\n'),
     )
@@ -2018,10 +2018,7 @@ describe('mergeAppFile: statements written before the last import (#200)', () =>
 })
 
 describe('mergeHandlerFile: human/generator boundary edge cases', () => {
-  it('drops user-added middleware between describeRoute and handler body', () => {
-    // Documented limitation: only the LAST argument is preserved from existing.
-    // Middlewares the user inserted between describeRoute and the handler stub
-    // are not carried over on regeneration.
+  it('keeps user-added middleware between describeRoute and handler body', () => {
     const existing = [
       "import { Hono } from 'hono'",
       "import { describeRoute } from 'hono-openapi'",
@@ -2047,7 +2044,7 @@ describe('mergeHandlerFile: human/generator boundary edge cases', () => {
         '',
         'const authMiddleware = (c: any, next: any) => next()',
         '',
-        "export const usersHandler = new Hono().get('/users', describeRoute({ summary: 'new' }), (c) => c.json({ users: [] }))",
+        "export const usersHandler = new Hono().get('/users', describeRoute({ summary: 'new' }), authMiddleware, (c) => c.json({ users: [] }))",
         '',
       ].join('\n'),
     )
@@ -2377,7 +2374,7 @@ export default app
 `)
   })
 
-  it('keeps what the user made of app, their code between app and its routes, and the middleware in the chain', () => {
+  it('keeps what the user made of app, their code between app and its routes, and the middleware in the chain, in front of a new route too', () => {
     const existing = [
       'export const app = new Hono<Env>().use(requestId())',
       '',
@@ -2405,8 +2402,8 @@ export default app
         '// Every request is logged.',
         'app.use(logger())',
         '',
-        "export const api = app.get('/pets', defineHandler({ query: QuerySchema, response: z.array(PetSchema) })(async (c, { query }) => {}))",
-        "  .use('/pets/*', auth)",
+        'export const api = app',
+        "  .use('/pets/*', auth).get('/pets', defineHandler({ query: QuerySchema, response: z.array(PetSchema) })(async (c, { query }) => {}))",
         '  /** Adds a pet. */',
         "  .post('/pets', limit, defineHandler({ json: PetSchema })((c, { json }) => json)).get('/health', defineHandler(() => null))",
         '  .onError(report)',
@@ -4060,8 +4057,8 @@ describe('a type check around a chain (#232)', () => {
       '',
     ].join('\n')
     expect(registeredHandlers(code)).toStrictEqual([
-      { method: 'post', path: '/users', name: 'postUsersHandler' },
       { method: 'get', path: '/users', name: 'getUsersHandler' },
+      { method: 'post', path: '/users', name: 'postUsersHandler' },
     ])
     expect(
       writtenHandlers(code, [
@@ -4174,6 +4171,642 @@ describe('an import for its side effects (#233)', () => {
     expect(isCarriedWhole(existing, [merged])).toBe(true)
     // The file of a stub has no handler to carry it with.
     expect(isCarriedWhole(existing, [generated])).toBe(false)
+  })
+})
+
+/** A handler file with a query validator, whose Hono is `chain`, under the user's `imports`. */
+function guardedFile(chain: string, imports: readonly string[] = []) {
+  return [
+    "import { Hono } from 'hono'",
+    "import { sValidator } from '@hono/standard-validator'",
+    ...imports,
+    '',
+    `export const petsHandler = ${chain}`,
+    '',
+  ].join('\n')
+}
+
+// A route that loses the middleware in front of it answers everyone.
+describe('the middleware in front of a handler', () => {
+  const auth = "import { auth } from '../auth'"
+  const generated = guardedFile(
+    "new Hono().get('/pets', sValidator('query', NewQuery), (c) => {}).post('/pets', (c) => {})",
+  )
+
+  it.each([
+    [
+      'behind the validators',
+      "'/pets', sValidator('query', Query), auth, (c) => c.json([])",
+      "'/pets', sValidator('query', NewQuery), auth, (c) => c.json([])",
+    ],
+    [
+      'in front of the validators',
+      "'/pets', auth, sValidator('query', Query), (c) => c.json([])",
+      "'/pets', auth, sValidator('query', NewQuery), (c) => c.json([])",
+    ],
+    [
+      'in front of a stub',
+      "'/pets', sValidator('query', Query), auth, (c) => {}",
+      "'/pets', sValidator('query', NewQuery), auth, (c) => {}",
+    ],
+    [
+      'where the document had no validator',
+      "'/pets', auth, (c) => c.json([])",
+      "'/pets', auth, sValidator('query', NewQuery), (c) => c.json([])",
+    ],
+    [
+      'around a validator that is gone',
+      "'/pets', first, sValidator('header', Header), auth, sValidator('query', Query), last, (c) => c.json([])",
+      "'/pets', first, auth, sValidator('query', NewQuery), last, (c) => c.json([])",
+    ],
+    [
+      'several, a list and a function written in place',
+      "'/pets', auth, ...guards, async (c, next) => next(), sValidator('query', Query), (c) => c.json([])",
+      "'/pets', auth, ...guards, async (c, next) => next(), sValidator('query', NewQuery), (c) => c.json([])",
+    ],
+    [
+      'with the comments on it, and on the handler',
+      "\n    '/pets', // the pets\n    // Only with a session.\n    auth, // 401\n    sValidator('query', Query), // checked\n    // Every one.\n    (c) => c.json([]),\n  ",
+      "'/pets', \n// Only with a session.\n    auth, // 401\nsValidator('query', NewQuery), \n// Every one.\n(c) => c.json([])",
+    ],
+  ])('stays %s, run after run', (_, args, merged) => {
+    const kept = guardedFile(`new Hono().get(${merged}).post('/pets', (c) => {})`, [auth])
+    expect(
+      mergeHandlerFile(
+        guardedFile(`new Hono().get(${args}).post('/pets', (c) => {})`, [auth]),
+        generated,
+      ),
+    ).toBe(kept)
+    expect(mergeHandlerFile(kept, generated)).toBe(kept)
+  })
+
+  it.each([
+    [
+      'of another module',
+      "validator('query', check)",
+      "import { validator } from 'hono/validator'",
+    ],
+    [
+      'of a library the generator does not write',
+      "zValidator('query', Query)",
+      "import { zValidator } from '@hono/zod-validator'",
+    ],
+  ])('keeps a validator %s, which is the user’s', (_, validator, from) => {
+    const merged = (own: string) =>
+      guardedFile(
+        `new Hono().get('/pets', ${own}, sValidator('query', NewQuery), (c) => {}).post('/pets', (c) => {})`,
+        [from],
+      )
+    expect(
+      mergeHandlerFile(
+        guardedFile(`new Hono().get('/pets', ${validator}, (c) => {})`, [from]),
+        generated,
+      ),
+    ).toBe(merged(validator))
+  })
+
+  it('stays in front of a validator that comes in between those it stood between', () => {
+    const route = (header: string) =>
+      guardedFile(
+        `new Hono().get('/pets', sValidator('param', Param), auth, ${header}sValidator('query', Query), (c) => c.json([]))`,
+        [auth],
+      )
+    const header = "sValidator('header', Header), "
+    expect(
+      mergeHandlerFile(route(''), route(header).replace('auth, ', '').replace(`${auth}\n`, '')),
+    ).toBe(route(header))
+  })
+
+  it('writes the validators again, under whatever name the file imports theirs', () => {
+    const from = "import { sValidator as check } from '@hono/standard-validator'"
+    expect(
+      mergeHandlerFile(
+        guardedFile("new Hono().get('/pets', check('query', Query), auth, (c) => c.json([]))", [
+          from,
+          auth,
+        ]),
+        generated,
+      ),
+    ).toBe(
+      guardedFile(
+        "new Hono().get('/pets', sValidator('query', NewQuery), auth, (c) => c.json([])).post('/pets', (c) => {})",
+        [auth],
+      ),
+    )
+  })
+
+  it('keeps a function of the file that has the name of a validator', () => {
+    const own = [
+      "import { Hono } from 'hono'",
+      '',
+      'const sValidator = createMiddleware(async (c, next) => next())',
+      '',
+      "export const petsHandler = new Hono().get('/pets', sValidator('query'), (c) => c.json([]))",
+      '',
+    ].join('\n')
+    expect(mergeHandlerFile(own, chainFile("new Hono().get('/pets', (c) => {})"))).toBe(own)
+  })
+})
+
+describe('what the user chained on the Hono of a handler file, and what it starts from', () => {
+  const generated = chainFile(
+    "new Hono().get('/pets', (c) => {}).get('/pets/new', (c) => {}).post('/pets', (c) => {})",
+  )
+
+  it.each([
+    [
+      'a typed start and a middleware in front of every route',
+      "new Hono<Env>().use(auth).post('/pets', add)",
+      "new Hono<Env>().use(auth).get('/pets', (c) => {}).get('/pets/new', (c) => {}).post('/pets', add)",
+    ],
+    [
+      'a middleware between two routes',
+      "new Hono().get('/pets', list).use(auth).post('/pets', add)",
+      "new Hono().get('/pets', list).use(auth).get('/pets/new', (c) => {}).post('/pets', add)",
+    ],
+    [
+      'a middleware in front of a route the document no longer has',
+      "new Hono().get('/pets', list).use(auth).delete('/pets', drop)",
+      "new Hono().get('/pets', list).use(auth).get('/pets/new', (c) => {}).post('/pets', (c) => {})",
+    ],
+    [
+      'the error handler and the sub-app behind the routes',
+      "new Hono().get('/pets', list).post('/pets', add).route('/pets/admin', admin).onError(report)",
+      "new Hono().get('/pets', list).get('/pets/new', (c) => {}).post('/pets', add).route('/pets/admin', admin).onError(report)",
+    ],
+    [
+      'a sub-app mounted at the root, under the name of a handler file',
+      "new Hono().route('/', adminHandler).get('/pets', list)",
+      "new Hono().route('/', adminHandler).get('/pets', list).get('/pets/new', (c) => {}).post('/pets', (c) => {})",
+    ],
+    [
+      'calls for several methods or paths',
+      "new Hono().all('/pets/*', auth).on(['GET', 'POST'], ['/pets', '/pets/new'], limit).get('/pets', list)",
+      "new Hono().all('/pets/*', auth).on(['GET', 'POST'], ['/pets', '/pets/new'], limit).get('/pets', list).get('/pets/new', (c) => {}).post('/pets', (c) => {})",
+    ],
+    [
+      'a middleware registered for a route in a call of its own',
+      "new Hono().get('/pets', auth).get('/pets', list)",
+      "new Hono().get('/pets', auth).get('/pets', list).get('/pets/new', (c) => {}).post('/pets', (c) => {})",
+    ],
+    [
+      'a middleware registered for one method, under a path with a *',
+      "new Hono().on('GET', '/pets/*', auth).get('/pets', list).post('/pets*', limit).post('/pets', add)",
+      "new Hono().on('GET', '/pets/*', auth).get('/pets', list).post('/pets*', limit).get('/pets/new', (c) => {}).post('/pets', add)",
+    ],
+    [
+      'the comments on them',
+      "new Hono()\n  // Only with a session.\n  .use(auth) // 401\n  // Lists.\n  .get('/pets', list) // all of them\n  // Reports.\n  .onError(report)",
+      "new Hono()\n  // Only with a session.\n  .use(auth) // 401\n\n  // Lists.\n  .get('/pets', list).get('/pets/new', (c) => {}).post('/pets', (c) => {})\n  // Reports.\n  .onError(report)",
+    ],
+    [
+      'a function around the Hono, with the routes in it',
+      "withDocs(new Hono().get('/pets', list))",
+      "withDocs(new Hono().get('/pets', list)).get('/pets', (c) => {}).get('/pets/new', (c) => {}).post('/pets', (c) => {})",
+    ],
+  ])('keeps %s, run after run', (_, chain, merged) => {
+    expect(mergeHandlerFile(chainFile(chain), generated)).toBe(chainFile(merged))
+    expect(mergeHandlerFile(chainFile(merged), generated)).toBe(chainFile(merged))
+  })
+
+  it('reads a path with a * as a route where the document has it, or had it and it is a stub', () => {
+    const file = "new Hono().get('/files/*', send).get('/pets', list)"
+    const stubs = "new Hono().get('/files/*', (c) => {}).get('/pets', (c) => {})"
+    expect(mergeHandlerFile(chainFile(file), chainFile(stubs))).toBe(chainFile(file))
+    expect(mergeHandlerFile(chainFile(stubs), generated)).toBe(generated)
+  })
+
+  it('moves a middleware with the first of the routes it stands in front of', () => {
+    const merged = chainFile(
+      "new Hono().use(first).use(second).get('/c', c3).get('/b', b2).get('/a', a1).notFound(missing)",
+    )
+    const reordered = chainFile(
+      "new Hono().get('/c', (c) => {}).get('/b', (c) => {}).get('/a', (c) => {})",
+    )
+    expect(
+      mergeHandlerFile(
+        chainFile(
+          "new Hono().get('/a', a1).use(first).get('/b', b2).use(second).get('/c', c3).notFound(missing)",
+        ),
+        reordered,
+      ),
+    ).toBe(merged)
+    expect(mergeHandlerFile(merged, reordered)).toBe(merged)
+  })
+
+  it.each([
+    ['a function of the user’s', ["import { createApp } from '../app'", ''], 'createApp()'],
+    [
+      'a factory',
+      [
+        "import { createFactory } from 'hono/factory'",
+        '',
+        'const factory = createFactory<Env>()',
+        '',
+      ],
+      'factory.createApp()',
+    ],
+  ])('starts from %s, and imports no Hono for it', (_, above, start) => {
+    const existing = [
+      ...above,
+      `export const petsHandler = ${start}.get('/pets', list).get('/pets/new', add).post('/pets', add)`,
+      '',
+    ].join('\n')
+    expect(mergeHandlerFile(existing, generated)).toBe(existing)
+  })
+
+  it('starts from a Hono the file declares, behind what is called on it', () => {
+    const existing = [
+      "import { Hono } from 'hono'",
+      '',
+      'const app = new Hono<Env>()',
+      '',
+      'app.use(auth)',
+      '',
+      "export const petsHandler = app.get('/pets', list).get('/pets/new', add).post('/pets', add)",
+      '',
+    ].join('\n')
+    expect(mergeHandlerFile(existing, generated)).toBe(existing)
+  })
+
+  it('keeps a sub-app the file declares and mounts, with the comments on its routes once', () => {
+    const existing = [
+      "import { Hono } from 'hono'",
+      '',
+      'const adminHandler = new Hono()',
+      '  // Every pet.',
+      "  .get('/pets', listAll)",
+      '',
+      "export const petsHandler = new Hono().get('/pets', list).route('/admin', adminHandler)",
+      '',
+    ].join('\n')
+    const merged = existing.replace(
+      '.route(',
+      ".get('/pets/new', (c) => {}).post('/pets', (c) => {}).route(",
+    )
+    expect(mergeHandlerFile(existing, generated)).toBe(merged)
+    expect(mergeHandlerFile(merged, generated)).toBe(merged)
+  })
+
+  it('takes nothing from a Hono of an earlier run that has no route of the document', () => {
+    expect(
+      mergeHandlerFile(
+        `${chainFile("new Hono().get('/pets', list)")}\nexport const adminHandler = new Hono().use(auth).get('/admin', listAll)\n`,
+        generated,
+      ),
+    ).toBe(
+      chainFile(
+        "new Hono().get('/pets', list).get('/pets/new', (c) => {}).post('/pets', (c) => {})",
+      ),
+    )
+  })
+
+  it('keeps the handlers of the file from a Hono of the user’s behind it, with a route of the same path', () => {
+    const own = "export const admin = new Hono().get('/pets', listAll)"
+    const hono = "import { Hono } from 'hono'"
+    expect(
+      mergeHandlerFile(
+        [hono, "export const petsHandler = new Hono().get('/pets', list)", own, ''].join('\n\n'),
+        generated,
+      ),
+    ).toBe(
+      [
+        hono,
+        own,
+        "export const petsHandler = new Hono().get('/pets', list).get('/pets/new', (c) => {}).post('/pets', (c) => {})\n",
+      ].join('\n\n'),
+    )
+  })
+})
+
+/** The imports of a handler file whose handlers a `defineHandler` makes, behind `own`. */
+function importsBehind(...own: readonly string[]) {
+  return [
+    ...own,
+    "import { defineHandler } from 'hono/handler'",
+    "import { auth } from '../auth'",
+    '',
+  ]
+}
+
+describe('the middleware of a handler file whose handlers are declared apart now, and back', () => {
+  const names = [
+    { method: 'get', path: '/pets', name: 'getPetsHandler' },
+    { method: 'post', path: '/pets', name: 'postPetsHandler' },
+  ]
+  const hono = "import { Hono } from 'hono'"
+  const apart = [
+    "import { defineHandler } from 'hono/handler'",
+    '',
+    'export const getPetsHandler = defineHandler({ query: NewQuery })(async (c, { query }) => {})',
+    '',
+    'export const postPetsHandler = defineHandler(async (c) => {})',
+    '',
+  ].join('\n')
+
+  it.each([
+    [
+      'a handler of defineHandler',
+      'auth, defineHandler({ query: Query })((c, { query }) => c.json([]))',
+      'defineHandler({ query: NewQuery })(auth, (c, { query }) => c.json([]))',
+    ],
+    [
+      'one with middleware of its own, and a response made of what it returns',
+      'auth, defineHandler({ query: Query })(limit, list).respondWith(toHtml)',
+      'defineHandler({ query: NewQuery })(auth, limit, list).respondWith(toHtml)',
+    ],
+    [
+      'a bare function, behind a validator',
+      "sValidator('query', Query), auth, (c) => c.json([])",
+      'defineHandler({ query: NewQuery })(auth, (c) => c.json([]))',
+    ],
+    [
+      'the stub',
+      'auth, defineHandler({ query: Query })(async (c, { query }) => {})',
+      'defineHandler({ query: NewQuery })(auth, async (c, { query }) => {})',
+    ],
+    [
+      'a handler of the user’s own',
+      'auth, listPets',
+      'defineHandler({ query: NewQuery })(auth, listPets)',
+    ],
+  ])('goes in front of %s, in its defineHandler', (_, registered, declared) => {
+    const merged = [
+      ...importsBehind(),
+      `export const getPetsHandler = ${declared}`,
+      '',
+      'export const postPetsHandler = defineHandler(async (c) => {})',
+      '',
+    ].join('\n')
+    const file = [
+      ...importsBehind(hono, "import { sValidator } from '@hono/standard-validator'"),
+      `export const petsHandler = new Hono().get('/pets', ${registered})`,
+      '',
+    ].join('\n')
+    expect(mergeHandlerFile(file, apart, names)).toBe(merged)
+    expect(mergeHandlerFile(merged, apart, names)).toBe(merged)
+  })
+
+  it('stays with its handler where the file is a Hono with routes again', () => {
+    const file = [
+      ...importsBehind(),
+      'export const getPetsHandler = defineHandler({ query: Query })(auth, () => [])',
+      '',
+    ].join('\n')
+    expect(
+      mergeHandlerFile(
+        file,
+        [
+          hono,
+          "import { defineHandler } from 'hono/handler'",
+          '',
+          "export const petsHandler = new Hono().get('/pets', defineHandler({ query: NewQuery })(async (c, { query }) => {}))",
+          '',
+        ].join('\n'),
+        names,
+      ),
+    ).toBe(
+      [
+        ...importsBehind(hono),
+        "export const petsHandler = new Hono().get('/pets', defineHandler({ query: NewQuery })(auth, () => []))",
+        '',
+      ].join('\n'),
+    )
+  })
+
+  it.each([
+    ['nothing but its routes', "new Hono<Env>().get('/pets', auth, list)", []],
+    [
+      'middleware, an error handler and a sub-app',
+      "new Hono().use(auth).get('/pets', list).route('/admin', admin).onError(report)",
+      ['.use(...)', '.route(...)', '.onError(...)'],
+    ],
+    [
+      'a middleware registered for a route in a call of its own',
+      "new Hono().get('/pets', auth).get('/pets', list)",
+      ['.get(...)'],
+    ],
+    [
+      'a middleware registered for one method, under a path with a *',
+      "new Hono().on('GET', '/pets/*', auth).get('/pets', list)",
+      ['.on(...)'],
+    ],
+    ['a start of the user’s', "createApp().get('/pets', list)", ['createApp()']],
+  ])('chainedCalls finds what has no place there: a Hono with %s', (_, chain, calls) => {
+    expect(chainedCalls(chainFile(chain), names)).toStrictEqual(calls)
+  })
+
+  it('chainedCalls finds no route of the document, one whose path has a * among them', () => {
+    expect(
+      chainedCalls(chainFile("new Hono().get('/files/*', send)"), [
+        { method: 'get', path: '/files/*', name: 'getFilesHandler' },
+      ]),
+    ).toStrictEqual([])
+  })
+
+  it('chainedCalls finds nothing in a file of declared handlers, in a sub-app of the user’s, or where the file does not parse', () => {
+    expect(chainedCalls(apart, names)).toStrictEqual([])
+    expect(
+      chainedCalls("export const admin = new Hono().use(auth).get('/pets', list)\n", names),
+    ).toStrictEqual([])
+    expect(
+      chainedCalls("export const petsHandler = new Hono().use(auth).get('/pets', list\n", names),
+    ).toStrictEqual([])
+  })
+})
+
+describe('mergeRouteBodies: the middleware of a route that moved', () => {
+  const hono = "import { Hono } from 'hono'"
+  /** The handler file of `/user-profiles`, its Hono `chain`, under `above`. */
+  const profiles = (chain: string, above: readonly string[] = [hono]) =>
+    [...above, '', `export const userProfilesHandler = ${chain}`, ''].join('\n')
+
+  it('is carried with its handler, and with what is chained in front of them and what that needs', () => {
+    const above = [
+      hono,
+      "import { createMiddleware } from 'hono/factory'",
+      "import { limit } from '../limit'",
+    ]
+    const auth = 'const auth = createMiddleware(async (c, next) => next())'
+    const existing = profiles(
+      "new Hono<Env>().use(auth).get('/user_profiles', limit, (c) => c.json([]))",
+      [...above, "import { unused } from '../unused'", '', auth],
+    )
+    const carried = mergeRouteBodies(
+      existing,
+      profiles("new Hono().get('/user_profiles', (c) => {})"),
+      undefined,
+    )
+    expect(carried).toBe(
+      profiles("new Hono<Env>().use(auth).get('/user_profiles', limit, (c) => c.json([]))", [
+        ...above,
+        '',
+        auth,
+      ]),
+    )
+  })
+
+  it('stands in front of the routes that moved, behind the others of the file it is in now', () => {
+    expect(
+      mergeRouteBodies(
+        profiles("new Hono().use(auth).get('/user_profiles', list).onError(report)"),
+        profiles("new Hono().get('/user-profiles', (c) => {}).get('/user_profiles', (c) => {})"),
+        undefined,
+      ),
+    ).toBe(
+      profiles(
+        "new Hono().get('/user-profiles', (c) => {}).use(auth).get('/user_profiles', list).onError(report)",
+      ),
+    )
+  })
+
+  it('is not carried again once the file it moved to has the route', () => {
+    const generated = profiles("new Hono().get('/user_profiles', (c) => {})")
+    // The file it moved from is still there, for a helper that could not be carried.
+    const from = profiles("new Hono().use(auth).get('/user_profiles', limit, list)")
+    const own = mergeRouteBodies(from, generated, undefined)
+    expect(own).toBe(from)
+    expect(mergeRouteBodies(from, generated, own)).toBe(generated)
+    expect(mergeHandlerFile(own, generated)).toBe(own)
+    // Nor is what a stub has in front of it.
+    const stub = profiles("new Hono().use(auth).get('/user_profiles', (c) => {})")
+    expect(mergeRouteBodies(stub, generated, stub)).toBe(generated)
+    // A handler that was left behind when its route moved is.
+    expect(mergeRouteBodies(from, generated, generated)).toBe(from)
+  })
+})
+
+/** The entry of `defineHandler`: `app` and `api`, under the imports `above`. */
+function appFile(app: string, api: string, above: readonly string[]) {
+  return entryOf(
+    ["import { Hono } from 'hono'", ...above],
+    [`export const app = ${app}`, '', `export const api = ${api}`],
+  )
+}
+
+describe('mergeInlineAppFile: what the user made of app, and chained on api', () => {
+  const imported = ["import { getPetsHandler } from './handlers'"]
+  const mounted = ["import { petsHandler, usersHandler } from './handlers'"]
+  const route = "app.get('/pets', getPetsHandler)"
+
+  it('keeps an app of the user’s own making, and imports no Hono for it', () => {
+    const existing = entryOf(
+      ["import { createApp } from './create-app'", ...imported],
+      ['export const app = createApp()', '', `export const api = ${route}`],
+    )
+    const generated = appFile('new Hono()', route, imported)
+    const merged = mergeInlineAppFile(existing, generated)
+    expect(merged).toBe(
+      entryOf(
+        [...imported, "import { createApp } from './create-app'"],
+        ['export const app = createApp()', '', `export const api = ${route}`],
+      ),
+    )
+    expect(mergeInlineAppFile(merged, generated)).toBe(merged)
+  })
+
+  it.each([
+    [
+      'a route of the user’s and a sub-app at the root',
+      "new Hono().get('/health', (c) => c.text('ok')).route('/', adminHandler)",
+      "new Hono().basePath('/api').get('/health', (c) => c.text('ok')).route('/', adminHandler)",
+    ],
+    [
+      'a middleware on each side of the basePath',
+      "new Hono().use('/api/pets/*', auth).basePath('/old').use(logger())",
+      "new Hono().use('/api/pets/*', auth).basePath('/api').use(logger())",
+    ],
+    [
+      'a middleware, behind the basePath the config has now',
+      "new Hono().use('/pets/*', auth)",
+      "new Hono().basePath('/api').use('/pets/*', auth)",
+    ],
+  ])('keeps on app %s, run after run', (_, app, merged) => {
+    const generated = appFile("new Hono().basePath('/api')", route, imported)
+    expect(mergeInlineAppFile(appFile(app, route, imported), generated)).toBe(
+      appFile(merged, route, imported),
+    )
+    expect(mergeInlineAppFile(appFile(merged, route, imported), generated)).toBe(
+      appFile(merged, route, imported),
+    )
+  })
+
+  it.each([
+    [
+      'in front of the handler files it stands in front of',
+      "app.use(first).route('/', petsHandler).use(second).route('/', usersHandler).notFound(missing)",
+    ],
+    [
+      'in front of the first, a sub-app of the user’s among them',
+      "app.use(auth).route('/admin', admin).route('/', petsHandler).route('/', usersHandler)",
+    ],
+  ])('keeps a middleware on api %s', (_, api) => {
+    const existing = appFile('new Hono()', api, mounted)
+    expect(
+      mergeInlineAppFile(
+        existing,
+        appFile('new Hono()', "app.route('/', petsHandler).route('/', usersHandler)", mounted),
+      ),
+    ).toBe(existing)
+  })
+
+  it('keeps one registered for one method, under a path with a *, on api or in a chain of its own', () => {
+    const generated = appFile('new Hono()', route, imported)
+    const merged = appFile(
+      'new Hono()',
+      "app.on('GET', '/pets/*', auth).get('/pets', getPetsHandler)",
+      imported,
+    )
+    expect(mergeInlineAppFile(merged, generated)).toBe(merged)
+    const apart = appFile('new Hono()', route, [
+      ...imported,
+      "import { auth } from './auth'",
+    ]).replace(
+      'export const api',
+      "const guarded = app.on('GET', '/pets/*', auth)\n\nexport const api",
+    )
+    expect(mergeInlineAppFile(apart, generated)).toBe(
+      appFile('new Hono()', "app.on('GET', '/pets/*', auth).get('/pets', getPetsHandler)", [
+        ...imported,
+        "import { auth } from './auth'",
+      ]),
+    )
+  })
+
+  it('keeps one in front of the routes when the handler files are mounted no more', () => {
+    expect(
+      mergeInlineAppFile(
+        appFile('new Hono()', "app.use(auth).route('/', petsHandler).notFound(missing)", [
+          "import { petsHandler } from './handlers'",
+        ]),
+        appFile('new Hono()', route, imported),
+      ),
+    ).toBe(
+      appFile(
+        'new Hono()',
+        "app.use(auth).get('/pets', getPetsHandler).notFound(missing)",
+        imported,
+      ),
+    )
+  })
+
+  it('keeps one registered for a route in a call of its own, in front of the handler', () => {
+    const existing = appFile(
+      'new Hono()',
+      "app.get('/pets', auth).get('/pets', getPetsHandler)",
+      imported,
+    )
+    expect(mergeInlineAppFile(existing, appFile('new Hono()', route, imported))).toBe(existing)
+  })
+
+  it('keeps the comments in a route, and those on the routes of a sub-app once', () => {
+    const generated = appFile('new Hono()', route, imported)
+    const existing = appFile(
+      'new Hono()',
+      "app.get('/pets', \n// Only with a session.\nauth, // 401\n\n// Every one.\ngetPetsHandler)",
+      [...imported, '', 'const admin = new Hono()', '  // Every pet.', "  .get('/pets', listAll)"],
+    )
+    expect(mergeInlineAppFile(existing, generated)).toBe(existing)
   })
 })
 

@@ -14,7 +14,19 @@ const countRequests = createMiddleware(async (c, next) => {
   c.res.headers.set('X-Requests-Seen', String(pets.length))
 })
 
-export const petsHandler = new Hono()
+type Env = { Variables: { user: string } }
+
+/** Lets through who says who they are. */
+const auth = createMiddleware<Env>(async (c, next) => {
+  const user = c.req.header('X-User')
+  if (user === undefined) return c.text('who are you?', 401)
+  c.set('user', user)
+  await next()
+})
+
+export const petsHandler = new Hono<Env>()
+  // The photos of a pet are not everyone's.
+  .use('/pets/:petId/photos', auth)
   /** Lists the pets kept in memory, up to LIMIT. */
   .get(
     '/pets',
@@ -33,5 +45,6 @@ export const petsHandler = new Hono()
   )
   .get(
     '/pets/:petId',
+    auth,
     defineHandler((c) => c.body(`no pet ${c.req.param('petId')}`, 404)),
   )

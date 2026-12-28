@@ -422,6 +422,29 @@ export default app
 `)
   })
 
+  it.each(
+    (['zod', 'valibot', 'typebox', 'arktype', 'effect'] as const).flatMap((schema) =>
+      [false, true].map((openapi) => ({ schema, openapi })),
+    ),
+  )(
+    'regeneration keeps the middleware of a handler file beside the validators ($schema, openapi: $openapi)',
+    async (options) => {
+      const config = { input: 'openapi.yaml', ...options } as const
+      await Effect.runPromise(Effect.provide(hono(config), NodeFileSystem.layer))
+      const guarded = read('src/handlers/pets.ts')
+        .replace(
+          "from '../components'\n",
+          "from '../components'\nimport { auth, limit, report, type Env } from '../middleware'\n",
+        )
+        .replace('new Hono()', 'new Hono<Env>()\n  .use(auth)')
+        .replace('    (c) => {},\n  )', '    limit,\n    (c) => {},\n  )')
+        .replace(/\n$/u, '\n  .onError(report)\n')
+      await fsp.writeFile('src/handlers/pets.ts', guarded)
+      await Effect.runPromise(Effect.provide(hono(config), NodeFileSystem.layer))
+      expect(read('src/handlers/pets.ts')).toBe(guarded)
+    },
+  )
+
   describe('a Path Item behind a $ref (#235)', () => {
     const plain = "$ref: '#/components/pathItems/Pets'"
     const described = `${plain}, description: Shared`
@@ -747,6 +770,56 @@ export const orgIdHandler = new Hono().get(
 )
 `)
 
+      await Effect.runPromise(Effect.provide(hono(movedKebab), NodeFileSystem.layer))
+      expect(read('src/handlers/user-profiles.ts')).toBe(kebabFile)
+    })
+
+    it('carries the middleware in front of a route to the file it moved to, whose own stays', async () => {
+      await fsp.writeFile('moved.yaml', MOVED_SPEC)
+      await writeLegacy(movedLegacy)
+      await fsp.writeFile(
+        'src/handlers/user_profiles.ts',
+        `import { Hono } from 'hono'
+import { auth, type Env } from '../auth'
+
+const limit = createLimit(10)
+
+export const userProfilesHandler = new Hono<Env>()
+  .use(auth)
+  .get('/user_profiles', limit, (c) => c.text('a'))
+`,
+      )
+      await fsp.writeFile(
+        'src/handlers/user-profiles.ts',
+        `import { Hono } from 'hono'
+import { report } from '../report'
+
+export const userProfilesHandler = new Hono()
+  .get('/user-profiles', (c) => c.text('b'))
+  .onError(report)
+`,
+      )
+      await Effect.runPromise(Effect.provide(hono(movedKebab), NodeFileSystem.layer))
+      expect(list('src/handlers')).toStrictEqual([
+        'index.ts',
+        'user-profiles.ts',
+        'userprofiles.ts',
+        '{org_id}.ts',
+      ])
+      const kebabFile = read('src/handlers/user-profiles.ts')
+      expect(kebabFile).toBe(`import { Hono } from 'hono'
+import { auth, type Env } from '../auth'
+import { report } from '../report'
+
+const limit = createLimit(10)
+
+export const userProfilesHandler = new Hono<Env>()
+  .use(auth)
+  .get('/user_profiles', limit, (c) => c.text('a'))
+  .get('/user-profiles', (c) => c.text('b'))
+  .post('/userProfiles', (c) => {})
+  .onError(report)
+`)
       await Effect.runPromise(Effect.provide(hono(movedKebab), NodeFileSystem.layer))
       expect(read('src/handlers/user-profiles.ts')).toBe(kebabFile)
     })
@@ -1999,6 +2072,58 @@ export const postPetsHandler = defineHandler({ json: PetSchema })(async (c, { js
       expect(read('src/index.ts')).toBe(SINGLE['src/index.ts'])
     })
 
+    it('hands the middleware in front of a handler of split: true to its defineHandler', async () => {
+      await Effect.runPromise(
+        Effect.provide(hono({ ...config, defineHandler: { split: true } }), NodeFileSystem.layer),
+      )
+      await fsp.writeFile(
+        'src/handlers/pets.ts',
+        read('src/handlers/pets.ts')
+          .replace("    '/pets',\n", "    '/pets',\n    auth,\n")
+          .replace(
+            "import { PetSchema } from '../components'\n",
+            "import { PetSchema } from '../components'\nimport { auth } from '../auth'\n",
+          ),
+      )
+      await Effect.runPromise(Effect.provide(hono(config), NodeFileSystem.layer))
+      expect(read('src/handlers/pets.ts')).toBe(`import { defineHandler } from 'hono/handler'
+import * as z from 'zod'
+import { PetSchema } from '../components'
+import { auth } from '../auth'
+
+export const getPetsHandler = defineHandler({ response: z.array(PetSchema) })(auth, async (c) => {})
+
+export const postPetsHandler = defineHandler({ json: PetSchema })(async (c, { json }) => {})
+`)
+    })
+
+    it('refuses to drop what is chained on the Hono of a handler file, and writes nothing', async () => {
+      await Effect.runPromise(
+        Effect.provide(hono({ ...config, defineHandler: { split: true } }), NodeFileSystem.layer),
+      )
+      await fsp.writeFile(
+        'src/handlers/pets.ts',
+        read('src/handlers/pets.ts')
+          .replace('new Hono()', 'new Hono()\n  .use(auth)')
+          .replace(/\n$/u, '\n  .use(log)\n  .onError(report)\n'),
+      )
+      await fsp.writeFile(
+        'src/handlers/slug.ts',
+        read('src/handlers/slug.ts').replace('new Hono()', 'createApp()'),
+      )
+      const files = list('src')
+      const before = files.map((file) => read(`src/${file}`))
+      const error = await Effect.runPromise(
+        Effect.flip(Effect.provide(hono(config), NodeFileSystem.layer)),
+      )
+      expect(error).toBeInstanceOf(LayoutError)
+      expect(error.message).toBe(
+        "defineHandler: { split: 'handlers' } writes handler files that export their handlers and have no Hono, and src/handlers holds files with more than routes on theirs (pets.ts: .use(...), .onError(...); slug.ts: createApp()), which would be lost. Move that to src/index.ts, in front of the routes it is for, or set defineHandler: { split: true } to keep a Hono per handler file.",
+      )
+      expect(list('src')).toStrictEqual(files)
+      expect(files.map((file) => read(`src/${file}`))).toStrictEqual(before)
+    })
+
     it('exports a group per handler file under the top-level split, and a client per group', async () => {
       await Effect.runPromise(
         Effect.provide(
@@ -2216,6 +2341,33 @@ export const petsHandler = new Hono()
 `)
       expect(read('src/index.ts')).toBe(
         ENTRY.replace('\nexport const api', '\napp.use(logger())\n\nexport const api'),
+      )
+    })
+
+    it('keeps the middleware on the Hono of a handler file and in front of a handler, over a change of the document', async () => {
+      await Effect.runPromise(Effect.provide(hono(config), NodeFileSystem.layer))
+      const guarded = PETS.replace(
+        "import { PetSchema } from '../components'\n",
+        "import { PetSchema } from '../components'\nimport { auth, limit, type Env } from '../auth'\n",
+      )
+        .replace('new Hono()', 'new Hono<Env>()\n  .use(auth)')
+        .replaceAll("    '/pets',\n", "    '/pets',\n    limit,\n")
+      await fsp.writeFile('src/handlers/pets.ts', guarded)
+      await Effect.runPromise(Effect.provide(hono(config), NodeFileSystem.layer))
+      expect(read('src/handlers/pets.ts')).toBe(guarded)
+      await fsp.writeFile(
+        'slugs.yaml',
+        read('slugs.yaml').replace(
+          '    post:\n',
+          "    put:\n      responses: { '204': { description: replaced } }\n    post:\n",
+        ),
+      )
+      await Effect.runPromise(Effect.provide(hono(config), NodeFileSystem.layer))
+      expect(read('src/handlers/pets.ts')).toBe(
+        guarded.replace(
+          '  .post(\n',
+          "  .put(\n    '/pets',\n    defineHandler(async (c) => {}),\n  )\n  .post(\n",
+        ),
       )
     })
 

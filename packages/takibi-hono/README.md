@@ -271,7 +271,8 @@ Up to 0.13, `defineHandler: {}` wrote handler files: that is `{ split: true }` n
 `src/index.ts` to register by name, is `{ split: 'handlers' }`. A project's handlers move between
 the two forms of handler files with what each was given. A project that has handler files is
 not regenerated inline, and one whose `src/index.ts` holds inline handlers you wrote is not
-regenerated with handler files: takibi-hono stops and says so.
+regenerated with handler files: takibi-hono stops and says so. It does too where `'handlers'`
+would leave no Hono for the middleware you chained on the one of a handler file.
 
 ## split
 
@@ -342,6 +343,10 @@ Running takibi-hono again keeps what you wrote:
 - handler bodies, the middleware in front of them, and what you made of a handler: the
   `.respondWith(...)` behind it, a function of yours around it, or a handler of your own in its
   place
+- in a handler file: what its Hono starts from (`new Hono<Env>()`, `createApp()`) and what you
+  chained on it beside the routes: middleware (`.use(auth)`, `.on('GET', '/pets/*', auth)`),
+  `.onError(...)`, a sub-app. A middleware stays in front of the routes it was in front of, and
+  goes in front of a new one between them
 - your imports, helpers and constants, with the comments you wrote on them; a helper or a constant
   you wrote among the imports goes below them, and an import for its side effects
   (`import './instrument'`) stays above the imports it was above
@@ -353,7 +358,8 @@ Running takibi-hono again keeps what you wrote:
   and any other comment), a route, `app`, `api` and the default export
 
 Validators, `describeRoute` and the options of a `defineHandler` are written again from the
-spec. A new route gets a stub, and a route that is gone from the spec is removed.
+spec. A new route gets a stub, and a route the spec does not have is removed. Keep a route of
+your own on a Hono of its own, and mount that: `.route('/', extra)`.
 
 ## License
 
