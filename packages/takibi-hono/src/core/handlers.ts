@@ -24,7 +24,13 @@ import {
 import { withImports } from '../helper/imports.js'
 import { makeLibraryImports } from '../helper/library.js'
 import type { Route } from '../helper/operations.js'
-import { collectRoutes, collectWebhookRoutes } from '../helper/operations.js'
+import {
+  collectRoutes,
+  collectWebhookRoutes,
+  pathItemsOf,
+  resolvePathItem,
+  webhooksOf,
+} from '../helper/operations.js'
 import {
   mergeAppFile,
   mergeHandlerFile,
@@ -143,13 +149,26 @@ function routeGroups(
 }
 
 /**
- * Stops the run at a parameter, a request body or a response of a route whose `$ref` cannot be
- * followed to the Object it stands for: one that names an Object of another kind, or that
- * leads back to itself (`parseOpenAPI` refuses one that names nothing). The route would be
- * written without it, and check nothing of what it names.
+ * Stops the run at a `$ref` that cannot be followed to the Object it stands for: one that names
+ * an Object of another kind, or that leads back to itself (`parseOpenAPI` refuses one that
+ * names nothing). A path would have no route, as if it had left the document, and the handlers
+ * the user wrote for it would be removed (#235); a route would be written without the
+ * parameter, the request body or the response, and check nothing of what it names.
  */
 export function checkReferences(openapi: OpenAPI, config: TakibiHonoConfig) {
   return Effect.gen(function* () {
+    const [lost] = [
+      ...Object.entries(pathItemsOf(openapi)),
+      ...(config.openapi === true ? Object.entries(webhooksOf(openapi)) : []),
+    ].flatMap(([route, pathItem]) => {
+      const result = resolvePathItem(pathItem, openapi)
+      return result.ok ? [] : [`${route}: ${result.error}`]
+    })
+    if (lost !== undefined) {
+      yield* new OpenAPIError({
+        message: `${lost}. Point the $ref at the Path Item it stands for: read without it, the path would have no route, and its handlers would be removed.`,
+      })
+    }
     const routes = [
       ...orderRoutes(openapi),
       ...(config.openapi === true ? collectWebhookRoutes(openapi) : []),

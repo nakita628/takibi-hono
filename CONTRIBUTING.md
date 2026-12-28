@@ -300,6 +300,10 @@ written only when that changes it (`emitMerged`).
   follow an alias with a description of its own, and a `$ref` into `#/paths` that `bundle` writes.
   `checkReferences` (`core/handlers.ts`) stops a run at one they cannot follow, before anything
   is written.
+- A Path Item is followed the same way by `resolvePathItem` (`helper/operations.ts`), for which
+  oas-truth has no function. `hono()` puts each Path Item in place of its `$ref` (`pathItemsOf`)
+  before any generator runs: hono-takibi's client generators do not follow one, and the client
+  would not have a route that the app has.
 - Inline schemas go through `makeInlineAdapter`: oas-truth's `makeAdapter` plus hono-openapi's
   `resolver(...)` via `wrapSchema`. Handler routes pass `slots: ['response-content']` so only
   response `content` is wrapped; component builders omit `slots` and wrap every `schema:` slot.
@@ -307,7 +311,9 @@ written only when that changes it (`emitMerged`).
   `resolver(...)` wraps **response `content` schemas, and a response header schema that refers
   to a component**: hono-openapi resolves both, and only a resolved schema can name a component.
   A header schema that refers to none stays the plain JSON Schema of the document. Collision
-  maps come from oas-truth's `makeSchemaIdentifiers`.
+  maps come from oas-truth's `makeSchemaIdentifiers`. The schema of a validator goes through
+  `makeSchemaReplacements` too (`makeSchemaExpression`, `generator/handler.ts`):
+  `adapter.toExpression` alone names a `$ref` by its key, whatever its component is declared as.
 - `describeRoute` is typed by hono-openapi, which has no place for a specification extension
   (`x-*`): `makeDescribeRoute` leaves out the extensions of the Objects it writes (a response,
   a header, a media type, a link, a plain header schema). This is the document as data, not a

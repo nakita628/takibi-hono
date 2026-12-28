@@ -1,0 +1,35 @@
+openapi: 3.1.1
+info:
+  title: Path Items
+  version: '1'
+paths:
+  # An alias with a description of its own, which the bundle keeps, and beside it an operation
+  # and a parameter of the path.
+  /pets:
+    $ref: '#/components/pathItems/Shared'
+    parameters:
+      - name: tenant
+        in: query
+        required: true
+        schema: { type: string }
+    post:
+      responses:
+        '201':
+          description: Created.
+  # One file under two paths: the bundle points the second at the first.
+  /cats: { $ref: './path-items/animals.yaml' }
+  /dogs: { $ref: './path-items/animals.yaml' }
+components:
+  pathItems:
+    Shared:
+      $ref: '#/components/pathItems/Pets'
+      description: The pets, shared.
+    Pets:
+      parameters:
+        - name: limit
+          in: query
+          schema: { type: integer }
+      get:
+        responses:
+          '200':
+            description: The pets.
