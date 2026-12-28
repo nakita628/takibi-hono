@@ -1465,6 +1465,210 @@ export const petsHandler=new Hono().get('/pets',sValidator('query',z.object({pag
   })
 })
 
+/** A reference to the component schema `key`. */
+function refTo(key: string) {
+  return { $ref: `#/components/schemas/${key}` }
+}
+
+/** A `content` of `schema` as JSON. */
+function jsonOf(schema: unknown) {
+  return { content: { 'application/json': { schema } } }
+}
+
+/** `GET /pets` answering `responses`, a schema per status, and `POST /pets` taking `body`. */
+function petRoutesOf(responses: Readonly<{ [status: string]: unknown }>, body: unknown) {
+  return [
+    {
+      method: 'get',
+      path: '/pets',
+      parameters: [],
+      operation: {
+        responses: Object.fromEntries(
+          Object.entries(responses).map(([status, schema]) => [status, jsonOf(schema)]),
+        ),
+      },
+    },
+    {
+      method: 'post',
+      path: '/pets',
+      parameters: [],
+      operation: { requestBody: jsonOf(body) },
+    },
+  ] as never
+}
+
+describe('components whose names read as one identifier (#234)', () => {
+  // `pet` and `Pet` are declared apart, the second one the document has as `Pet2Schema`: a
+  // reference is to the one it names.
+  const pet = { type: 'object', required: ['id'], properties: { id: { type: 'integer' } } }
+  const Pet = {
+    type: 'object',
+    required: ['id', 'name'],
+    properties: { id: { type: 'integer' }, name: { type: 'string' } },
+  }
+
+  it.each([
+    ['behind pet', { pet, Pet }, 'Pet2Schema'],
+    ['in front of pet', { Pet, pet }, 'PetSchema'],
+  ])('a body and a response of Pet, %s, name its declaration', (_, schemas, name) => {
+    expect(
+      makeInlineAppCode(
+        petRoutesOf({ '200': refTo('Pet') }, refTo('Pet')),
+        { lib: 'zod', document: { components: { schemas } } as never },
+        { basePath: undefined },
+      ),
+    ).toBe(`export const app=new Hono()
+
+const getPetsHandler=defineHandler({response:${name}})(async(c)=>{})
+
+const postPetsHandler=defineHandler({json:${name}})(async(c,{json})=>{})
+
+export const api=app.get('/pets',getPetsHandler).post('/pets',postPetsHandler)
+
+export default app`)
+  })
+
+  // Declared as `KindSchema` and `Kind2Schema`. A string component stays a reference where text
+  // is read, so a parameter and a form body hold one.
+  const kind = { type: 'string', enum: ['cat'], 'x-required-message': 'Say the kind' }
+  const Kind = { type: 'string', enum: ['Dog'], 'x-required-message': 'Say the breed' }
+  const breedRoute = {
+    method: 'put',
+    path: '/breeds/:kind',
+    parameters: [],
+    operation: {
+      parameters: [
+        { name: 'kind', in: 'path', required: true, schema: refTo('Kind') },
+        { name: 'like', in: 'query', schema: refTo('kind') },
+        { name: 'X-Kind', in: 'header', schema: refTo('Kind') },
+        { name: 'last', in: 'cookie', schema: refTo('Kind') },
+      ],
+      requestBody: {
+        content: {
+          'application/json': { schema: { type: 'array', items: refTo('Pet') } },
+          'multipart/form-data': {
+            schema: { type: 'object', properties: { kind: refTo('Kind') } },
+          },
+        },
+      },
+    },
+  }
+
+  it.each([
+    [
+      'zod',
+      `import{sValidator}from'@hono/standard-validator'
+import*as z from'zod'
+
+export const breedsHandler=new Hono().put('/breeds/:kind',sValidator('param',z.object({kind:Kind2Schema})),sValidator('query',z.object({like:KindSchema.exactOptional()})),sValidator('header',z.object({"x-kind":Kind2Schema.exactOptional()})),sValidator('cookie',z.object({last:Kind2Schema.exactOptional()})),sValidator('json',z.array(Pet2Schema)),sValidator('form',z.object({kind:Kind2Schema.exactOptional()})),(c)=>{})`,
+    ],
+    [
+      'valibot',
+      `import{sValidator}from'@hono/standard-validator'
+import*as v from'valibot'
+
+export const breedsHandler=new Hono().put('/breeds/:kind',sValidator('param',v.object({kind:Kind2Schema},(issue)=>{if(issue.expected==="\\"kind\\"")return "Say the breed";const message=v.getSpecificMessage(v.object,issue.lang)??v.getSchemaMessage(issue.lang)??v.getGlobalMessage(issue.lang);return message===undefined?issue.message:typeof message==='function'?message(issue):message})),sValidator('query',v.object({like:v.exactOptional(KindSchema)})),sValidator('header',v.object({"x-kind":v.exactOptional(Kind2Schema)})),sValidator('cookie',v.object({last:v.exactOptional(Kind2Schema)})),sValidator('json',v.array(Pet2Schema)),sValidator('form',v.object({kind:v.exactOptional(Kind2Schema)})),(c)=>{})`,
+    ],
+    [
+      'typebox',
+      `import{tbValidator}from'@hono/typebox-validator'
+import{Type}from'typebox'
+
+export const breedsHandler=new Hono().put('/breeds/:kind',tbValidator('param',Type.Object({kind:Kind2Schema})),tbValidator('query',Type.Object({like:Type.Optional(KindSchema)})),tbValidator('header',Type.Object({"x-kind":Type.Optional(Kind2Schema)})),tbValidator('cookie',Type.Object({last:Type.Optional(Kind2Schema)})),tbValidator('json',Type.Array(Pet2Schema)),tbValidator('form',Type.Object({kind:Type.Optional(Kind2Schema)})),(c)=>{})`,
+    ],
+    [
+      'arktype',
+      `import{sValidator}from'@hono/standard-validator'
+import{type}from'arktype'
+
+export const breedsHandler=new Hono().put('/breeds/:kind',sValidator('param',type({kind:Kind2Schema})),sValidator('query',type({"like?":KindSchema})),sValidator('header',type({"x-kind?":Kind2Schema})),sValidator('cookie',type({"last?":Kind2Schema})),sValidator('json',type(Pet2Schema).array()),sValidator('form',type({"kind?":Kind2Schema})),(c)=>{})`,
+    ],
+    [
+      'effect',
+      `import{sValidator}from'@hono/standard-validator'
+import{Schema}from'effect'
+
+export const breedsHandler=new Hono().put('/breeds/:kind',sValidator('param',Schema.toStandardSchemaV1(Schema.Struct({kind:Kind2Schema.annotateKey({messageMissingKey:"Say the breed"})}))),sValidator('query',Schema.toStandardSchemaV1(Schema.Struct({like:Schema.optionalKey(KindSchema)}))),sValidator('header',Schema.toStandardSchemaV1(Schema.Struct({"x-kind":Schema.optionalKey(Kind2Schema)}))),sValidator('cookie',Schema.toStandardSchemaV1(Schema.Struct({last:Schema.optionalKey(Kind2Schema)}))),sValidator('json',Schema.toStandardSchemaV1(Schema.Array(Pet2Schema))),sValidator('form',Schema.toStandardSchemaV1(Schema.Struct({kind:Schema.optionalKey(Kind2Schema)}))),(c)=>{})`,
+    ],
+  ] as const)('%s: a validator of each target names the declaration', (lib, expected) => {
+    expect(
+      makeHandlerCode('breedsHandler', [breedRoute] as never, {
+        lib,
+        openapi: false,
+        document: { components: { schemas: { pet, Pet, kind, Kind } } } as never,
+        responseRefs: false,
+        imports: [],
+      }),
+    ).toBe(`import{Hono}from'hono'
+${expected}`)
+  })
+
+  it('success responses that name one each carry two schemas, and none is validated', () => {
+    expect(
+      makeInlineAppCode(
+        petRoutesOf({ '200': refTo('pet'), '201': refTo('Pet') }, refTo('pet')),
+        { lib: 'zod', document: { components: { schemas: { pet, Pet } } } as never },
+        { basePath: undefined },
+      ),
+    ).toBe(`export const app=new Hono()
+
+const getPetsHandler=defineHandler(async(c)=>{})
+
+const postPetsHandler=defineHandler({json:PetSchema})(async(c,{json})=>{})
+
+export const api=app.get('/pets',getPetsHandler).post('/pets',postPetsHandler)
+
+export default app`)
+  })
+})
+
+describe('makeHandlerCode: an inline schema is read as the declaration of a component is (#234)', () => {
+  const schemas = {
+    Cat: { type: 'object', required: ['kind'], properties: { kind: { const: 'cat' } } },
+    Dog: { type: 'object', required: ['kind'], properties: { kind: { const: 'dog' } } },
+    Pet: {
+      type: 'object',
+      properties: { owner: { type: 'object', properties: { name: { type: 'string' } } } },
+    },
+  }
+
+  it.each([
+    [
+      'a discriminator without a mapping: the value each member declares, not its name',
+      { oneOf: [refTo('Cat'), refTo('Dog')], discriminator: { propertyName: 'kind' } },
+      'z.xor([z.intersection(CatSchema,z.object({kind:z.literal("cat")})),z.intersection(DogSchema,z.object({kind:z.literal("dog")}))])',
+    ],
+    [
+      'a $ref into a component: the schema it points at',
+      refTo('Pet/properties/owner'),
+      'z.object({name:z.string().exactOptional()})',
+    ],
+  ])('%s', (_, schema, expression) => {
+    const route = {
+      method: 'post',
+      path: '/pets',
+      parameters: [],
+      operation: {
+        requestBody: jsonOf(schema),
+        responses: { '200': { description: 'ok', ...jsonOf(schema) } },
+      },
+    }
+    expect(
+      makeHandlerCode('petsHandler', [route] as never, {
+        lib: 'zod',
+        openapi: true,
+        document: { components: { schemas } } as never,
+        responseRefs: false,
+        imports: [],
+      }),
+    ).toBe(`import{Hono}from'hono'
+import{describeRoute,resolver,validator}from'hono-openapi'
+import*as z from'zod'
+
+export const petsHandler=new Hono().post('/pets',describeRoute({responses:{"200":{description:"ok",content:{"application/json":{schema:resolver(${expression})}}}}}),validator('json',${expression}),(c)=>{})`)
+  })
+})
+
 describe('makeHandlerCode: a component that names another, with a description of its own', () => {
   // The bundle keeps such an alias as it is written: a `$ref` with no `name`, `in` or `content`
   // beside it (nakita628/truth#620, #642, #657).

@@ -1,0 +1,1 @@
+(c) => (c.req.method === 'GET' ? JSON.parse(c.req.query('answer') ?? '') : c.json(c.req.valid('json' as never)))

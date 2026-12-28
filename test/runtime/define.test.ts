@@ -90,6 +90,29 @@ describe('define-success-schemas', () => {
   })
 })
 
+// cases/define-colliding-names: two component schemas whose names read as one identifier, `pet`
+// with an id and `Pet` with a name beside it (#234). Both routes name `Pet`: the GET answers what
+// `?answer=` says, and the POST what reached the handler.
+const answering = (value: unknown) => `/pets?answer=${encodeURIComponent(JSON.stringify(value))}`
+
+describe('define-colliding-names', () => {
+  const pet = { id: 7, name: 'Rex' }
+
+  it('hands the handler the whole body the reference names, and refuses one short of it', async () => {
+    const res = await request('define-colliding-names', '/pets', json(pet))
+    expect(res.status).toBe(200)
+    expect(await res.json()).toStrictEqual(pet)
+    expect(await status('define-colliding-names', '/pets', json({ id: 7 }))).toBe(400)
+  })
+
+  it('answers the whole value the handler returns, and with a 500 one short of it', async () => {
+    const res = await request('define-colliding-names', answering(pet))
+    expect(res.status).toBe(200)
+    expect(await res.json()).toStrictEqual(pet)
+    expect(await status('define-colliding-names', answering({ id: 7 }))).toBe(500)
+  })
+})
+
 // Regeneration over hand-edited output of `defineHandler: { split: true }` (cases/define-merge): the
 // user's handlers run behind the regenerated options, with the middleware they put before one
 // and on the app.
