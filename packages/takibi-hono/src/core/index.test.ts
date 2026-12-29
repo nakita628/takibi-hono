@@ -3308,6 +3308,96 @@ components:
     },
   )
 
+  it.each([
+    [
+      'two JSON types, the string first',
+      `'application/vnd.text+json': { schema: { type: string } }
+          'application/vnd.count+json': { schema: { type: integer } }`,
+      'application/vnd.text+json and application/vnd.count+json',
+    ],
+    [
+      'two JSON types, the integer first',
+      `'application/vnd.count+json': { schema: { type: integer } }
+          'application/vnd.text+json': { schema: { type: string } }`,
+      'application/vnd.count+json and application/vnd.text+json',
+    ],
+    [
+      'the two form encodings',
+      `application/x-www-form-urlencoded: { schema: { type: object, properties: { a: { type: string } } } }
+          multipart/form-data: { schema: { type: object, properties: { b: { type: string } } } }`,
+      'application/x-www-form-urlencoded and multipart/form-data',
+    ],
+  ])(
+    'stops at %s with different schemas, which one validator would check by one, and writes nothing',
+    async (_, content, types) => {
+      await fsp.writeFile(
+        'openapi.yaml',
+        `openapi: 3.1.0
+info: { title: Items, version: '1' }
+paths:
+  /items:
+    post:
+      requestBody:
+        required: true
+        content:
+          ${content}
+      responses: { '204': { description: Done } }
+`,
+      )
+      const error = await Effect.runPromise(
+        Effect.flip(
+          Effect.provide(hono({ input: 'openapi.yaml', schema: 'zod' }), NodeFileSystem.layer),
+        ),
+      )
+      expect(error).toStrictEqual(
+        new OpenAPIError({
+          message: `POST /items: ${types} have different request body schemas. Hono validates every body of a validator target by one schema, so a request of one would be checked by the schema of another: give them one schema, or, for JSON, add application/json for the body to be validated by.`,
+        }),
+      )
+      expect(list('.')).toStrictEqual([])
+    },
+  )
+
+  it.each([
+    [
+      'two JSON types with one schema',
+      `'application/vnd.text+json': { schema: { type: integer } }
+          'application/vnd.count+json': { schema: { type: integer } }`,
+      "sValidator('json', z.int())",
+    ],
+    [
+      'two JSON types beside application/json',
+      `'application/vnd.text+json': { schema: { type: string } }
+          'application/vnd.count+json': { schema: { type: boolean } }
+          application/json: { schema: { type: integer } }`,
+      "sValidator('json', z.int())",
+    ],
+  ])('validates a body of %s by that schema', async (_, content, validator) => {
+    await fsp.writeFile(
+      'openapi.yaml',
+      `openapi: 3.1.0
+info: { title: Items, version: '1' }
+paths:
+  /items:
+    post:
+      requestBody:
+        required: true
+        content:
+          ${content}
+      responses: { '204': { description: Done } }
+`,
+    )
+    await Effect.runPromise(
+      Effect.provide(hono({ input: 'openapi.yaml', schema: 'zod' }), NodeFileSystem.layer),
+    )
+    expect(read('src/handlers/items.ts')).toBe(`import { Hono } from 'hono'
+import { sValidator } from '@hono/standard-validator'
+import * as z from 'zod'
+
+export const itemsHandler = new Hono().post('/items', ${validator}, (c) => {})
+`)
+  })
+
   it('stops at an operation the TypeSpec emitter refuses, and keeps the handler of its route', async () => {
     // The TypeSpec compiler finds `@typespec/http` from the directory of the program.
     fs.symlinkSync(path.join(cwd, 'node_modules'), 'node_modules', 'dir')

@@ -17,6 +17,7 @@ import {
 } from './handler-files.js'
 import {
   checkReferences,
+  checkRequestBodies,
   handlerNames,
   readHandlerNames,
   writeApp,
@@ -94,6 +95,7 @@ function write(
     yield* checkOutputs(layout)
     yield* checkPackages(openapi, layout)
     yield* checkReferences(openapi, config)
+    yield* checkRequestBodies(openapi, config)
     const names = yield* readHandlerNames(openapi, layout)
     // The one-shot mode names its file; a config with the handlers inline has a handlers
     // directory it does not write, which may hold the handler files of an earlier run. One

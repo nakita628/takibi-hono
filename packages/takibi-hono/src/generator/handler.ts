@@ -463,6 +463,67 @@ function makeSchemaExpression(
   )
 }
 
+const BODY_TARGETS = ['json', 'form'] as const
+
+/** The media types of a route's request body that a validator reads, with their schema. */
+function bodyMedia(route: Route, document: OpenAPI) {
+  const { requestBody } = route.operation
+  const body = requestBody === undefined ? undefined : resolveRequestBody(requestBody, document)
+  const content = body?.ok === true ? body.value.content : undefined
+  return Object.entries(content ?? {}).flatMap(([type, value]) => {
+    const target = bodyTarget(type)
+    // A media type written with a `schema:` key and nothing after it holds no schema.
+    return target !== undefined && 'schema' in value && isRecord(value.schema)
+      ? [{ type, target, schema: value.schema }]
+      : []
+  })
+}
+
+/** The expression a body of `target` is validated with. */
+function makeBodyExpression(
+  schema: Schema,
+  target: (typeof BODY_TARGETS)[number],
+  document: OpenAPI,
+  adapter: ComponentAdapter,
+) {
+  // A form body's fields arrive as text (or a `File`), so they are coerced as `formData`.
+  const paramIn = target === 'form' ? 'formData' : undefined
+  const read = paramIn
+    ? inlineTextRefs(schema, {
+        paramIn,
+        adapter,
+        schemas: document.components?.schemas,
+        seen: new Set(),
+      })
+    : schema
+  return makeSchemaExpression(read, document, adapter, { paramIn })
+}
+
+/**
+ * The media types of a route's request body that one validator would check by the schema of
+ * another, as `a and b`, or `undefined` when there are none. Hono runs every JSON body through
+ * the one `json` validator, and every form body through the one `form` validator, whatever its
+ * `Content-Type`: two media types of a target with different schemas would have the request of
+ * one checked by the schema of the other, and which one would hang on the order the document
+ * lists them in (#251). `application/json` is the one a JSON body is validated by when the
+ * document has it, so beside it nothing is in question.
+ */
+export function findBodyConflict(route: Route, document: OpenAPI, lib: SchemaLib) {
+  const adapter = makeInlineAdapter(lib, { resolver: false })
+  const media = bodyMedia(route, document)
+  const [conflict] = BODY_TARGETS.flatMap((target) => {
+    const candidates = media.filter((entry) => entry.target === target)
+    if (candidates.some((entry) => mediaTypeEssence(entry.type) === 'application/json')) return []
+    const expressions = new Set(
+      candidates.map((entry) => makeBodyExpression(entry.schema, target, document, adapter)),
+    )
+    if (expressions.size < 2) return []
+    const types = candidates.map((entry) => entry.type)
+    return [`${types.slice(0, -1).join(', ')} and ${types.at(-1)}`]
+  })
+  return conflict
+}
+
 /**
  * `[target, expression]` per Hono validator: one object schema per parameter
  * location (schema-truth applies the wire coercion), then one per body target
@@ -526,33 +587,13 @@ function makeValidators(route: Route, document: OpenAPI, adapter: ComponentAdapt
       ] as const,
     ]
   })
-  const { requestBody } = route.operation
-  const body = requestBody === undefined ? undefined : resolveRequestBody(requestBody, document)
-  const content = body?.ok === true ? body.value.content : undefined
-  const media = Object.entries(content ?? {}).flatMap(([type, value]) => {
-    const target = bodyTarget(type)
-    // A media type written with a `schema:` key and nothing after it holds no schema.
-    return target !== undefined && 'schema' in value && isRecord(value.schema)
-      ? [{ type, target, schema: value.schema }]
-      : []
-  })
-  const bodyValidators = (['json', 'form'] as const).flatMap((target) => {
-    const candidates = media.filter((entry) => entry.target === target)
+  const bodyValidators = BODY_TARGETS.flatMap((target) => {
+    const candidates = bodyMedia(route, document).filter((entry) => entry.target === target)
     const chosen =
       candidates.find((entry) => mediaTypeEssence(entry.type) === 'application/json') ??
       candidates[0]
-    // A form body's fields arrive as text (or a `File`), so they are coerced as `formData`.
-    const paramIn = target === 'form' ? 'formData' : undefined
     if (chosen === undefined) return []
-    const schema = paramIn
-      ? inlineTextRefs(chosen.schema, {
-          paramIn,
-          adapter,
-          schemas: components?.schemas,
-          seen: new Set(),
-        })
-      : chosen.schema
-    return [[target, makeSchemaExpression(schema, document, adapter, { paramIn })] as const]
+    return [[target, makeBodyExpression(chosen.schema, target, document, adapter)] as const]
   })
   return [...parameterValidators, ...bodyValidators]
 }
