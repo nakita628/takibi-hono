@@ -532,15 +532,15 @@ function sortedItems(value: unknown): unknown {
 /** What {@link acceptedValues} reads a schema with. */
 type AcceptedContext = {
   readonly document: OpenAPI
-  /** The `$ref`s followed on the way here, so that one leading back into its chain stays. */
-  readonly seen: ReadonlySet<string>
+  /** The `$ref`s being read, so that one leading back into itself stays a `$ref`. */
+  readonly reading: Set<string>
   /** Each `$ref` as read once, so that one named again is not read again. */
   readonly read: Map<string, unknown>
 }
 
 /**
- * What a schema accepts, as text to compare: its `$ref`s followed (one leading back into its
- * own chain stays a `$ref`), its annotations left out, the keys of each object sorted and a
+ * What a schema accepts, as text to compare: its `$ref`s followed (one leading back into itself
+ * stays a `$ref`), its annotations left out, the keys of each object sorted and a
  * list whose order means nothing (`required`, `enum`, `anyOf`) sorted. Two schemas that take
  * the same values but read differently (a component named beside the same schema written in
  * place, two descriptions) give one text. The `x-*` extensions stay, as a validator may read
@@ -549,17 +549,11 @@ type AcceptedContext = {
 function acceptedValues(value: unknown, context: AcceptedContext): unknown {
   if (Array.isArray(value)) return value.map((item) => acceptedValues(item, context))
   if (!isRecord(value)) return value
-  const { document, seen, read } = context
+  const { document, reading } = context
   const ref = typeof value.$ref === 'string' ? value.$ref : undefined
-  const target = ref === undefined || seen.has(ref) ? undefined : pointerTarget(document, ref)
+  const target = ref === undefined || reading.has(ref) ? undefined : pointerTarget(document, ref)
   const { $ref: _, ...siblings } = value
-  const base =
-    ref === undefined || target === undefined
-      ? undefined
-      : read.has(ref)
-        ? read.get(ref)
-        : acceptedValues(target, { ...context, seen: new Set([...seen, ref]) })
-  if (ref !== undefined && target !== undefined && !read.has(ref)) read.set(ref, base)
+  const base = ref === undefined || target === undefined ? undefined : readRef(ref, target, context)
   const own = Object.fromEntries(
     sortedEntries(target === undefined ? value : siblings)
       .filter(([key]) => !ANNOTATIONS.has(key))
@@ -582,6 +576,32 @@ function acceptedValues(value: unknown, context: AcceptedContext): unknown {
   return Object.keys(own).length === 0 ? base : { allOf: [base, own] }
 }
 
+/** The reading of the schema a `$ref` names, read once for a check. */
+function readRef(ref: string, target: unknown, context: AcceptedContext) {
+  const { reading, read } = context
+  if (read.has(ref)) return read.get(ref)
+  reading.add(ref)
+  const value = acceptedValues(target, context)
+  reading.delete(ref)
+  read.set(ref, value)
+  return value
+}
+
+/**
+ * `value` with every part that reads as a `$ref` does put back as that `$ref`, from the inside
+ * out: a component that refers to itself and the same schema written in place are read to
+ * different depths, and give one text this way.
+ */
+function foldRefs(value: unknown, refs: ReadonlyMap<string, string>): unknown {
+  const folded = Array.isArray(value)
+    ? value.map((item: unknown) => foldRefs(item, refs))
+    : isRecord(value)
+      ? Object.fromEntries(Object.entries(value).map(([key, item]) => [key, foldRefs(item, refs)]))
+      : value
+  const ref = isRecord(folded) ? refs.get(JSON.stringify(folded)) : undefined
+  return ref === undefined ? folded : { $ref: ref }
+}
+
 /**
  * The media types of a route's request body that one validator would check by the schema of
  * another, as `a and b`, or `undefined` when there are none. Hono runs every JSON body through
@@ -598,10 +618,15 @@ export function findBodyConflict(route: Route, document: OpenAPI) {
     const candidates = media.filter((entry) => entry.target === target)
     if (candidates.length < 2) return []
     if (candidates.some((entry) => mediaTypeEssence(entry.type) === 'application/json')) return []
-    const context = { document, seen: new Set<string>(), read: new Map<string, unknown>() }
-    const accepted = new Set(
-      candidates.map((entry) => JSON.stringify(acceptedValues(entry.schema, context))),
+    const context = { document, reading: new Set<string>(), read: new Map<string, unknown>() }
+    const readings = candidates.map((entry) => acceptedValues(entry.schema, context))
+    const refs = new Map(
+      [...context.read].map(([ref, reading]) => [
+        JSON.stringify(foldRefs(reading, new Map())),
+        ref,
+      ]),
     )
+    const accepted = new Set(readings.map((reading) => JSON.stringify(foldRefs(reading, refs))))
     if (accepted.size < 2) return []
     const types = candidates.map((entry) => entry.type)
     return [`${types.slice(0, -1).join(', ')} and ${types.at(-1)}`]

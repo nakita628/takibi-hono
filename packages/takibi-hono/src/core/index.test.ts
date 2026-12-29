@@ -3413,6 +3413,17 @@ export const itemsHandler = new Hono().post(
 `,
     ],
     [
+      'two JSON types, one naming a component that refers to itself and one writing it in place',
+      `'application/vnd.a+json': { schema: { $ref: '#/components/schemas/Node' } }
+          'application/vnd.b+json': { schema: { type: object, properties: { next: { $ref: '#/components/schemas/Node' } } } }`,
+      `import { Hono } from 'hono'
+import { sValidator } from '@hono/standard-validator'
+import { NodeSchema } from '../components'
+
+export const itemsHandler = new Hono().post('/items', sValidator('json', NodeSchema), (c) => {})
+`,
+    ],
+    [
       'two JSON types beside application/json',
       `'application/vnd.text+json': { schema: { type: string } }
           'application/vnd.count+json': { schema: { type: boolean } }
@@ -3435,6 +3446,7 @@ paths:
 components:
   schemas:
     Count: { type: integer }
+    Node: { type: object, properties: { next: { $ref: '#/components/schemas/Node' } } }
 `,
     )
     await Effect.runPromise(
