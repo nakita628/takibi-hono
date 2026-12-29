@@ -123,6 +123,15 @@ function bodyTarget(mediaType: string) {
   return /^application\/(?:[\w.-]+\+)?json$/u.test(essence) ? 'json' : undefined
 }
 
+/**
+ * Whether the `schema` of a media type is one: a Schema Object or, as OpenAPI 3.1 takes one
+ * wherever a schema goes, a boolean, which the type of a schema leaves out. `false` takes no
+ * value and `true` any (#253); `null` or nothing, written as `schema:` alone, is no schema.
+ */
+function isSchema(value: unknown): value is Schema {
+  return isRecord(value) || typeof value === 'boolean'
+}
+
 /** `map` with `one` applied to each of its values: the Objects of a document held by name. */
 function eachOf(one: (value: unknown) => unknown) {
   return (map: unknown): unknown =>
@@ -422,7 +431,7 @@ function parameterReading(parameter: Parameter, adapter: ComponentAdapter) {
   const [entry] = Object.entries(parameter.content ?? {})
   if (entry === undefined || adapter.readsContentType !== true) return undefined
   const [contentType, media] = entry
-  return bodyTarget(contentType) === 'json' && 'schema' in media && isRecord(media.schema)
+  return bodyTarget(contentType) === 'json' && 'schema' in media && isSchema(media.schema)
     ? { schema: media.schema, contentType }
     : undefined
 }
@@ -473,7 +482,7 @@ function bodyMedia(route: Route, document: OpenAPI) {
   return Object.entries(content ?? {}).flatMap(([type, value]) => {
     const target = bodyTarget(type)
     // A media type written with a `schema:` key and nothing after it holds no schema.
-    return target !== undefined && 'schema' in value && isRecord(value.schema)
+    return target !== undefined && 'schema' in value && isSchema(value.schema)
       ? [{ type, target, schema: value.schema }]
       : []
   })
@@ -721,7 +730,7 @@ function makeResponseSchema(operation: Operation, document: OpenAPI, adapter: Co
       const response = resolveResponse(raw, document)
       if (!response.ok) return []
       return Object.entries(response.value.content ?? {}).flatMap(([type, media]) =>
-        bodyTarget(type) === 'json' && 'schema' in media && isRecord(media.schema)
+        bodyTarget(type) === 'json' && 'schema' in media && isSchema(media.schema)
           ? [media.schema]
           : [],
       )
