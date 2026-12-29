@@ -3424,6 +3424,12 @@ export const itemsHandler = new Hono().post('/items', sValidator('json', NodeSch
 `,
     ],
     [
+      'two JSON types, one of the schema true and one of {}',
+      `'application/vnd.a+json': { schema: true }
+          'application/vnd.b+json': { schema: {} }`,
+      zodHandler("sValidator('json', z.any())"),
+    ],
+    [
       'two JSON types beside application/json',
       `'application/vnd.text+json': { schema: { type: string } }
           'application/vnd.count+json': { schema: { type: boolean } }

@@ -1252,7 +1252,7 @@ export const petsHandler=new Hono().post('/pets',defineHandler({json:z.never(),r
 import{defineHandler}from'hono/handler'
 import*as z from'zod'
 
-export const petsHandler=new Hono().post('/pets',defineHandler({json:z.any(),response:z.any()})(async(c,{json})=>{}))`,
+export const petsHandler=new Hono().post('/pets',defineHandler({json:z.any()})(async(c,{json})=>{}))`,
     ],
   ])(
     'validates the body and the response of a defineHandler whose schemas are %s by them',

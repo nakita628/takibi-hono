@@ -557,6 +557,9 @@ type AcceptedContext = {
  */
 function acceptedValues(value: unknown, context: AcceptedContext): unknown {
   if (Array.isArray(value)) return value.map((item) => acceptedValues(item, context))
+  // A boolean schema reads as the Schema Object that takes the same values.
+  if (value === true) return {}
+  if (value === false) return { not: {} }
   if (!isRecord(value)) return value
   const { document, reading } = context
   const ref = typeof value.$ref === 'string' ? value.$ref : undefined
@@ -730,7 +733,12 @@ function makeResponseSchema(operation: Operation, document: OpenAPI, adapter: Co
       const response = resolveResponse(raw, document)
       if (!response.ok) return []
       return Object.entries(response.value.content ?? {}).flatMap(([type, media]) =>
-        bodyTarget(type) === 'json' && 'schema' in media && isSchema(media.schema)
+        // `true` takes any value, and checks nothing a handler returns: a response of it would
+        // only have a `null` answered as JSON in place of 204.
+        bodyTarget(type) === 'json' &&
+        'schema' in media &&
+        isSchema(media.schema) &&
+        !Object.is(media.schema, true)
           ? [media.schema]
           : [],
       )
