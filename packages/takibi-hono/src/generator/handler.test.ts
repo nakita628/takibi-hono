@@ -1178,6 +1178,11 @@ export default app`)
 })
 
 /** A POST /pets route whose body (and responses) are `content` (and `responses`). */
+/** The responses of an operation whose `200` is JSON of `schema`. */
+function okResponse(schema: unknown) {
+  return { '200': { description: 'ok', content: { 'application/json': { schema } } } }
+}
+
 function postPets(content: { [key: string]: unknown }, responses: { [key: string]: unknown } = {}) {
   return [
     {
@@ -1188,6 +1193,119 @@ function postPets(content: { [key: string]: unknown }, responses: { [key: string
     },
   ] as never
 }
+
+describe('makeHandlerCode: a boolean schema at the root of a media type (#253)', () => {
+  const context = {
+    lib: 'zod',
+    openapi: false,
+    document: {} as never,
+    responseRefs: false,
+    imports: [],
+  } as const
+
+  it.each([
+    [
+      'false',
+      { schema: false },
+      `import{Hono}from'hono'
+import{sValidator}from'@hono/standard-validator'
+import*as z from'zod'
+
+export const petsHandler=new Hono().post('/pets',sValidator('json',z.never()),(c)=>{})`,
+    ],
+    [
+      'true',
+      { schema: true },
+      `import{Hono}from'hono'
+import{sValidator}from'@hono/standard-validator'
+import*as z from'zod'
+
+export const petsHandler=new Hono().post('/pets',sValidator('json',z.any()),(c)=>{})`,
+    ],
+    [
+      'no schema',
+      {},
+      `import{Hono}from'hono'
+
+export const petsHandler=new Hono().post('/pets',(c)=>{})`,
+    ],
+  ])('validates a JSON body whose schema is %s by it', (_, media, code) => {
+    expect(makeHandlerCode('petsHandler', postPets({ 'application/json': media }), context)).toBe(
+      code,
+    )
+  })
+
+  it.each([
+    [
+      'false',
+      false,
+      `import{Hono}from'hono'
+import{defineHandler}from'hono/handler'
+import*as z from'zod'
+
+export const petsHandler=new Hono().post('/pets',defineHandler({json:z.never(),response:z.never()})(async(c,{json})=>{}))`,
+    ],
+    [
+      'true',
+      true,
+      `import{Hono}from'hono'
+import{defineHandler}from'hono/handler'
+import*as z from'zod'
+
+export const petsHandler=new Hono().post('/pets',defineHandler({json:z.any()})(async(c,{json})=>{}))`,
+    ],
+  ])(
+    'validates the body and the response of a defineHandler whose schemas are %s by them',
+    (_, schema, code) => {
+      expect(
+        makeHandlerCode(
+          'petsHandler',
+          postPets({ 'application/json': { schema } }, okResponse(schema)),
+          {
+            ...context,
+            inline: true,
+          },
+        ),
+      ).toBe(code)
+    },
+  )
+
+  it('validates no response of a defineHandler whose successes answer true and another schema', () => {
+    expect(
+      makeHandlerCode(
+        'petsHandler',
+        postPets(
+          {},
+          {
+            ...okResponse(true),
+            '201': {
+              description: 'created',
+              content: { 'application/json': { schema: { type: 'string' } } },
+            },
+          },
+        ),
+        { ...context, inline: true },
+      ),
+    ).toBe(`import{Hono}from'hono'
+import{defineHandler}from'hono/handler'
+
+export const petsHandler=new Hono().post('/pets',defineHandler(async(c)=>{}))`)
+  })
+
+  it('validates a form body whose schema is false by it', () => {
+    expect(
+      makeHandlerCode(
+        'petsHandler',
+        postPets({ 'application/x-www-form-urlencoded': { schema: false } }),
+        context,
+      ),
+    ).toBe(`import{Hono}from'hono'
+import{sValidator}from'@hono/standard-validator'
+import*as z from'zod'
+
+export const petsHandler=new Hono().post('/pets',sValidator('form',z.never()),(c)=>{})`)
+  })
+})
 
 describe('makeHandlerCode: a media type written with parameters or in another case', () => {
   const name = { type: 'object', required: ['name'], properties: { name: { type: 'string' } } }
