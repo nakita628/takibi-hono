@@ -1221,10 +1221,11 @@ export * from './__webhooks'
         await runItems(`paths:\n${items}\n  /webhooks:\n    ${get}`)
         await fill('src/handlers/webhooks.ts', "'/webhooks'", "(c) => c.text('api')")
         const before = read('src/handlers/webhooks.ts')
+        const files = list('src')
         const error = await Effect.runPromise(
           Effect.flip(
             await generateItems(
-              `paths:\n${items}\n  /webhooks:\n    ${get}\nwebhooks:\n  webhooks:\n    ${get}`,
+              `paths:\n${items}\n  /webhooks:\n    ${get}\nwebhooks:\n  webhooks:\n    ${get}\ncomponents:\n  schemas:\n    Extra: { type: string }`,
             ),
           ),
         )
@@ -1234,6 +1235,42 @@ export * from './__webhooks'
           }),
         )
         expect(read('src/handlers/webhooks.ts')).toBe(before)
+        expect(list('src')).toStrictEqual(files)
+      })
+
+      it('reads the webhooks of a document without paths as theirs after the groups are gone', async () => {
+        await runItems(`paths:\n  /webhooks:\n    ${get}`)
+        await runItems(`webhooks:\n  newUser:\n    ${get}`)
+        await runItems(`webhooks:\n  webhooks:\n    ${get}`)
+        await fill('src/handlers/webhooks.ts', "'/webhooks'", "(c) => c.text('webhook')")
+        await runItems(`webhooks:\n  webhooks:\n    ${get}`)
+        expect(list('src/handlers')).toStrictEqual(['webhooks.ts'])
+        expect(read('src/handlers/webhooks.ts')).toBe(`import { Hono } from 'hono'
+import { describeRoute } from 'hono-openapi'
+
+export const webhooksHandler = new Hono().get(
+  '/webhooks',
+  describeRoute({ responses: { '204': { description: 'Done' } } }),
+  (c) => c.text('webhook'),
+)
+`)
+      })
+
+      it('keeps the handlers of the path in webhooks.ts when there is no barrel to tell', async () => {
+        await runItems(`paths:\n${items}\n  /webhooks:\n    ${get}`)
+        await fill('src/handlers/webhooks.ts', "'/webhooks'", "(c) => c.text('api')")
+        await fsp.unlink('src/handlers/index.ts')
+        await runItems(`paths:\n${items}\n  /webhooks:\n    ${get}`)
+        expect(list('src/handlers')).toStrictEqual(['index.ts', 'items.ts', 'webhooks.ts'])
+        expect(read('src/handlers/webhooks.ts')).toBe(`import { Hono } from 'hono'
+import { describeRoute } from 'hono-openapi'
+
+export const webhooksHandler = new Hono().get(
+  '/webhooks',
+  describeRoute({ responses: { '204': { description: 'Done' } } }),
+  (c) => c.text('api'),
+)
+`)
       })
     })
 

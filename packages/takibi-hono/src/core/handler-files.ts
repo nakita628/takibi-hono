@@ -99,8 +99,9 @@ export function parameterFiles(files: HandlerFiles) {
  * document no longer has is retired: no group takes it or the handlers in it, and a group
  * named so is written beside it (`__webhooks.ts`), so that a new route does not answer with the
  * handler of a webhook that had its method and path (#252). A file of a group, where the
- * document now has webhooks, stops the run: the handlers of the group would be merged into the
- * webhooks.
+ * document now has webhooks and still has the group or a webhook on a path of it, stops the
+ * run: the handlers of the group would be merged into the webhooks. A project with no barrel (one without groups) has its `webhooks.ts` read as it
+ * always was.
  */
 export function resolveHandlerFiles(openapi: OpenAPI, config: TakibiHonoConfig, layout: Layout) {
   return Effect.gen(function* () {
@@ -112,12 +113,18 @@ export function resolveHandlerFiles(openapi: OpenAPI, config: TakibiHonoConfig, 
       ? yield* readFile(path.join(handlersDir, 'index.ts'))
       : null
     const groupFile = entries.includes('webhooks.ts') && barrelExportsWebhooks(barrel)
-    if (webhooks && groupFile) {
+    // The group still in the document would lose the file to the webhooks, and a webhook of
+    // a path of the group would take the handler of that route.
+    const contested =
+      [...groups.keys()].some((group) => looseName(group) === looseName('webhooks')) ||
+      collectWebhookRoutes(openapi).some((route) => route.path.split('/')[1] === 'webhooks')
+    if (webhooks && groupFile && contested) {
       return yield* new LayoutError({
         message: `${path.join(handlersDir, 'webhooks.ts')} holds the handlers of the path group webhooks, and the document now has webhooks, whose handlers are written to that file. Rename it to __webhooks.ts, where the handlers of the group are written beside the webhooks, and run again.`,
       })
     }
-    const retired = !webhooks && entries.includes('webhooks.ts') && !groupFile
+    // Without a barrel there is no telling, and the file is read as it always was.
+    const retired = !webhooks && entries.includes('webhooks.ts') && barrel !== null && !groupFile
     const names = entries
       .filter((entry) => entry.endsWith('.ts'))
       .filter((entry) => entry !== 'index.ts')

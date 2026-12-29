@@ -262,6 +262,11 @@ export function writeInlineApp(
   return writeMerged(layout.app, code, mergeInlineAppFile)
 }
 
+/** Whether `code` is a handlers barrel as {@link makeBarrel} writes one, and nothing else. */
+function isBarrel(code: string | null) {
+  return code !== null && /^(?:\s*export\s*\*\s*from\s*(['"])[^'"]+\1;?)*\s*$/u.test(code)
+}
+
 /**
  * One handler file per first path segment, a barrel, and (hono-openapi mode) the
  * OAS 3.1 webhooks in `webhooks.ts`. Existing handler bodies survive through
@@ -328,8 +333,13 @@ export function writeHandlers(
       { discard: true },
     )
     const fileNames = [...fileOf.values()]
+    const barrel = path.join(handlersDir, 'index.ts')
     if (fileNames.length > 0) {
-      yield* emit(makeBarrel(fileNames), path.join(handlersDir, 'index.ts'))
+      yield* emit(makeBarrel(fileNames), barrel)
+    } else if (isBarrel(yield* readFile(barrel))) {
+      // A barrel of the groups of an earlier run would say which file held a group, and
+      // `webhooks.ts` would be taken for one (`resolveHandlerFiles`).
+      yield* unlink(barrel)
     }
     const expected = new Set([...files.map((file) => file.name), ...kept])
     yield* Effect.forEach(
