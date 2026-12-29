@@ -123,6 +123,15 @@ function bodyTarget(mediaType: string) {
   return /^application\/(?:[\w.-]+\+)?json$/u.test(essence) ? 'json' : undefined
 }
 
+/**
+ * Whether the `schema` of a media type is one: a Schema Object or, as OpenAPI 3.1 takes one
+ * wherever a schema goes, a boolean, which the type of a schema leaves out. `false` takes no
+ * value and `true` any (#253); `null` or nothing, written as `schema:` alone, is no schema.
+ */
+function isSchema(value: unknown): value is Schema {
+  return isRecord(value) || typeof value === 'boolean'
+}
+
 /** `map` with `one` applied to each of its values: the Objects of a document held by name. */
 function eachOf(one: (value: unknown) => unknown) {
   return (map: unknown): unknown =>
@@ -422,7 +431,7 @@ function parameterReading(parameter: Parameter, adapter: ComponentAdapter) {
   const [entry] = Object.entries(parameter.content ?? {})
   if (entry === undefined || adapter.readsContentType !== true) return undefined
   const [contentType, media] = entry
-  return bodyTarget(contentType) === 'json' && 'schema' in media && isRecord(media.schema)
+  return bodyTarget(contentType) === 'json' && 'schema' in media && isSchema(media.schema)
     ? { schema: media.schema, contentType }
     : undefined
 }
@@ -473,7 +482,7 @@ function bodyMedia(route: Route, document: OpenAPI) {
   return Object.entries(content ?? {}).flatMap(([type, value]) => {
     const target = bodyTarget(type)
     // A media type written with a `schema:` key and nothing after it holds no schema.
-    return target !== undefined && 'schema' in value && isRecord(value.schema)
+    return target !== undefined && 'schema' in value && isSchema(value.schema)
       ? [{ type, target, schema: value.schema }]
       : []
   })
@@ -548,6 +557,9 @@ type AcceptedContext = {
  */
 function acceptedValues(value: unknown, context: AcceptedContext): unknown {
   if (Array.isArray(value)) return value.map((item) => acceptedValues(item, context))
+  // A boolean schema reads as the Schema Object that takes the same values.
+  if (value === true) return {}
+  if (value === false) return { not: {} }
   if (!isRecord(value)) return value
   const { document, reading } = context
   const ref = typeof value.$ref === 'string' ? value.$ref : undefined
@@ -721,7 +733,7 @@ function makeResponseSchema(operation: Operation, document: OpenAPI, adapter: Co
       const response = resolveResponse(raw, document)
       if (!response.ok) return []
       return Object.entries(response.value.content ?? {}).flatMap(([type, media]) =>
-        bodyTarget(type) === 'json' && 'schema' in media && isRecord(media.schema)
+        bodyTarget(type) === 'json' && 'schema' in media && isSchema(media.schema)
           ? [media.schema]
           : [],
       )
@@ -734,6 +746,9 @@ function makeResponseSchema(operation: Operation, document: OpenAPI, adapter: Co
   // of two successes would each be checked in place of the other: one would let a body short of
   // what its status requires through, and strip what the other does not declare (#203). Such
   // an operation has no `response`, and its handler returns `c.json(value, status)`.
+  // `true` takes any value, and checks nothing a handler returns: a response of it alone would
+  // only have a `null` answered as JSON in place of 204.
+  if (schemas.every((schema) => Object.is(schema, true))) return undefined
   return distinct.length === 1 ? distinct[0] : undefined
 }
 
