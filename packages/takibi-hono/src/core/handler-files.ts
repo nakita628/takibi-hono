@@ -26,6 +26,19 @@ export type HandlerFiles = {
   readonly fileOf: ReadonlyMap<string, string>
   /** The handler files already in the directory, without `.ts`, sorted, with their code. */
   readonly existing: ReadonlyMap<string, string>
+  /**
+   * The existing files no handler is carried from: `webhooks` when it holds the handlers of
+   * webhooks the document no longer has (see {@link resolveHandlerFiles}).
+   */
+  readonly retired: ReadonlySet<string>
+}
+
+/**
+ * Whether the handlers barrel (`code`, `null` when there is none) exports `webhooks.ts`. It
+ * lists the file of every path group, and never the file of the webhooks.
+ */
+function barrelExportsWebhooks(code: string | null) {
+  return code !== null && /from\s*(['"])\.\/webhooks(?:\.[cm]?[jt]s)?\1/u.test(code)
 }
 
 /**
@@ -77,28 +90,56 @@ export function parameterFiles(files: HandlerFiles) {
     .map(([group]) => files.fileOf.get(group) ?? group)
 }
 
-/** Reads the handlers directory and works out the file of every group. */
+/**
+ * Reads the handlers directory and works out the file of every group.
+ *
+ * `webhooks.ts` is the file of the webhooks and, without them, may be the file of a path group
+ * named so (`/webhooks`). Which of the two it was the last run writes in the handlers barrel,
+ * which exports the file of a group and not the file of the webhooks. A file of webhooks the
+ * document no longer has is retired: no group takes it or the handlers in it, and a group
+ * named so is written beside it (`__webhooks.ts`), so that a new route does not answer with the
+ * handler of a webhook that had its method and path (#252). A file of a group, where the
+ * document now has webhooks, stops the run: the handlers of the group would be merged into the
+ * webhooks.
+ */
 export function resolveHandlerFiles(openapi: OpenAPI, config: TakibiHonoConfig, layout: Layout) {
   return Effect.gen(function* () {
     const { handlersDir } = layout
     const groups = collectRoutes(openapi)
     const webhooks = config.openapi === true && collectWebhookRoutes(openapi).length > 0
     const entries = yield* readdir(handlersDir)
+    const barrel = entries.includes('index.ts')
+      ? yield* readFile(path.join(handlersDir, 'index.ts'))
+      : null
+    const groupFile = entries.includes('webhooks.ts') && barrelExportsWebhooks(barrel)
+    if (webhooks && groupFile) {
+      return yield* new LayoutError({
+        message: `${path.join(handlersDir, 'webhooks.ts')} holds the handlers of the path group webhooks, and the document now has webhooks, whose handlers are written to that file. Rename it to __webhooks.ts, where the handlers of the group are written beside the webhooks, and run again.`,
+      })
+    }
+    const retired = !webhooks && entries.includes('webhooks.ts') && !groupFile
     const names = entries
       .filter((entry) => entry.endsWith('.ts'))
-      .filter((entry) => entry !== 'index.ts' && !(webhooks && entry === 'webhooks.ts'))
+      .filter((entry) => entry !== 'index.ts')
       .map((entry) => entry.slice(0, -'.ts'.length))
       .toSorted()
     const codes = yield* Effect.forEach(names, (name) =>
       Effect.map(readFile(path.join(handlersDir, `${name}.ts`)), (code) => [name, code] as const),
     )
+    const reserved = webhooks || retired
     const files: HandlerFiles = {
       groups,
-      fileOf: matchHandlerFiles([...groups.keys()], names, [
-        'index',
-        ...(webhooks ? ['webhooks'] : []),
-      ]),
-      existing: new Map(codes.flatMap(([name, code]) => (code === null ? [] : [[name, code]]))),
+      fileOf: matchHandlerFiles(
+        [...groups.keys()],
+        names.filter((name) => !(reserved && name === 'webhooks')),
+        ['index', ...(reserved ? ['webhooks'] : [])],
+      ),
+      existing: new Map(
+        codes.flatMap(([name, code]) =>
+          code === null || (webhooks && name === 'webhooks') ? [] : [[name, code]],
+        ),
+      ),
+      retired: new Set(retired ? ['webhooks'] : []),
     }
     return files
   })
@@ -141,7 +182,10 @@ export function carryMovedRoutes(
       if (broken(own)) return [group, code] as const
       const ownCode = files.existing.get(own)
       const carried = [...files.existing]
-        .filter(([file]) => file !== own && !broken(file) && holds(file, group))
+        .filter(
+          ([file]) =>
+            file !== own && !files.retired.has(file) && !broken(file) && holds(file, group),
+        )
         .reduce((result, [, source]) => mergeRouteBodies(source, result, ownCode, names), code)
       return [group, carried] as const
     }),
@@ -151,8 +195,9 @@ export function carryMovedRoutes(
     .filter(([file]) => !claimed.has(file))
     .filter(
       ([file, code]) =>
-        groups.some((group) => broken(ownOf(group)) && holds(file, group)) ||
-        !isCarriedWhole(code, [...codes.values()], names),
+        groups.some(
+          (group) => broken(ownOf(group)) && !files.retired.has(file) && holds(file, group),
+        ) || !isCarriedWhole(code, [...codes.values()], names),
     )
     .map(([file]) => file)
   return { codes, kept }

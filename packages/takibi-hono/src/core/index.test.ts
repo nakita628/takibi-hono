@@ -1193,6 +1193,50 @@ export const inDexHandler = new Hono().get(
 `)
     })
 
+    describe('webhooks.ts across a webhook named webhooks and the path /webhooks (#252)', () => {
+      const items = `  /items:
+    post: { responses: { '204': { description: Done } } }`
+      const get = `get: { responses: { '204': { description: Done } } }`
+
+      it('gives the path a stub of its own, not the handler of the webhook it replaces', async () => {
+        await runItems(`paths:\n${items}\nwebhooks:\n  webhooks:\n    ${get}`)
+        await fill('src/handlers/webhooks.ts', "'/webhooks'", "(c) => c.text('webhook-only')")
+        await runItems(`paths:\n${items}\n  /webhooks:\n    ${get}`)
+        expect(list('src/handlers')).toStrictEqual(['__webhooks.ts', 'index.ts', 'items.ts'])
+        expect(read('src/handlers/__webhooks.ts')).toBe(`import { Hono } from 'hono'
+import { describeRoute } from 'hono-openapi'
+
+export const webhooksHandler = new Hono().get(
+  '/webhooks',
+  describeRoute({ responses: { '204': { description: 'Done' } } }),
+  (c) => {},
+)
+`)
+        expect(read('src/handlers/index.ts')).toBe(`export * from './items'
+export * from './__webhooks'
+`)
+      })
+
+      it('stops where the file of the path would take the webhook, and writes nothing', async () => {
+        await runItems(`paths:\n${items}\n  /webhooks:\n    ${get}`)
+        await fill('src/handlers/webhooks.ts', "'/webhooks'", "(c) => c.text('api')")
+        const before = read('src/handlers/webhooks.ts')
+        const error = await Effect.runPromise(
+          Effect.flip(
+            await generateItems(
+              `paths:\n${items}\n  /webhooks:\n    ${get}\nwebhooks:\n  webhooks:\n    ${get}`,
+            ),
+          ),
+        )
+        expect(error).toStrictEqual(
+          new LayoutError({
+            message: `${path.join('src', 'handlers', 'webhooks.ts')} holds the handlers of the path group webhooks, and the document now has webhooks, whose handlers are written to that file. Rename it to __webhooks.ts, where the handlers of the group are written beside the webhooks, and run again.`,
+          }),
+        )
+        expect(read('src/handlers/webhooks.ts')).toBe(before)
+      })
+    })
+
     it('exports each group of a split app under its camelCase name', async () => {
       await Effect.runPromise(
         Effect.provide(
@@ -3517,4 +3561,21 @@ import * as z from 'zod'
 
 export const itemsHandler = new Hono().post('/items', ${validator}, (c) => {})
 `
+}
+
+/** The run of an `openapi: true` zod config over the Items document of `document`. */
+async function generateItems(document: string) {
+  await fsp.writeFile(
+    'openapi.yaml',
+    `openapi: 3.1.0\ninfo: { title: Items, version: '1' }\n${document}\n`,
+  )
+  return Effect.provide(
+    hono({ input: 'openapi.yaml', schema: 'zod', openapi: true }),
+    NodeFileSystem.layer,
+  )
+}
+
+/** {@link generateItems}, run. */
+async function runItems(document: string) {
+  return Effect.runPromise(await generateItems(document))
 }
