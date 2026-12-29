@@ -34,6 +34,18 @@ export type HandlerFiles = {
 }
 
 /**
+ * The line of the handlers barrel that says `webhooks.ts` is the file of the webhooks, which
+ * the barrel does not export: written while that file holds webhooks, so that the next run
+ * knows it for theirs once the document has none.
+ */
+export const WEBHOOKS_MARKER = '// webhooks.ts holds the webhooks, and is not exported here.'
+
+/** Whether the handlers barrel (`code`, `null` when there is none) has {@link WEBHOOKS_MARKER}. */
+function hasWebhooksMarker(code: string | null) {
+  return code?.split('\n').some((line) => line.trim() === WEBHOOKS_MARKER) === true
+}
+
+/**
  * Whether the handlers barrel (`code`, `null` when there is none) exports `webhooks.ts`. It
  * lists the file of every path group, and never the file of the webhooks.
  */
@@ -95,12 +107,12 @@ export function parameterFiles(files: HandlerFiles) {
  *
  * `webhooks.ts` is the file of the webhooks and, without them, may be the file of a path group
  * named so (`/webhooks`). Which of the two it was the last run writes in the handlers barrel,
- * which exports the file of a group and not the file of the webhooks. A file of webhooks the
+ * which exports the file of a group, and marks the file of the webhooks ({@link WEBHOOKS_MARKER}). A file of webhooks the
  * document no longer has is retired: no group takes it or the handlers in it, and a group
  * named so is written beside it (`__webhooks.ts`), so that a new route does not answer with the
  * handler of a webhook that had its method and path (#252). A file of a group, where the
- * document now has webhooks and still has the group or a webhook on a path of it, stops the
- * run: the handlers of the group would be merged into the webhooks. The barrel is written on
+ * document now has webhooks and still has the group, or a webhook on a route of the file, stops
+ * the run: the handlers of the group would be merged into the webhooks. The barrel is written on
  * every run, empty without groups; a project with none (one an older version wrote) has its
  * `webhooks.ts` read as it always was.
  */
@@ -113,22 +125,6 @@ export function resolveHandlerFiles(openapi: OpenAPI, config: TakibiHonoConfig, 
     const barrel = entries.includes('index.ts')
       ? yield* readFile(path.join(handlersDir, 'index.ts'))
       : null
-    const groupFile = entries.includes('webhooks.ts') && barrelExportsWebhooks(barrel)
-    // The group still in the document would lose the file to the webhooks, and a webhook of
-    // a path of the group would take the handler of that route.
-    const contested =
-      [...groups.keys()].some((group) => looseName(group) === looseName('webhooks')) ||
-      collectWebhookRoutes(openapi).some((route) => {
-        const segment = route.path.split('/')[1]
-        return segment !== undefined && looseName(segment) === looseName('webhooks')
-      })
-    if (webhooks && groupFile && contested) {
-      return yield* new LayoutError({
-        message: `${path.join(handlersDir, 'webhooks.ts')} holds the handlers of the path group webhooks, and the document now has webhooks, whose handlers are written to that file. Rename it to __webhooks.ts, where the handlers of the group are written beside the webhooks, and run again. If it holds the webhooks, ${path.join(handlersDir, 'index.ts')} is not the barrel takibi-hono writes (an older version, or written by hand): remove it and run again.`,
-      })
-    }
-    // Without a barrel there is no telling, and the file is read as it always was.
-    const retired = !webhooks && entries.includes('webhooks.ts') && barrel !== null && !groupFile
     const names = entries
       .filter((entry) => entry.endsWith('.ts'))
       .filter((entry) => entry !== 'index.ts')
@@ -137,6 +133,28 @@ export function resolveHandlerFiles(openapi: OpenAPI, config: TakibiHonoConfig, 
     const codes = yield* Effect.forEach(names, (name) =>
       Effect.map(readFile(path.join(handlersDir, `${name}.ts`)), (code) => [name, code] as const),
     )
+    const hasFile = names.includes('webhooks')
+    const groupFile = hasFile && barrelExportsWebhooks(barrel)
+    if (webhooks && groupFile) {
+      // The group still in the document would lose the file to the webhooks, and a webhook on
+      // a route of the file would take the handler of that route.
+      const code = codes.find(([name]) => name === 'webhooks')?.[1]
+      const keys = code === null || code === undefined ? undefined : handlerRouteKeys(code)
+      const taken = [...matchHandlerFiles([...groups.keys()], names, ['index']).values()].includes(
+        'webhooks',
+      )
+      const collides = collectWebhookRoutes(openapi).some(
+        (route) => keys === undefined || keys.has(`${route.method}:${route.path}`),
+      )
+      if (taken || collides) {
+        return yield* new LayoutError({
+          message: `${path.join(handlersDir, 'webhooks.ts')} holds the handlers of the path group webhooks, and the document now has webhooks, whose handlers are written to that file. Rename it to __webhooks.ts, where the handlers of the group are written beside the webhooks, and run again. If it holds the webhooks, ${path.join(handlersDir, 'index.ts')} is not the barrel takibi-hono writes (an older version, or written by hand): remove it and run again.`,
+        })
+      }
+    }
+    // Only a barrel that says so marks the file as the webhooks': a file of a group may be
+    // missing from it too, kept by an earlier run for a helper of the user's.
+    const retired = !webhooks && hasFile && !groupFile && hasWebhooksMarker(barrel)
     const reserved = webhooks || retired
     const files: HandlerFiles = {
       groups,

@@ -273,7 +273,9 @@ export const webhooksHandler = new Hono().post(
   (c) => {},
 )
 `)
-    expect(read('src/handlers/index.ts')).toBe(`export * from './pets'
+    expect(read('src/handlers/index.ts'))
+      .toBe(`// webhooks.ts holds the webhooks, and is not exported here.
+export * from './pets'
 export * from './users'
 `)
     expect(read('src/index.ts')).toBe(`import { Hono } from 'hono'
@@ -1272,16 +1274,50 @@ export const webhooksHandler = new Hono().get(
 `)
       })
 
-      it('stops where a webhook of another case would take the file of the path', async () => {
+      it('gives webhooks.ts to a webhook on no route of the group that left it', async () => {
         await runItems(`paths:\n${items}\n  /webhooks:\n    ${get}`)
-        const error = await Effect.runPromise(
-          Effect.flip(await generateItems(`paths:\n${items}\nwebhooks:\n  Webhooks:\n    ${get}`)),
+        await fill('src/handlers/webhooks.ts', "'/webhooks'", "(c) => c.text('api')")
+        await runItems(`paths:\n${items}\nwebhooks:\n  Webhooks:\n    ${get}`)
+        expect(read('src/handlers/webhooks.ts')).toBe(`import { Hono } from 'hono'
+import { describeRoute } from 'hono-openapi'
+
+export const webhooksHandler = new Hono().get(
+  '/Webhooks',
+  describeRoute({ responses: { '204': { description: 'Done' } } }),
+  (c) => {},
+)
+`)
+      })
+
+      it('gives webhooks.ts back to the group that left it with a helper of the user', async () => {
+        await runItems(`paths:\n${items}\n  /webhooks:\n    ${get}`)
+        await fill(
+          'src/handlers/webhooks.ts',
+          "'/webhooks'",
+          '(c) => c.text(greet())',
+          "const greet = () => 'api'\n",
         )
-        expect(error).toStrictEqual(
-          new LayoutError({
-            message: `${path.join('src', 'handlers', 'webhooks.ts')} holds the handlers of the path group webhooks, and the document now has webhooks, whose handlers are written to that file. Rename it to __webhooks.ts, where the handlers of the group are written beside the webhooks, and run again. If it holds the webhooks, ${path.join('src', 'handlers', 'index.ts')} is not the barrel takibi-hono writes (an older version, or written by hand): remove it and run again.`,
-          }),
-        )
+        await runItems(`paths:\n${items}`)
+        expect(list('src/handlers')).toStrictEqual(['index.ts', 'items.ts', 'webhooks.ts'])
+        await runItems(`paths:\n${items}\n  /webhooks:\n    ${get}`)
+        expect(list('src/handlers')).toStrictEqual(['index.ts', 'items.ts', 'webhooks.ts'])
+        expect(read('src/handlers/webhooks.ts')).toBe(`import { Hono } from 'hono'
+import { describeRoute } from 'hono-openapi'
+
+const greet = () => 'api'
+
+export const webhooksHandler = new Hono().get(
+  '/webhooks',
+  describeRoute({ responses: { '204': { description: 'Done' } } }),
+  (c) => c.text(greet()),
+)
+`)
+      })
+
+      it('gives webhooks.ts to the webhooks when a group of another spelling keeps its file', async () => {
+        await runItems(`paths:\n  /web-hooks:\n    ${get}\n  /webhooks:\n    ${get}`)
+        await runItems(`paths:\n  /web-hooks:\n    ${get}\nwebhooks:\n  newUser:\n    ${get}`)
+        expect(list('src/handlers')).toStrictEqual(['index.ts', 'web-hooks.ts', 'webhooks.ts'])
       })
 
       it('keeps the handlers of the path in webhooks.ts when there is no barrel to tell', async () => {
@@ -1400,7 +1436,9 @@ export default app
         ),
       )
       expect(list('src')).toStrictEqual(['handlers/index.ts', 'handlers/webhooks.ts', 'index.ts'])
-      expect(read('src/handlers/index.ts')).toBe('export {}\n')
+      expect(read('src/handlers/index.ts')).toBe(
+        '// webhooks.ts holds the webhooks, and is not exported here.\nexport {}\n',
+      )
       expect(read('src/index.ts')).toBe(EMPTY_APP)
       expect(read('src/handlers/webhooks.ts')).toBe(`import { Hono } from 'hono'
 import { describeRoute } from 'hono-openapi'
