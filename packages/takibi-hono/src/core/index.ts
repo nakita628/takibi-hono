@@ -105,11 +105,14 @@ function write(
     }
     if (!layout.single) yield* checkNoInlineHandlers(layout, handlerNames(openapi, names))
     if (layout.registered) yield* checkNoChainedCalls(layout, handlerNames(openapi, names))
+    // The handler files are read before anything is written, as they may stop the run.
+    const handlerFiles = layout.single
+      ? undefined
+      : yield* resolveHandlerFiles(openapi, config, layout, handlerNames(openapi, names))
     yield* writeComponents(openapi, config, layout)
-    if (layout.single) {
+    if (handlerFiles === undefined) {
       yield* writeInlineApp(openapi, config, layout, names)
     } else {
-      const handlerFiles = yield* resolveHandlerFiles(openapi, config, layout)
       const fileOf = yield* writeHandlers(openapi, config, layout, handlerFiles, names)
       yield* layout.registered
         ? writeRegisteredApp(openapi, config, layout, fileOf, names)

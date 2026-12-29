@@ -42,7 +42,7 @@ import { OpenAPIError } from '../openapi/index.js'
 import { makeBarrel } from '../utils/index.js'
 import { makeAggregateCode } from './components.js'
 import type { HandlerFiles } from './handler-files.js'
-import { carryMovedRoutes, parameterFiles } from './handler-files.js'
+import { carryMovedRoutes, parameterFiles, WEBHOOKS_MARKER } from './handler-files.js'
 import type { Layout, TakibiHonoConfig } from './layout.js'
 import { makeHandlersSpecifier, makeSpecifier } from './layout.js'
 
@@ -328,8 +328,20 @@ export function writeHandlers(
       { discard: true },
     )
     const fileNames = [...fileOf.values()]
-    if (fileNames.length > 0) {
-      yield* emit(makeBarrel(fileNames), path.join(handlersDir, 'index.ts'))
+    // The barrel says which file holds the webhooks, the one it does not export: by it the next
+    // run tells the file of a group from the file of the webhooks (`resolveHandlerFiles`). It
+    // is written beside them when there is no group too, and while a file of webhooks the
+    // document no longer has is kept.
+    const webhooksFile =
+      webhooks.length > 0 || (handlerFiles.retired.has('webhooks') && kept.includes('webhooks'))
+    if (fileNames.length > 0 || webhooksFile) {
+      yield* emit(
+        [
+          ...(webhooksFile ? [WEBHOOKS_MARKER] : []),
+          fileNames.length > 0 ? makeBarrel(fileNames) : 'export{}',
+        ].join('\n'),
+        path.join(handlersDir, 'index.ts'),
+      )
     }
     const expected = new Set([...files.map((file) => file.name), ...kept])
     yield* Effect.forEach(
