@@ -100,8 +100,9 @@ export function parameterFiles(files: HandlerFiles) {
  * named so is written beside it (`__webhooks.ts`), so that a new route does not answer with the
  * handler of a webhook that had its method and path (#252). A file of a group, where the
  * document now has webhooks and still has the group or a webhook on a path of it, stops the
- * run: the handlers of the group would be merged into the webhooks. A project with no barrel (one without groups) has its `webhooks.ts` read as it
- * always was.
+ * run: the handlers of the group would be merged into the webhooks. The barrel is written on
+ * every run, empty without groups; a project with none (one an older version wrote) has its
+ * `webhooks.ts` read as it always was.
  */
 export function resolveHandlerFiles(openapi: OpenAPI, config: TakibiHonoConfig, layout: Layout) {
   return Effect.gen(function* () {
@@ -117,10 +118,13 @@ export function resolveHandlerFiles(openapi: OpenAPI, config: TakibiHonoConfig, 
     // a path of the group would take the handler of that route.
     const contested =
       [...groups.keys()].some((group) => looseName(group) === looseName('webhooks')) ||
-      collectWebhookRoutes(openapi).some((route) => route.path.split('/')[1] === 'webhooks')
+      collectWebhookRoutes(openapi).some((route) => {
+        const segment = route.path.split('/')[1]
+        return segment !== undefined && looseName(segment) === looseName('webhooks')
+      })
     if (webhooks && groupFile && contested) {
       return yield* new LayoutError({
-        message: `${path.join(handlersDir, 'webhooks.ts')} holds the handlers of the path group webhooks, and the document now has webhooks, whose handlers are written to that file. Rename it to __webhooks.ts, where the handlers of the group are written beside the webhooks, and run again.`,
+        message: `${path.join(handlersDir, 'webhooks.ts')} holds the handlers of the path group webhooks, and the document now has webhooks, whose handlers are written to that file. Rename it to __webhooks.ts, where the handlers of the group are written beside the webhooks, and run again. If it holds the webhooks, ${path.join(handlersDir, 'index.ts')} is not the barrel takibi-hono writes (an older version, or written by hand): remove it and run again.`,
       })
     }
     // Without a barrel there is no telling, and the file is read as it always was.
