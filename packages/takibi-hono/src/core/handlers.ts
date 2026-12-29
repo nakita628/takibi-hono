@@ -12,6 +12,7 @@ import {
 import { emit } from '../emit/index.js'
 import { readFile, unlink } from '../file/index.js'
 import {
+  findBodyConflict,
   makeAppCode,
   makeHandlerCode,
   makeInlineAppCode,
@@ -193,6 +194,30 @@ export function checkReferences(openapi: OpenAPI, config: TakibiHonoConfig) {
     if (broken !== undefined) {
       yield* new OpenAPIError({
         message: `${broken}. Point the $ref at the Object it stands for: written without it, the route would not check it.`,
+      })
+    }
+  })
+}
+
+/**
+ * Stops the run at a request body whose media types of one validator target carry different
+ * schemas, with no `application/json` to validate by: Hono checks each body of a target by one
+ * schema, so the request of one media type would be checked by the schema of another, picked
+ * by the order the document lists them in (#251).
+ */
+export function checkRequestBodies(openapi: OpenAPI, config: TakibiHonoConfig) {
+  return Effect.gen(function* () {
+    const routes = [
+      ...orderRoutes(openapi),
+      ...(config.openapi === true ? collectWebhookRoutes(openapi) : []),
+    ]
+    const [conflict] = routes.flatMap((route) => {
+      const types = findBodyConflict(route, openapi)
+      return types === undefined ? [] : [`${route.method.toUpperCase()} ${route.path}: ${types}`]
+    })
+    if (conflict !== undefined) {
+      yield* new OpenAPIError({
+        message: `${conflict} have different request body schemas. Hono validates every body of a validator target by one schema, so a request of one would be checked by the schema of another: give them one schema, or, for JSON, add application/json for the body to be validated by.`,
       })
     }
   })

@@ -52,7 +52,7 @@ function isPathItem(value: unknown): value is PathItem {
  * oas-truth reads one: the URI fragment percent-decoded (or as it is, where it holds a bare
  * `%`), then read as an RFC 6901 JSON pointer.
  */
-function pointerTarget(document: OpenAPI, ref: string) {
+export function pointerTarget(document: OpenAPI, ref: string) {
   if (!ref.startsWith('#/')) return undefined
   const pointer = ref.slice(2)
   return Result.getOrElse(

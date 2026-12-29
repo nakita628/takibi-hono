@@ -314,6 +314,18 @@ format: a body that offers JSON and a form as alternatives gets a validator for 
 validates a format the request does not carry as `{}`, so a request in either format is answered
 with 400.
 
+Every JSON body of an operation is validated by one schema, and every form body by one schema,
+whatever its media type. When `application/json` is among the JSON types, its schema validates
+them all. Otherwise the media types of one format must share a schema: two with different
+schemas (`application/vnd.text+json` a string, `application/vnd.count+json` an integer) stop the
+run before anything is written, as a request of one would be checked by the schema of the other.
+
+Every JSON body of an operation is validated by one schema, and every form body by one schema,
+whatever its media type. When `application/json` is among the JSON types, its schema validates
+them all. Otherwise the media types of one format must share a schema: two with different
+schemas (`application/vnd.text+json` a string, `application/vnd.count+json` an integer) stop the
+run before anything is written, as a request of one would be checked by the schema of the other.
+
 ## Parameters
 
 The parameters of one location (path, query, header, cookie) are validated together, an

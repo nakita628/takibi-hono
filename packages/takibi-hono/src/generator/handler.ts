@@ -25,7 +25,7 @@ import type { ImportEntry } from '../helper/imports.js'
 import { withImports } from '../helper/imports.js'
 import { getLibrary, makeInlineAdapter, makeLibraryImports } from '../helper/library.js'
 import type { Route } from '../helper/operations.js'
-import { wireName } from '../helper/operations.js'
+import { pointerTarget, wireName } from '../helper/operations.js'
 import { freeName, toHandlerVarName, toOperationVarName } from '../utils/index.js'
 
 type HandlerContext = {
@@ -463,6 +463,177 @@ function makeSchemaExpression(
   )
 }
 
+const BODY_TARGETS = ['json', 'form'] as const
+
+/** The media types of a route's request body that a validator reads, with their schema. */
+function bodyMedia(route: Route, document: OpenAPI) {
+  const { requestBody } = route.operation
+  const body = requestBody === undefined ? undefined : resolveRequestBody(requestBody, document)
+  const content = body?.ok === true ? body.value.content : undefined
+  return Object.entries(content ?? {}).flatMap(([type, value]) => {
+    const target = bodyTarget(type)
+    // A media type written with a `schema:` key and nothing after it holds no schema.
+    return target !== undefined && 'schema' in value && isRecord(value.schema)
+      ? [{ type, target, schema: value.schema }]
+      : []
+  })
+}
+
+/** The expression a body of `target` is validated with. */
+function makeBodyExpression(
+  schema: Schema,
+  target: (typeof BODY_TARGETS)[number],
+  document: OpenAPI,
+  adapter: ComponentAdapter,
+) {
+  // A form body's fields arrive as text (or a `File`), so they are coerced as `formData`.
+  const paramIn = target === 'form' ? 'formData' : undefined
+  const read = paramIn
+    ? inlineTextRefs(schema, {
+        paramIn,
+        adapter,
+        schemas: document.components?.schemas,
+        seen: new Set(),
+      })
+    : schema
+  return makeSchemaExpression(read, document, adapter, { paramIn })
+}
+
+/** Keywords that describe a value without deciding whether it is valid. */
+const ANNOTATIONS = new Set([
+  'title',
+  'description',
+  'example',
+  'examples',
+  'deprecated',
+  '$comment',
+  'externalDocs',
+  'xml',
+])
+
+/** Keywords whose list means the same in any order. */
+const UNORDERED = new Set(['required', 'enum', 'type', 'allOf', 'anyOf', 'oneOf'])
+
+/** The entries of an object with its keys sorted. */
+function sortedEntries(value: { readonly [key: string]: unknown }) {
+  return Object.entries(value).toSorted(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
+}
+
+/** A list in an order of its own, by the text of each item, for a list whose order means nothing. */
+function sortedItems(value: unknown): unknown {
+  if (!Array.isArray(value)) return value
+  const items: readonly unknown[] = value
+  return items
+    .map((item) => [JSON.stringify(item), item] as const)
+    .toSorted(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
+    .map(([, item]) => item)
+}
+
+/** What {@link acceptedValues} reads a schema with. */
+type AcceptedContext = {
+  readonly document: OpenAPI
+  /** The `$ref`s being read, so that one leading back into itself stays a `$ref`. */
+  readonly reading: Set<string>
+  /** Each `$ref` as read once, so that one named again is not read again. */
+  readonly read: Map<string, unknown>
+}
+
+/**
+ * What a schema accepts, as text to compare: its `$ref`s followed (one leading back into itself
+ * stays a `$ref`), its annotations left out, the keys of each object sorted and a
+ * list whose order means nothing (`required`, `enum`, `anyOf`) sorted. Two schemas that take
+ * the same values but read differently (a component named beside the same schema written in
+ * place, two descriptions) give one text. The `x-*` extensions stay, as a validator may read
+ * them.
+ */
+function acceptedValues(value: unknown, context: AcceptedContext): unknown {
+  if (Array.isArray(value)) return value.map((item) => acceptedValues(item, context))
+  if (!isRecord(value)) return value
+  const { document, reading } = context
+  const ref = typeof value.$ref === 'string' ? value.$ref : undefined
+  const target = ref === undefined || reading.has(ref) ? undefined : pointerTarget(document, ref)
+  const { $ref: _, ...siblings } = value
+  const base = ref === undefined || target === undefined ? undefined : readRef(ref, target, context)
+  const own = Object.fromEntries(
+    sortedEntries(target === undefined ? value : siblings)
+      .filter(([key]) => !ANNOTATIONS.has(key))
+      .map(([key, item]) => {
+        // A value of the document's (`enum`, `const`, `default`) is data, compared as written.
+        const accepted = SCHEMA_VALUES.has(key)
+          ? item
+          : SCHEMA_MAPS.has(key) && isRecord(item)
+            ? Object.fromEntries(
+                sortedEntries(item).map(([name, schema]) => [
+                  name,
+                  acceptedValues(schema, context),
+                ]),
+              )
+            : acceptedValues(item, context)
+        return [key, UNORDERED.has(key) ? sortedItems(accepted) : accepted]
+      }),
+  )
+  if (base === undefined) return own
+  return Object.keys(own).length === 0 ? base : { allOf: [base, own] }
+}
+
+/** The reading of the schema a `$ref` names, read once for a check. */
+function readRef(ref: string, target: unknown, context: AcceptedContext) {
+  const { reading, read } = context
+  if (read.has(ref)) return read.get(ref)
+  reading.add(ref)
+  const value = acceptedValues(target, context)
+  reading.delete(ref)
+  read.set(ref, value)
+  return value
+}
+
+/**
+ * `value` with every part that reads as a `$ref` does put back as that `$ref`, from the inside
+ * out: a component that refers to itself and the same schema written in place are read to
+ * different depths, and give one text this way.
+ */
+function foldRefs(value: unknown, refs: ReadonlyMap<string, string>): unknown {
+  const folded = Array.isArray(value)
+    ? value.map((item: unknown) => foldRefs(item, refs))
+    : isRecord(value)
+      ? Object.fromEntries(Object.entries(value).map(([key, item]) => [key, foldRefs(item, refs)]))
+      : value
+  const ref = isRecord(folded) ? refs.get(JSON.stringify(folded)) : undefined
+  return ref === undefined ? folded : { $ref: ref }
+}
+
+/**
+ * The media types of a route's request body that one validator would check by the schema of
+ * another, as `a and b`, or `undefined` when there are none. Hono runs every JSON body through
+ * the one `json` validator, and every form body through the one `form` validator, whatever its
+ * `Content-Type`: two media types of a target with different schemas would have the request of
+ * one checked by the schema of the other, and which one would hang on the order the document
+ * lists them in (#251). `application/json` is the one a JSON body is validated by when the
+ * document has it, so beside it nothing is in question. Schemas are compared by what they
+ * accept, so they need not read alike.
+ */
+export function findBodyConflict(route: Route, document: OpenAPI) {
+  const media = bodyMedia(route, document)
+  const [conflict] = BODY_TARGETS.flatMap((target) => {
+    const candidates = media.filter((entry) => entry.target === target)
+    if (candidates.length < 2) return []
+    if (candidates.some((entry) => mediaTypeEssence(entry.type) === 'application/json')) return []
+    const context = { document, reading: new Set<string>(), read: new Map<string, unknown>() }
+    const readings = candidates.map((entry) => acceptedValues(entry.schema, context))
+    const refs = new Map(
+      [...context.read].map(([ref, reading]) => [
+        JSON.stringify(foldRefs(reading, new Map())),
+        ref,
+      ]),
+    )
+    const accepted = new Set(readings.map((reading) => JSON.stringify(foldRefs(reading, refs))))
+    if (accepted.size < 2) return []
+    const types = candidates.map((entry) => entry.type)
+    return [`${types.slice(0, -1).join(', ')} and ${types.at(-1)}`]
+  })
+  return conflict
+}
+
 /**
  * `[target, expression]` per Hono validator: one object schema per parameter
  * location (schema-truth applies the wire coercion), then one per body target
@@ -526,33 +697,13 @@ function makeValidators(route: Route, document: OpenAPI, adapter: ComponentAdapt
       ] as const,
     ]
   })
-  const { requestBody } = route.operation
-  const body = requestBody === undefined ? undefined : resolveRequestBody(requestBody, document)
-  const content = body?.ok === true ? body.value.content : undefined
-  const media = Object.entries(content ?? {}).flatMap(([type, value]) => {
-    const target = bodyTarget(type)
-    // A media type written with a `schema:` key and nothing after it holds no schema.
-    return target !== undefined && 'schema' in value && isRecord(value.schema)
-      ? [{ type, target, schema: value.schema }]
-      : []
-  })
-  const bodyValidators = (['json', 'form'] as const).flatMap((target) => {
-    const candidates = media.filter((entry) => entry.target === target)
+  const bodyValidators = BODY_TARGETS.flatMap((target) => {
+    const candidates = bodyMedia(route, document).filter((entry) => entry.target === target)
     const chosen =
       candidates.find((entry) => mediaTypeEssence(entry.type) === 'application/json') ??
       candidates[0]
-    // A form body's fields arrive as text (or a `File`), so they are coerced as `formData`.
-    const paramIn = target === 'form' ? 'formData' : undefined
     if (chosen === undefined) return []
-    const schema = paramIn
-      ? inlineTextRefs(chosen.schema, {
-          paramIn,
-          adapter,
-          schemas: components?.schemas,
-          seen: new Set(),
-        })
-      : chosen.schema
-    return [[target, makeSchemaExpression(schema, document, adapter, { paramIn })] as const]
+    return [[target, makeBodyExpression(chosen.schema, target, document, adapter)] as const]
   })
   return [...parameterValidators, ...bodyValidators]
 }
