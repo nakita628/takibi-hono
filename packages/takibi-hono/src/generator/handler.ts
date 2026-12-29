@@ -25,7 +25,7 @@ import type { ImportEntry } from '../helper/imports.js'
 import { withImports } from '../helper/imports.js'
 import { getLibrary, makeInlineAdapter, makeLibraryImports } from '../helper/library.js'
 import type { Route } from '../helper/operations.js'
-import { wireName } from '../helper/operations.js'
+import { pointerTarget, wireName } from '../helper/operations.js'
 import { freeName, toHandlerVarName, toOperationVarName } from '../utils/index.js'
 
 type HandlerContext = {
@@ -499,6 +499,62 @@ function makeBodyExpression(
   return makeSchemaExpression(read, document, adapter, { paramIn })
 }
 
+/** Keywords that describe a value without deciding whether it is valid. */
+const ANNOTATIONS = new Set([
+  'title',
+  'description',
+  'example',
+  'examples',
+  'default',
+  'deprecated',
+  '$comment',
+  'externalDocs',
+  'xml',
+])
+
+/** The entries of an object with its keys sorted. */
+function sortedEntries(value: { readonly [key: string]: unknown }) {
+  return Object.entries(value).toSorted(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
+}
+
+/**
+ * What a schema accepts, as text to compare: its `$ref`s followed (one leading back into its
+ * own chain stays a `$ref`), its annotations and `x-*` extensions left out, and the keys of each
+ * object sorted. Two schemas that take the same values but read differently (a component named
+ * beside the same schema written in place, two descriptions) give one text.
+ */
+function acceptedValues(value: unknown, document: OpenAPI, seen: ReadonlySet<string>): unknown {
+  if (Array.isArray(value)) return value.map((item) => acceptedValues(item, document, seen))
+  if (!isRecord(value)) return value
+  const ref = typeof value.$ref === 'string' ? value.$ref : undefined
+  const target = ref === undefined || seen.has(ref) ? undefined : pointerTarget(document, ref)
+  const { $ref: _, ...siblings } = value
+  const base =
+    ref !== undefined && target !== undefined
+      ? acceptedValues(target, document, new Set([...seen, ref]))
+      : undefined
+  const own = Object.fromEntries(
+    sortedEntries(target === undefined ? value : siblings)
+      .filter(([key]) => !ANNOTATIONS.has(key) && !key.startsWith('x-'))
+      .map(([key, item]) => [
+        key,
+        // A value of the document's (`enum`, `const`) is data, compared as written.
+        SCHEMA_VALUES.has(key)
+          ? item
+          : SCHEMA_MAPS.has(key) && isRecord(item)
+            ? Object.fromEntries(
+                sortedEntries(item).map(([name, schema]) => [
+                  name,
+                  acceptedValues(schema, document, seen),
+                ]),
+              )
+            : acceptedValues(item, document, seen),
+      ]),
+  )
+  if (base === undefined) return own
+  return Object.keys(own).length === 0 ? base : { allOf: [base, own] }
+}
+
 /**
  * The media types of a route's request body that one validator would check by the schema of
  * another, as `a and b`, or `undefined` when there are none. Hono runs every JSON body through
@@ -506,18 +562,18 @@ function makeBodyExpression(
  * `Content-Type`: two media types of a target with different schemas would have the request of
  * one checked by the schema of the other, and which one would hang on the order the document
  * lists them in (#251). `application/json` is the one a JSON body is validated by when the
- * document has it, so beside it nothing is in question.
+ * document has it, so beside it nothing is in question. Schemas are compared by what they
+ * accept, so they need not read alike.
  */
-export function findBodyConflict(route: Route, document: OpenAPI, lib: SchemaLib) {
-  const adapter = makeInlineAdapter(lib, { resolver: false })
+export function findBodyConflict(route: Route, document: OpenAPI) {
   const media = bodyMedia(route, document)
   const [conflict] = BODY_TARGETS.flatMap((target) => {
     const candidates = media.filter((entry) => entry.target === target)
     if (candidates.some((entry) => mediaTypeEssence(entry.type) === 'application/json')) return []
-    const expressions = new Set(
-      candidates.map((entry) => makeBodyExpression(entry.schema, target, document, adapter)),
+    const accepted = new Set(
+      candidates.map((entry) => JSON.stringify(acceptedValues(entry.schema, document, new Set()))),
     )
-    if (expressions.size < 2) return []
+    if (accepted.size < 2) return []
     const types = candidates.map((entry) => entry.type)
     return [`${types.slice(0, -1).join(', ')} and ${types.at(-1)}`]
   })

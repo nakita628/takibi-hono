@@ -3363,16 +3363,42 @@ paths:
       'two JSON types with one schema',
       `'application/vnd.text+json': { schema: { type: integer } }
           'application/vnd.count+json': { schema: { type: integer } }`,
-      "sValidator('json', z.int())",
+      zodHandler("sValidator('json', z.int())"),
+    ],
+    [
+      'two JSON types whose schemas differ only in their description',
+      `'application/vnd.text+json': { schema: { type: integer, description: A } }
+          'application/vnd.count+json': { schema: { description: B, type: integer } }`,
+      `import { Hono } from 'hono'
+import { sValidator } from '@hono/standard-validator'
+import * as z from 'zod'
+
+export const itemsHandler = new Hono().post(
+  '/items',
+  sValidator('json', z.int().meta({ description: 'A' })),
+  (c) => {},
+)
+`,
+    ],
+    [
+      'two JSON types, one naming a component and one writing it in place',
+      `'application/vnd.text+json': { schema: { $ref: '#/components/schemas/Count' } }
+          'application/vnd.count+json': { schema: { type: integer } }`,
+      `import { Hono } from 'hono'
+import { sValidator } from '@hono/standard-validator'
+import { CountSchema } from '../components'
+
+export const itemsHandler = new Hono().post('/items', sValidator('json', CountSchema), (c) => {})
+`,
     ],
     [
       'two JSON types beside application/json',
       `'application/vnd.text+json': { schema: { type: string } }
           'application/vnd.count+json': { schema: { type: boolean } }
           application/json: { schema: { type: integer } }`,
-      "sValidator('json', z.int())",
+      zodHandler("sValidator('json', z.int())"),
     ],
-  ])('validates a body of %s by that schema', async (_, content, validator) => {
+  ])('validates a body of %s by that schema', async (_, content, handler) => {
     await fsp.writeFile(
       'openapi.yaml',
       `openapi: 3.1.0
@@ -3385,17 +3411,15 @@ paths:
         content:
           ${content}
       responses: { '204': { description: Done } }
+components:
+  schemas:
+    Count: { type: integer }
 `,
     )
     await Effect.runPromise(
       Effect.provide(hono({ input: 'openapi.yaml', schema: 'zod' }), NodeFileSystem.layer),
     )
-    expect(read('src/handlers/items.ts')).toBe(`import { Hono } from 'hono'
-import { sValidator } from '@hono/standard-validator'
-import * as z from 'zod'
-
-export const itemsHandler = new Hono().post('/items', ${validator}, (c) => {})
-`)
+    expect(read('src/handlers/items.ts')).toBe(handler)
   })
 
   it('stops at an operation the TypeSpec emitter refuses, and keeps the handler of its route', async () => {
@@ -3451,3 +3475,13 @@ export default app;
 `)
   })
 })
+
+/** The zod handler file of a POST /items whose body is validated by `validator`. */
+function zodHandler(validator: string) {
+  return `import { Hono } from 'hono'
+import { sValidator } from '@hono/standard-validator'
+import * as z from 'zod'
+
+export const itemsHandler = new Hono().post('/items', ${validator}, (c) => {})
+`
+}

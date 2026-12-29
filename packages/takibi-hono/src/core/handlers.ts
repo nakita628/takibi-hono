@@ -212,7 +212,7 @@ export function checkRequestBodies(openapi: OpenAPI, config: TakibiHonoConfig) {
       ...(config.openapi === true ? collectWebhookRoutes(openapi) : []),
     ]
     const [conflict] = routes.flatMap((route) => {
-      const types = findBodyConflict(route, openapi, config.schema)
+      const types = findBodyConflict(route, openapi)
       return types === undefined ? [] : [`${route.method.toUpperCase()} ${route.path}: ${types}`]
     })
     if (conflict !== undefined) {
