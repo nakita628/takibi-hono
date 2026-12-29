@@ -3322,6 +3322,12 @@ components:
       'application/vnd.count+json and application/vnd.text+json',
     ],
     [
+      'two JSON types that differ only in a default',
+      `'application/vnd.a+json': { schema: { type: object, properties: { n: { type: integer, default: 1 } } } }
+          'application/vnd.b+json': { schema: { type: object, properties: { n: { type: integer } } } }`,
+      'application/vnd.a+json and application/vnd.b+json',
+    ],
+    [
       'the two form encodings',
       `application/x-www-form-urlencoded: { schema: { type: object, properties: { a: { type: string } } } }
           multipart/form-data: { schema: { type: object, properties: { b: { type: string } } } }`,
@@ -3389,6 +3395,21 @@ import { sValidator } from '@hono/standard-validator'
 import { CountSchema } from '../components'
 
 export const itemsHandler = new Hono().post('/items', sValidator('json', CountSchema), (c) => {})
+`,
+    ],
+    [
+      'two JSON types that list the same required properties in another order',
+      `'application/vnd.a+json': { schema: { type: object, required: [a, b], properties: { a: { type: integer }, b: { type: integer } } } }
+          'application/vnd.b+json': { schema: { type: object, required: [b, a], properties: { b: { type: integer }, a: { type: integer } } } }`,
+      `import { Hono } from 'hono'
+import { sValidator } from '@hono/standard-validator'
+import * as z from 'zod'
+
+export const itemsHandler = new Hono().post(
+  '/items',
+  sValidator('json', z.object({ a: z.int(), b: z.int() })),
+  (c) => {},
+)
 `,
     ],
     [

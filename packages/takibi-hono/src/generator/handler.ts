@@ -505,51 +505,78 @@ const ANNOTATIONS = new Set([
   'description',
   'example',
   'examples',
-  'default',
   'deprecated',
   '$comment',
   'externalDocs',
   'xml',
 ])
 
+/** Keywords whose list means the same in any order. */
+const UNORDERED = new Set(['required', 'enum', 'type', 'allOf', 'anyOf', 'oneOf'])
+
 /** The entries of an object with its keys sorted. */
 function sortedEntries(value: { readonly [key: string]: unknown }) {
   return Object.entries(value).toSorted(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
 }
 
+/** A list in an order of its own, by the text of each item, for a list whose order means nothing. */
+function sortedItems(value: unknown): unknown {
+  if (!Array.isArray(value)) return value
+  const items: readonly unknown[] = value
+  return items
+    .map((item) => [JSON.stringify(item), item] as const)
+    .toSorted(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
+    .map(([, item]) => item)
+}
+
+/** What {@link acceptedValues} reads a schema with. */
+type AcceptedContext = {
+  readonly document: OpenAPI
+  /** The `$ref`s followed on the way here, so that one leading back into its chain stays. */
+  readonly seen: ReadonlySet<string>
+  /** Each `$ref` as read once, so that one named again is not read again. */
+  readonly read: Map<string, unknown>
+}
+
 /**
  * What a schema accepts, as text to compare: its `$ref`s followed (one leading back into its
- * own chain stays a `$ref`), its annotations and `x-*` extensions left out, and the keys of each
- * object sorted. Two schemas that take the same values but read differently (a component named
- * beside the same schema written in place, two descriptions) give one text.
+ * own chain stays a `$ref`), its annotations left out, the keys of each object sorted and a
+ * list whose order means nothing (`required`, `enum`, `anyOf`) sorted. Two schemas that take
+ * the same values but read differently (a component named beside the same schema written in
+ * place, two descriptions) give one text. The `x-*` extensions stay, as a validator may read
+ * them.
  */
-function acceptedValues(value: unknown, document: OpenAPI, seen: ReadonlySet<string>): unknown {
-  if (Array.isArray(value)) return value.map((item) => acceptedValues(item, document, seen))
+function acceptedValues(value: unknown, context: AcceptedContext): unknown {
+  if (Array.isArray(value)) return value.map((item) => acceptedValues(item, context))
   if (!isRecord(value)) return value
+  const { document, seen, read } = context
   const ref = typeof value.$ref === 'string' ? value.$ref : undefined
   const target = ref === undefined || seen.has(ref) ? undefined : pointerTarget(document, ref)
   const { $ref: _, ...siblings } = value
   const base =
-    ref !== undefined && target !== undefined
-      ? acceptedValues(target, document, new Set([...seen, ref]))
-      : undefined
+    ref === undefined || target === undefined
+      ? undefined
+      : read.has(ref)
+        ? read.get(ref)
+        : acceptedValues(target, { ...context, seen: new Set([...seen, ref]) })
+  if (ref !== undefined && target !== undefined && !read.has(ref)) read.set(ref, base)
   const own = Object.fromEntries(
     sortedEntries(target === undefined ? value : siblings)
-      .filter(([key]) => !ANNOTATIONS.has(key) && !key.startsWith('x-'))
-      .map(([key, item]) => [
-        key,
-        // A value of the document's (`enum`, `const`) is data, compared as written.
-        SCHEMA_VALUES.has(key)
+      .filter(([key]) => !ANNOTATIONS.has(key))
+      .map(([key, item]) => {
+        // A value of the document's (`enum`, `const`, `default`) is data, compared as written.
+        const accepted = SCHEMA_VALUES.has(key)
           ? item
           : SCHEMA_MAPS.has(key) && isRecord(item)
             ? Object.fromEntries(
                 sortedEntries(item).map(([name, schema]) => [
                   name,
-                  acceptedValues(schema, document, seen),
+                  acceptedValues(schema, context),
                 ]),
               )
-            : acceptedValues(item, document, seen),
-      ]),
+            : acceptedValues(item, context)
+        return [key, UNORDERED.has(key) ? sortedItems(accepted) : accepted]
+      }),
   )
   if (base === undefined) return own
   return Object.keys(own).length === 0 ? base : { allOf: [base, own] }
@@ -569,9 +596,11 @@ export function findBodyConflict(route: Route, document: OpenAPI) {
   const media = bodyMedia(route, document)
   const [conflict] = BODY_TARGETS.flatMap((target) => {
     const candidates = media.filter((entry) => entry.target === target)
+    if (candidates.length < 2) return []
     if (candidates.some((entry) => mediaTypeEssence(entry.type) === 'application/json')) return []
+    const context = { document, seen: new Set<string>(), read: new Map<string, unknown>() }
     const accepted = new Set(
-      candidates.map((entry) => JSON.stringify(acceptedValues(entry.schema, document, new Set()))),
+      candidates.map((entry) => JSON.stringify(acceptedValues(entry.schema, context))),
     )
     if (accepted.size < 2) return []
     const types = candidates.map((entry) => entry.type)
