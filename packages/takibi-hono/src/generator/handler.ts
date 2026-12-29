@@ -733,12 +733,7 @@ function makeResponseSchema(operation: Operation, document: OpenAPI, adapter: Co
       const response = resolveResponse(raw, document)
       if (!response.ok) return []
       return Object.entries(response.value.content ?? {}).flatMap(([type, media]) =>
-        // `true` takes any value, and checks nothing a handler returns: a response of it would
-        // only have a `null` answered as JSON in place of 204.
-        bodyTarget(type) === 'json' &&
-        'schema' in media &&
-        isSchema(media.schema) &&
-        !Object.is(media.schema, true)
+        bodyTarget(type) === 'json' && 'schema' in media && isSchema(media.schema)
           ? [media.schema]
           : [],
       )
@@ -751,6 +746,9 @@ function makeResponseSchema(operation: Operation, document: OpenAPI, adapter: Co
   // of two successes would each be checked in place of the other: one would let a body short of
   // what its status requires through, and strip what the other does not declare (#203). Such
   // an operation has no `response`, and its handler returns `c.json(value, status)`.
+  // `true` takes any value, and checks nothing a handler returns: a response of it alone would
+  // only have a `null` answered as JSON in place of 204.
+  if (schemas.every((schema) => Object.is(schema, true))) return undefined
   return distinct.length === 1 ? distinct[0] : undefined
 }
 

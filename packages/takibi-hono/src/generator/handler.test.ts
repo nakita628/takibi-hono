@@ -1270,6 +1270,28 @@ export const petsHandler=new Hono().post('/pets',defineHandler({json:z.any()})(a
     },
   )
 
+  it('validates no response of a defineHandler whose successes answer true and another schema', () => {
+    expect(
+      makeHandlerCode(
+        'petsHandler',
+        postPets(
+          {},
+          {
+            ...okResponse(true),
+            '201': {
+              description: 'created',
+              content: { 'application/json': { schema: { type: 'string' } } },
+            },
+          },
+        ),
+        { ...context, inline: true },
+      ),
+    ).toBe(`import{Hono}from'hono'
+import{defineHandler}from'hono/handler'
+
+export const petsHandler=new Hono().post('/pets',defineHandler(async(c)=>{}))`)
+  })
+
   it('validates a form body whose schema is false by it', () => {
     expect(
       makeHandlerCode(
