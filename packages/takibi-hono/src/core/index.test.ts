@@ -1320,6 +1320,26 @@ export const webhooksHandler = new Hono().get(
         expect(list('src/handlers')).toStrictEqual(['index.ts', 'web-hooks.ts', 'webhooks.ts'])
       })
 
+      it('stops where a webhook would take the handler a file of split handlers declares', async () => {
+        const config = {
+          input: 'openapi.yaml',
+          schema: 'zod',
+          openapi: true,
+          defineHandler: { split: 'handlers' },
+        } as const
+        await writeItems(`paths:\n${items}\n  /webhooks:\n    ${get}`)
+        await Effect.runPromise(Effect.provide(hono(config), NodeFileSystem.layer))
+        await writeItems(`paths:\n${items}\nwebhooks:\n  webhooks:\n    ${get}`)
+        const error = await Effect.runPromise(
+          Effect.flip(Effect.provide(hono(config), NodeFileSystem.layer)),
+        )
+        expect(error).toStrictEqual(
+          new LayoutError({
+            message: `${path.join('src', 'handlers', 'webhooks.ts')} holds the handlers of the path group webhooks, and the document now has webhooks, whose handlers are written to that file. Rename it to __webhooks.ts, where the handlers of the group are written beside the webhooks, and run again. If it holds the webhooks, ${path.join('src', 'handlers', 'index.ts')} is not the barrel takibi-hono writes (an older version, or written by hand): remove it and run again.`,
+          }),
+        )
+      })
+
       it('keeps the handlers of the path in webhooks.ts when there is no barrel to tell', async () => {
         await runItems(`paths:\n${items}\n  /webhooks:\n    ${get}`)
         await fill('src/handlers/webhooks.ts', "'/webhooks'", "(c) => c.text('api')")
@@ -3673,12 +3693,17 @@ export const itemsHandler = new Hono().post('/items', ${validator}, (c) => {})
 `
 }
 
-/** The run of an `openapi: true` zod config over the Items document of `document`. */
-async function generateItems(document: string) {
+/** Writes the Items document of `document` to `openapi.yaml`. */
+async function writeItems(document: string) {
   await fsp.writeFile(
     'openapi.yaml',
     `openapi: 3.1.0\ninfo: { title: Items, version: '1' }\n${document}\n`,
   )
+}
+
+/** The run of an `openapi: true` zod config over the Items document of `document`. */
+async function generateItems(document: string) {
+  await writeItems(document)
   return Effect.provide(
     hono({ input: 'openapi.yaml', schema: 'zod', openapi: true }),
     NodeFileSystem.layer,

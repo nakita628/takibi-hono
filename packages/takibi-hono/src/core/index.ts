@@ -108,7 +108,7 @@ function write(
     // The handler files are read before anything is written, as they may stop the run.
     const handlerFiles = layout.single
       ? undefined
-      : yield* resolveHandlerFiles(openapi, config, layout)
+      : yield* resolveHandlerFiles(openapi, config, layout, handlerNames(openapi, names))
     yield* writeComponents(openapi, config, layout)
     if (handlerFiles === undefined) {
       yield* writeInlineApp(openapi, config, layout, names)

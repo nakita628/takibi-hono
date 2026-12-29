@@ -14,7 +14,7 @@ import {
   mergeRouteBodies,
   writtenHandlers,
 } from '../merge/index.js'
-import { freeFileName, looseName } from '../utils/index.js'
+import { freeFileName, looseName, toOperationVarName } from '../utils/index.js'
 import type { Layout, TakibiHonoConfig } from './layout.js'
 import { LayoutError } from './layout.js'
 
@@ -116,7 +116,12 @@ export function parameterFiles(files: HandlerFiles) {
  * every run, empty without groups; a project with none (one an older version wrote) has its
  * `webhooks.ts` read as it always was.
  */
-export function resolveHandlerFiles(openapi: OpenAPI, config: TakibiHonoConfig, layout: Layout) {
+export function resolveHandlerFiles(
+  openapi: OpenAPI,
+  config: TakibiHonoConfig,
+  layout: Layout,
+  routeNames: readonly HandlerName[],
+) {
   return Effect.gen(function* () {
     const { handlersDir } = layout
     const groups = collectRoutes(openapi)
@@ -139,7 +144,17 @@ export function resolveHandlerFiles(openapi: OpenAPI, config: TakibiHonoConfig, 
       // The group still in the document would lose the file to the webhooks, and a webhook on
       // a route of the file would take the handler of that route.
       const code = codes.find(([name]) => name === 'webhooks')?.[1]
-      const keys = code === null || code === undefined ? undefined : handlerRouteKeys(code)
+      // A handler file of `split: 'handlers'` declares the handler of each route under its
+      // name: the name of a path's route, or the one a webhook's route is declared under.
+      const webhookNames = collectWebhookRoutes(openapi).map((route) => ({
+        method: route.method,
+        path: route.path,
+        name: toOperationVarName(route.method, route.path),
+      }))
+      const keys =
+        code === null || code === undefined
+          ? undefined
+          : handlerRouteKeys(code, [...routeNames, ...webhookNames])
       const taken = [...matchHandlerFiles([...groups.keys()], names, ['index']).values()].includes(
         'webhooks',
       )
