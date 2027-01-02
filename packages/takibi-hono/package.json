@@ -38,7 +38,7 @@
     "@typespec/openapi3": "catalog:",
     "effect": "4.1.7",
     "hono-takibi": "0.37.0",
-    "oas-truth": "^0.24.5",
+    "oas-truth": "^0.25.0",
     "oxc-parser": "^0.162.0",
     "oxfmt": "^0.79.0"
   },
