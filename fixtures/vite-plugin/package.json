@@ -6,7 +6,7 @@
     "dev": "vite --host"
   },
   "dependencies": {
-    "hono": "^4.13.19",
+    "hono": "^5.0.0",
     "hono-openapi": "^1.6.0",
     "zod": "^4.6.7"
   },
